@@ -46,7 +46,43 @@ const VALID_PATTERNS: Pattern[] = [
   'knit',
   'denim',
   'animal',
+  'polka-dot',
+  'colorblock',
 ];
+
+const PATTERN_SYNONYMS: Record<string, Pattern> = {
+  stripes: 'striped',
+  stripe: 'striped',
+  check: 'plaid',
+  checked: 'plaid',
+  tartan: 'plaid',
+  gingham: 'plaid',
+  leopard: 'animal',
+  zebra: 'animal',
+  snake: 'animal',
+  snakeskin: 'animal',
+  cheetah: 'animal',
+  cow: 'animal',
+  animalprint: 'animal',
+  polkadot: 'polka-dot',
+  polkadots: 'polka-dot',
+  dots: 'polka-dot',
+  dotted: 'polka-dot',
+  colorblock: 'colorblock',
+  colourblock: 'colorblock',
+  colorblocked: 'colorblock',
+  colourblocked: 'colorblock',
+};
+
+/** Maps what an AI model says ("Polka Dots", "color-block", "leopard") to one of the app's patterns. */
+export function toPattern(value: unknown): Pattern | undefined {
+  if (typeof value !== 'string') return undefined;
+  const lower = value.trim().toLowerCase();
+  if (VALID_PATTERNS.includes(lower as Pattern)) return lower as Pattern;
+  const squashed = lower.replace(/[^a-z]/g, '');
+  if (VALID_PATTERNS.includes(squashed as Pattern)) return squashed as Pattern;
+  return PATTERN_SYNONYMS[squashed] ?? PATTERN_SYNONYMS[squashed.replace(/print$/, '')];
+}
 const VALID_SEASONS: Season[] = ['spring', 'summer', 'fall', 'winter'];
 const VALID_OCCASIONS: Occasion[] = ['casual', 'work', 'evening', 'athletic', 'weekend'];
 
@@ -280,7 +316,7 @@ Return ONLY a JSON object with these fields:
   "category": one of ${JSON.stringify(VALID_CATEGORIES)},
   "subcategory": "Specific type (e.g. T-Shirt, Button-Down, Jeans, Blazer, Sneakers)",
   "colors": ["1 to 2 color names of this item, main first, each the closest match from ${JSON.stringify(COLOR_NAMES)}"],
-  "pattern": one of ${JSON.stringify(VALID_PATTERNS)} (use "animal" for leopard, zebra, snake or cow print),
+  "pattern": one of ${JSON.stringify(VALID_PATTERNS)} (use "animal" for leopard, zebra, snake or cow print, "polka-dot" for any dots, "colorblock" for big solid blocks of 2 or more colors),
   "seasons": subset of ${JSON.stringify(VALID_SEASONS)} - only the seasons it is realistically worn in, judged from its fabric weight, coverage and type (e.g. shorts and linen = spring/summer, wool coats and boots = fall/winter, basic tees and jeans = all four),
   "occasions": subset of ${JSON.stringify(VALID_OCCASIONS)},
   "brand": "Brand name only if clearly visible on label/logo, otherwise empty string",
@@ -293,9 +329,7 @@ Return ONLY a JSON object with these fields:
   const category = VALID_CATEGORIES.includes(parsed.category as Category)
     ? (parsed.category as Category)
     : 'tops';
-  const pattern = VALID_PATTERNS.includes(parsed.pattern as Pattern)
-    ? (parsed.pattern as Pattern)
-    : 'solid';
+  const pattern = toPattern(parsed.pattern) ?? 'solid';
   const colors = appColors(parsed.colors, 3);
   const seasons = Array.isArray(parsed.seasons)
     ? (parsed.seasons.filter((s) => VALID_SEASONS.includes(s as Season)) as Season[])
@@ -468,7 +502,7 @@ Describe only the clothes and accessories, not the person or the background.
 Return ONLY a JSON object:
 {
   "colors": ["2 to 4 colors of the main garments only (tops, bottoms, dresses, outerwear, shoes), main first, each the closest match from ${JSON.stringify(COLOR_NAMES)}. Skip bags, sunglasses and jewelry."],
-  "patterns": subset of ${JSON.stringify(VALID_PATTERNS)} (use "animal" for leopard, zebra, snake or cow print; leave out "solid" if any garment has a print),
+  "patterns": subset of ${JSON.stringify(VALID_PATTERNS)} (use "animal" for leopard, zebra, snake or cow print, "polka-dot" for any dots, "colorblock" for big solid blocks of 2 or more colors; leave out "solid" if any garment has a print),
   "silhouettes": ["1 to 4 short shape or fit words, like oversized, wide-leg, cropped, tailored, flowy"],
   "vibes": ["1 to 3 short style words, like minimal, streetwear, preppy, cozy, y2k, classic"],
   "keyPieces": ["2 to 5 garment types in the look, like blazer, baggy jeans, loafers, mini skirt"]
@@ -478,7 +512,7 @@ Return ONLY a JSON object:
   return {
     colors: appColors(parsed.colors, 4),
     patterns: Array.isArray(parsed.patterns)
-      ? (parsed.patterns.filter((p) => VALID_PATTERNS.includes(p as Pattern)) as Pattern[])
+      ? [...new Set(parsed.patterns.map(toPattern).filter((p): p is Pattern => !!p))]
       : [],
     silhouettes: cleanList(parsed.silhouettes, 4).map((w) => w.toLowerCase()),
     vibes: cleanList(parsed.vibes, 3).map((w) => w.toLowerCase()),

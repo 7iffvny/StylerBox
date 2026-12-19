@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AILimitError, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured } from './ai';
+import { AILimitError, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured, toPattern } from './ai';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { makeItem } from '../test/factories';
 
@@ -169,6 +169,19 @@ describe('AI reads of real photos', () => {
     expect(cues.patterns).toEqual(['animal', 'solid']);
   });
 
+  it('understands polka dots and colorblock however the model spells them', async () => {
+    const text = JSON.stringify({
+      colors: ['Navy'],
+      patterns: ['Polka Dots', 'color-block', 'polka-dot', 'sequins'],
+      silhouettes: [],
+      vibes: [],
+      keyPieces: [],
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(text)));
+    const cues = await analyzeStyleWithAI('data:image/jpeg;base64,AAAA', settings);
+    expect(cues.patterns).toEqual(['polka-dot', 'colorblock']);
+  });
+
   it('joins search answers that come back in several parts', async () => {
     vi.stubGlobal(
       'fetch',
@@ -204,5 +217,19 @@ describe('styleTipsWithAI', () => {
   it('fails clearly when no tips come back', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply('{"tips":[]}')));
     await expect(styleTipsWithAI([makeItem()], settings)).rejects.toThrow('No tips');
+  });
+});
+
+describe('toPattern', () => {
+  it('maps common words to app patterns', () => {
+    expect(toPattern('polka-dot')).toBe('polka-dot');
+    expect(toPattern('Polka dot')).toBe('polka-dot');
+    expect(toPattern('dots')).toBe('polka-dot');
+    expect(toPattern('Colour Block')).toBe('colorblock');
+    expect(toPattern('colorblocked')).toBe('colorblock');
+    expect(toPattern('Leopard print')).toBe('animal');
+    expect(toPattern('stripes')).toBe('striped');
+    expect(toPattern('sequins')).toBeUndefined();
+    expect(toPattern(3)).toBeUndefined();
   });
 });

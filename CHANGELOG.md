@@ -7,6 +7,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Polka dot and Colorblock patterns. Pick them when adding a piece; AI Auto-Tag
+  and My Style now recognise them (including spellings like "polka dots" or
+  "color-block"), outfit ideas treat them as prints so they are not stacked
+  with other prints, and Wardrobe and Check search find them by name.
 - Smarter seasons: new pieces, Find Clothes, link imports and order imports now
   guess seasons from the type and fabric words in the name (shorts, tanks,
   sandals and linen for spring and summer; coats, boots, wool and knits for fall
