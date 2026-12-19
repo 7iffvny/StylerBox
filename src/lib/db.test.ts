@@ -99,6 +99,21 @@ describe('settings', () => {
   });
 });
 
+describe('Gemini model setting', () => {
+  it('moves a retired or unknown model to the free default', () => {
+    localStorage.setItem(
+      'stylerbox_settings_v1',
+      JSON.stringify({ ...DEFAULT_SETTINGS, geminiModel: 'gemini-2.0-flash' })
+    );
+    expect(loadSettings().geminiModel).toBe(DEFAULT_SETTINGS.geminiModel);
+  });
+
+  it('keeps a free model that was picked', () => {
+    saveSettings({ ...DEFAULT_SETTINGS, geminiModel: 'gemini-3.8-flash' });
+    expect(loadSettings().geminiModel).toBe('gemini-3.8-flash');
+  });
+});
+
 describe('toLocalDateKey', () => {
   it('formats a local date as YYYY-MM-DD', () => {
     expect(toLocalDateKey(new Date(2026, 2, 7))).toBe('2026-03-07');

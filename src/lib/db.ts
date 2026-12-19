@@ -1,5 +1,5 @@
 import type { AppSettings, DiaryEntry, Outfit, WardrobeItem } from '../types';
-import { DEFAULT_SETTINGS } from './constants';
+import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 
 const DB_NAME = 'stylerbox_db';
 const DB_VERSION = 2;
@@ -122,7 +122,12 @@ export function loadSettings(): AppSettings {
     if (!raw) return { ...DEFAULT_SETTINGS };
     // serperApiKey: an old web-search key setting that was removed; dropped on the next save.
     const { serperApiKey: _removed, ...saved } = JSON.parse(raw);
-    return { ...DEFAULT_SETTINGS, ...saved };
+    const settings: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    // Old saves can hold a retired or paid model (e.g. gemini-2.0-flash): use the free default.
+    if (!GEMINI_FREE_MODELS.some((m) => m.id === settings.geminiModel)) {
+      settings.geminiModel = DEFAULT_SETTINGS.geminiModel;
+    }
+    return settings;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

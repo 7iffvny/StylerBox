@@ -5,6 +5,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Gemini model in Settings is now a dropdown of free models (2.5 Flash by
+  default). The old default, Gemini 2.0 Flash, was retired by Google, so saved
+  settings move to the new default. When a model hits its free daily limit, the
+  app tries the next free one and explains the limit if all are used up. Settings
+  links to Google AI Studio for a free key and notes how Google may use
+  free-tier data.
+
 ### Added
 
 - Import Order: drop, paste or upload a screenshot of an online order and every

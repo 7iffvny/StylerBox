@@ -99,11 +99,23 @@ export const NAMED_COLORS: Array<{ name: string; hex: string; neutral: boolean }
   { name: 'Lavender', hex: '#B0A0C8', neutral: false },
 ];
 
+/**
+ * Gemini models that are free with a key from Google AI Studio (no card).
+ * Checked against https://ai.google.dev/pricing in December 2026. When one hits
+ * its free daily limit, the app tries the next one.
+ */
+export const GEMINI_FREE_MODELS: Array<{ id: string; label: string }> = [
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (recommended)' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (most free uses)' },
+  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (smartest, few free uses a day)' },
+];
+
 export const DEFAULT_SETTINGS: AppSettings = {
   aiProvider: 'none',
   geminiApiKey: '',
   openaiApiKey: '',
-  geminiModel: 'gemini-2.0-flash',
+  geminiModel: GEMINI_FREE_MODELS[0].id,
   openaiModel: 'gpt-4o-mini',
   duplicateThreshold: 68,
 };

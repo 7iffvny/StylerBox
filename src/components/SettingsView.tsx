@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { AIProvider, AppSettings } from '../types';
 import { exportBackup, importBackup, type BackupPayload } from '../lib/db';
+import { GEMINI_FREE_MODELS } from '../lib/constants';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -136,12 +137,34 @@ export function SettingsView({
             </label>
             <label className="field">
               <span className="field-label">Model</span>
-              <input
-                className="input"
+              <select
+                className="select"
                 value={settings.geminiModel}
                 onChange={(e) => patch({ geminiModel: e.target.value })}
-              />
+              >
+                {GEMINI_FREE_MODELS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
             </label>
+          </div>
+        )}
+
+        {settings.aiProvider === 'gemini' && (
+          <div className="alert-banner info text-xs">
+            <Sparkles size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div>
+              Get a free key at{' '}
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+                Google AI Studio
+              </a>{' '}
+              (no card needed). Every model here is free, with daily limits that reset
+              at midnight Pacific time. If one runs out, StylerBox tries the next.{' '}
+              <strong>Privacy:</strong> on the free tier, Google may use the photos you
+              send to improve its products, and people may review them.
+            </div>
           </div>
         )}
 

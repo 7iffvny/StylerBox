@@ -10,6 +10,22 @@ import type {
   WardrobeItem,
 } from '../types';
 import { getColorHexByName } from './vision';
+import { GEMINI_FREE_MODELS } from './constants';
+
+/** Thrown when the free daily or per-minute AI limit is used up. */
+export class AILimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AILimitError';
+  }
+}
+
+/** The chosen Gemini model first, then up to two other free ones to fall back on. */
+export function geminiModelsToTry(chosen: string): string[] {
+  const first = chosen.trim() || GEMINI_FREE_MODELS[0].id;
+  const rest = GEMINI_FREE_MODELS.map((m) => m.id).filter((id) => id !== first);
+  return [first, ...rest].slice(0, 3);
+}
 
 const VALID_CATEGORIES: Category[] = [
   'tops',
@@ -71,29 +87,45 @@ async function callGemini(
     const { mimeType, base64 } = parseDataUrl(dataUrl);
     parts.push({ inline_data: { mime_type: mimeType, data: base64 } });
   }
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    settings.geminiModel || 'gemini-2.0-flash'
-  )}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-      },
-    }),
+  const body = JSON.stringify({
+    contents: [{ parts }],
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: 'application/json',
+    },
   });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini error (${res.status}): ${errText.slice(0, 180)}`);
+
+  let lastError = '';
+  for (const model of geminiModelsToTry(settings.geminiModel)) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    // 429: this model's free limit is used up. 404: Google retired the model.
+    // Either way, the next free model may still work.
+    if (res.status === 429 || res.status === 404) {
+      lastError = res.status === 429 ? 'limit' : 'missing';
+      continue;
+    }
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Gemini error (${res.status}): ${errText.slice(0, 180)}`);
+    }
+    const json = await res.json();
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Gemini returned an empty response.');
+    return String(text);
   }
-  const json = await res.json();
-  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('Gemini returned an empty response.');
-  return String(text);
+  if (lastError === 'limit') {
+    throw new AILimitError(
+      "Gemini's free limit is used up for now. It resets daily (midnight Pacific time); until then StylerBox uses on-device reading."
+    );
+  }
+  throw new Error('None of the free Gemini models answered. Pick another model in Settings.');
 }
 
 async function callOpenAI(
@@ -122,6 +154,9 @@ async function callOpenAI(
       messages: [{ role: 'user', content }],
     }),
   });
+  if (res.status === 429) {
+    throw new AILimitError('OpenAI says this key is out of credit or over its limit right now.');
+  }
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`OpenAI error (${res.status}): ${errText.slice(0, 180)}`);
