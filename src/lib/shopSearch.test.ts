@@ -3,7 +3,9 @@ import {
   buildProductsQuery,
   interleave,
   parseStorefrontResponse,
+  planSearch,
   productColors,
+  relaxedQuery,
   rankByQuery,
   searchStores,
   sizedImageUrl,
@@ -177,8 +179,52 @@ describe('rankByQuery', () => {
     expect(rankByQuery(list, 'white tees').map((p) => p.id)).toEqual(['tee1', 'white', 'tee2', 'jacket']);
   });
 
+  it('matches whole words, plurals included', () => {
+    const list = [
+      product({ id: 'teela', title: 'Teela Baggy Carpenter Jean' }),
+      product({ id: 'tees', title: 'Boxy Tees 3 Pack' }),
+    ];
+    expect(rankByQuery(list, 'tee').map((p) => p.id)).toEqual(['tees', 'teela']);
+    expect(rankByQuery(list, 'tee', { dropMisses: true }).map((p) => p.id)).toEqual(['tees']);
+  });
+
   it('leaves the order alone for an empty query', () => {
     const list = [product({ id: 'a' }), product({ id: 'b' })];
     expect(rankByQuery(list, ' ')).toBe(list);
+  });
+});
+
+describe('planSearch', () => {
+  it('sends a query that names one of our stores to that store only', () => {
+    const plan = planSearch('Kith hoodie');
+    expect(plan.store?.name).toBe('Kith');
+    expect(plan.query).toBe('hoodie');
+  });
+
+  it('matches store names with accents and punctuation', () => {
+    expect(planSearch('stussy tee').store?.name).toBe('Stüssy');
+  });
+
+  it('drops a brand we cannot search and remembers it', () => {
+    expect(planSearch('uniqlo airism tee')).toEqual({ query: 'airism tee', otherBrand: 'Uniqlo' });
+    expect(planSearch("levi's 501 jeans")).toEqual({ query: '501 jeans', otherBrand: "Levi's" });
+  });
+
+  it('only matches whole words', () => {
+    expect(planSearch('gapless knit')).toEqual({ query: 'gapless knit' });
+  });
+
+  it('leaves ordinary queries alone', () => {
+    expect(planSearch('  white tee ')).toEqual({ query: 'white tee' });
+  });
+});
+
+describe('relaxedQuery', () => {
+  it('lets any word match', () => {
+    expect(relaxedQuery('AIRism tee')).toBe('airism OR tee');
+  });
+
+  it('has nothing looser to offer for one word', () => {
+    expect(relaxedQuery('tee')).toBeNull();
   });
 });

@@ -9,7 +9,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 - Find Clothes: search real products from 12 brand stores as you type, with no
   API key. Pick a store, filter by category and price, and add any piece to your
-  wardrobe with its photo. Shows popular pieces before you type.
+  wardrobe with its photo. Shows popular pieces before you type. Typing a store
+  name ("kith hoodie") searches that store. Typing a brand the app can't search
+  yet ("uniqlo airism tee") says so, links to that brand's site, and shows close
+  matches from the other stores instead of nothing.
 - Automatic checks: lint (oxlint) and tests (Vitest) for outfit suggestions,
   photo matching, product parsing, AI settings, and backup import and export.
 - A CI workflow that runs lint, tests and a build on every pull request.
