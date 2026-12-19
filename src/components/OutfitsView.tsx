@@ -3,6 +3,8 @@ import {
   Bookmark,
   CalendarCheck,
   Check,
+  Lightbulb,
+  Loader2,
   Plus,
   Shuffle,
   Sparkles,
@@ -28,7 +30,8 @@ import {
 import { generateOutfitSuggestions, type SuggestedOutfit } from '../lib/outfits';
 import { generateId } from '../lib/db';
 import { getColorHexByName } from '../lib/vision';
-import { buildStyleProfile, feedbackFromOutfit } from '../lib/styleProfile';
+import { buildStyleProfile, describeTone, feedbackFromOutfit } from '../lib/styleProfile';
+import { isAIConfigured, styleTipsWithAI } from '../lib/ai';
 import { StyleBoard } from './StyleBoard';
 
 interface OutfitsViewProps {
@@ -116,6 +119,24 @@ export function OutfitsView({
     [items, occasion, season, anchorId, seedOffset, profile]
   );
 
+  // Written styling tips, by outfit key. Asked for one outfit at a time to stay within free limits.
+  const [tips, setTips] = useState<Record<string, string[]>>({});
+  const [tipsLoading, setTipsLoading] = useState<string | null>(null);
+  const aiOn = isAIConfigured(settings);
+
+  const handleGetTips = async (s: SuggestedOutfit) => {
+    setTipsLoading(s.key);
+    try {
+      const styleWords = [...profile.vibes, ...profile.silhouettes, ...describeTone(profile)];
+      const next = await styleTipsWithAI(s.items, settings, styleWords);
+      setTips((prev) => ({ ...prev, [s.key]: next }));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not get tips right now.');
+    } finally {
+      setTipsLoading(null);
+    }
+  };
+
   const handleSkipSuggestion = (s: SuggestedOutfit) => {
     void onStyleFeedback(feedbackFromOutfit(s.items, 'skipped'));
   };
@@ -128,7 +149,7 @@ export function OutfitsView({
       occasion: s.occasion,
       seasons: s.seasons,
       itemIds: s.items.map((i) => i.id),
-      notes: s.note,
+      notes: tips[s.key] ? tips[s.key].join(' ') : s.note,
       wearCount: 0,
       createdAt: new Date().toISOString(),
     });
@@ -301,6 +322,7 @@ export function OutfitsView({
             ) : (
               <span>Ideas are based on color harmony.</span>
             )}
+            {!aiOn && <span>Add a free Gemini key in Settings to get written styling tips.</span>}
             <button
               className="text-xs"
               style={{ textDecoration: 'underline', color: 'var(--accent)' }}
@@ -377,6 +399,31 @@ export function OutfitsView({
                           {s.items.length} pieces
                         </span>
                       </div>
+
+                      {tips[s.key] ? (
+                        <ul className="style-tips text-xs secondary">
+                          {tips[s.key].map((t) => (
+                            <li key={t}>{t}</li>
+                          ))}
+                        </ul>
+                      ) : aiOn ? (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ alignSelf: 'flex-start' }}
+                          disabled={tipsLoading !== null}
+                          onClick={() => void handleGetTips(s)}
+                        >
+                          {tipsLoading === s.key ? (
+                            <>
+                              <Loader2 size={13} className="spin" /> Writing tips…
+                            </>
+                          ) : (
+                            <>
+                              <Lightbulb size={13} /> Styling tips
+                            </>
+                          )}
+                        </button>
+                      ) : null}
 
                       <div className="row" style={{ marginTop: 'auto', paddingTop: 6 }}>
                         <button

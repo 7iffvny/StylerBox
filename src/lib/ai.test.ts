@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AILimitError, analyzeGarmentWithAI, analyzeStyleWithAI, geminiModelsToTry, isAIConfigured } from './ai';
+import { AILimitError, analyzeGarmentWithAI, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured } from './ai';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
+import { makeItem } from '../test/factories';
 
 describe('isAIConfigured', () => {
   it('is off by default', () => {
@@ -90,5 +91,32 @@ describe('analyzeStyleWithAI', () => {
       vibes: ['minimal'],
       keyPieces: ['blazer', 'loafers'],
     });
+  });
+});
+
+describe('styleTipsWithAI', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const settings = { ...DEFAULT_SETTINGS, aiProvider: 'gemini' as const, geminiApiKey: 'key-123456789' };
+  const reply = (text: string) =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+
+  it('returns up to three tips and sends no photos', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(reply('{"tips":["Tuck the sweater in front.","Roll the cuffs once.","Add a belt.","Extra"]}'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const tips = await styleTipsWithAI([makeItem({ name: 'Cream Knit' })], settings, ['minimal']);
+
+    expect(tips).toEqual(['Tuck the sweater in front.', 'Roll the cuffs once.', 'Add a belt.']);
+    const body = String(fetchMock.mock.calls[0][1].body);
+    expect(body).toContain('Cream Knit');
+    expect(body).toContain('minimal');
+    expect(body).not.toContain('inline_data');
+  });
+
+  it('fails clearly when no tips come back', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply('{"tips":[]}')));
+    await expect(styleTipsWithAI([makeItem()], settings)).rejects.toThrow('No tips');
   });
 });

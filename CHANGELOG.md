@@ -16,6 +16,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   can be fixed by hand when a photo reads wrong. With a free Gemini key it also
   picks up silhouettes, vibe and key pieces. Photos and saves/skips are kept in
   IndexedDB and included in backups; older backups still import.
+- Styling tips: with a free Gemini key, tap "Styling tips" on any outfit idea
+  for 2-3 short tips on wearing it (tuck, cuff, layer), shaped by your style
+  board. Only the pieces' names and colors are sent, never photos. Saving the
+  outfit keeps the tips in its notes.
 
 ### Fixed
 

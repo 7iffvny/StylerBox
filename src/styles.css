@@ -1589,3 +1589,12 @@ img {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+.style-tips {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  line-height: 1.4;
+}

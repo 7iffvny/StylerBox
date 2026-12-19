@@ -400,3 +400,33 @@ Return ONLY a JSON object:
     keyPieces: cleanList(parsed.keyPieces, 5).map((w) => w.toLowerCase()),
   };
 }
+
+/** Two or three short, practical styling tips for an outfit from her closet. Text only, no photos sent. */
+export async function styleTipsWithAI(
+  items: WardrobeItem[],
+  settings: AppSettings,
+  styleWords: string[] = []
+): Promise<string[]> {
+  const pieces = items.map((it) => ({
+    name: it.name,
+    type: it.subcategory || it.category,
+    colors: it.colors,
+    pattern: it.pattern,
+  }));
+  const prompt = `You are a friendly personal stylist. Here is an outfit made from pieces someone already owns:
+${JSON.stringify(pieces)}
+${styleWords.length ? `Their style leans: ${styleWords.slice(0, 8).join(', ')}.` : ''}
+Give 2 or 3 short, specific styling tips for wearing THIS outfit well (how to tuck, roll, layer, proportion, or finish it).
+Each tip under 14 words, plain and casual, no emojis, no buying advice.
+Return ONLY a JSON object: { "tips": ["tip 1", "tip 2"] }`;
+  const raw = await callVisionAI(settings, prompt, []);
+  const parsed = extractJsonObject<{ tips?: unknown }>(raw);
+  const tips = Array.isArray(parsed.tips)
+    ? parsed.tips
+        .map((t) => String(t).trim())
+        .filter((t) => t.length > 0 && t.length < 160)
+        .slice(0, 3)
+    : [];
+  if (!tips.length) throw new Error('No tips came back. Try again.');
+  return tips;
+}
