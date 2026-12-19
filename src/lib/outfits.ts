@@ -1,5 +1,6 @@
 import type { Occasion, Season, WardrobeItem } from '../types';
 import { NAMED_COLORS } from './constants';
+import { tasteInfluence, tasteScore, type StyleProfile } from './styleProfile';
 
 const NEUTRAL_NAMES = new Set(
   NAMED_COLORS.filter((c) => c.neutral).map((c) => c.name.toLowerCase())
@@ -71,6 +72,8 @@ export interface SuggestedOutfit {
   items: WardrobeItem[];
   score: number;
   note: string;
+  /** True when the outfit fits what the style board has learned. */
+  fitsStyle?: boolean;
 }
 
 function buildTitle(items: WardrobeItem[], occasion: Occasion): string {
@@ -93,9 +96,13 @@ export function generateOutfitSuggestions(
     season?: Season | 'all';
     anchorItemId?: string;
     seedOffset?: number;
+    /** What the style board has learned; leans suggestions toward it. */
+    profile?: StyleProfile;
   } = {}
 ): SuggestedOutfit[] {
-  const { occasion = 'all', season = 'all', anchorItemId, seedOffset = 0 } = options;
+  const { occasion = 'all', season = 'all', anchorItemId, seedOffset = 0, profile } = options;
+  const influence = profile ? tasteInfluence(profile) : 0;
+  const skipped = new Set(profile?.skippedKeys ?? []);
 
   const filterItem = (item: WardrobeItem) => {
     if (occasion !== 'all' && !item.occasions.includes(occasion)) return false;
@@ -159,12 +166,16 @@ export function generateOutfitSuggestions(
     const avgWear = combo.reduce((sum, i) => sum + i.wearCount, 0) / combo.length;
     const freshnessBonus = Math.max(0, 0.08 - avgWear * 0.005);
 
+    const base = colorAvg * 0.45 + pat * 0.25 + occOverlap * 0.3 + freshnessBonus;
+    const taste = profile && influence > 0 ? tasteScore(combo, profile) : 0.5;
+    const fitsStyle = influence > 0 && taste >= 0.64;
     const score = Math.round(
-      Math.min(99, (colorAvg * 0.45 + pat * 0.25 + occOverlap * 0.3 + freshnessBonus) * 100)
+      Math.min(99, (base * (1 - influence) + taste * influence) * 100)
     );
 
     const targetOcc = occasion !== 'all' ? occasion : bestOcc;
     const noteParts: string[] = [];
+    if (fitsStyle) noteParts.push('Your style');
     if (colorAvg >= 0.85) noteParts.push('Balanced palette');
     if (pat === 1) noteParts.push('clean textures');
     if (combo.some((i) => i.category === 'outerwear')) noteParts.push('layered finish');
@@ -183,6 +194,7 @@ export function generateOutfitSuggestions(
       items: combo,
       score,
       note,
+      fitsStyle,
     };
   };
 
@@ -193,8 +205,10 @@ export function generateOutfitSuggestions(
   const rOuter = anchor?.category === 'outerwear' ? [anchor] : rotate(outerwear, seedOffset);
   const rAcc = anchor?.category === 'accessories' ? [anchor] : rotate(accessories, seedOffset);
 
-  for (const top of rTops.slice(0, 5)) {
-    for (const bottom of rBottoms.slice(0, 5)) {
+  // With a style profile, look at a few more pairings so there's more to pick from.
+  const breadth = influence > 0 || skipped.size > 0 ? 7 : 5;
+  for (const top of rTops.slice(0, breadth)) {
+    for (const bottom of rBottoms.slice(0, breadth)) {
       const combo: WardrobeItem[] = [top, bottom];
       if (rShoes.length) {
         const bestShoe =
@@ -239,7 +253,7 @@ export function generateOutfitSuggestions(
 
   const unique = new Map<string, SuggestedOutfit>();
   for (const c of candidates) {
-    if (!unique.has(c.key)) unique.set(c.key, c);
+    if (!unique.has(c.key) && !skipped.has(c.key)) unique.set(c.key, c);
   }
 
   return Array.from(unique.values())

@@ -13,24 +13,33 @@ import type {
   AppSettings,
   AppTab,
   DiaryEntry,
+  InspirationPhoto,
   OnlineProductResult,
   Outfit,
+  StyleFeedback,
   WardrobeItem,
 } from './types';
 import {
   clearAllDiaryEntries,
+  clearAllInspiration,
   clearAllItems,
   clearAllOutfits,
+  clearAllStyleFeedback,
+  deleteInspiration as dbDeleteInspiration,
   deleteDiaryEntry as dbDeleteDiaryEntry,
   deleteItem as dbDeleteItem,
   deleteOutfit as dbDeleteOutfit,
   generateId,
   getAllDiaryEntries,
+  getAllInspiration,
   getAllItems,
   getAllOutfits,
+  getAllStyleFeedback,
   loadSettings,
   markSeeded,
   saveDiaryEntry as dbSaveDiaryEntry,
+  saveInspiration as dbSaveInspiration,
+  saveStyleFeedback as dbSaveStyleFeedback,
   saveItem as dbSaveItem,
   saveOutfit as dbSaveOutfit,
   saveSettings as persistSettings,
@@ -69,6 +78,8 @@ export default function App() {
   const [items, setItems] = useState<WardrobeItem[]>([]);
   const [outfits, setOutfits] = useState<Outfit[]>([]);
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
+  const [inspiration, setInspiration] = useState<InspirationPhoto[]>([]);
+  const [styleFeedback, setStyleFeedback] = useState<StyleFeedback[]>([]);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -90,14 +101,19 @@ export default function App() {
   }, []);
 
   const refreshAll = useCallback(async () => {
-    const [loadedItems, loadedOutfits, loadedDiary] = await Promise.all([
-      getAllItems(),
-      getAllOutfits(),
-      getAllDiaryEntries(),
-    ]);
+    const [loadedItems, loadedOutfits, loadedDiary, loadedInspiration, loadedFeedback] =
+      await Promise.all([
+        getAllItems(),
+        getAllOutfits(),
+        getAllDiaryEntries(),
+        getAllInspiration(),
+        getAllStyleFeedback(),
+      ]);
     setItems(loadedItems);
     setOutfits(loadedOutfits);
     setDiaryEntries(loadedDiary);
+    setInspiration(loadedInspiration);
+    setStyleFeedback(loadedFeedback);
   }, []);
 
   useEffect(() => {
@@ -127,6 +143,15 @@ export default function App() {
           setItems(loadedItems);
           setOutfits(loadedOutfits);
           setDiaryEntries(loadedDiary);
+        }
+        // The style board loads on its own so a problem there never blocks the closet.
+        const [loadedInspiration, loadedFeedback] = await Promise.all([
+          getAllInspiration(),
+          getAllStyleFeedback(),
+        ]).catch(() => [[], []] as [InspirationPhoto[], StyleFeedback[]]);
+        if (active) {
+          setInspiration(loadedInspiration);
+          setStyleFeedback(loadedFeedback);
         }
       } finally {
         if (active) setLoading(false);
@@ -285,6 +310,31 @@ export default function App() {
     notify('Diary entry removed');
   };
 
+  const handleSaveInspiration = async (photo: InspirationPhoto) => {
+    await dbSaveInspiration(photo);
+    setInspiration((prev) =>
+      prev.some((p) => p.id === photo.id)
+        ? prev.map((p) => (p.id === photo.id ? photo : p))
+        : [photo, ...prev]
+    );
+  };
+
+  const handleDeleteInspiration = async (id: string) => {
+    await dbDeleteInspiration(id);
+    setInspiration((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleStyleFeedback = async (entry: StyleFeedback) => {
+    await dbSaveStyleFeedback(entry);
+    setStyleFeedback((prev) => [entry, ...prev.filter((f) => f.id !== entry.id)]);
+  };
+
+  const handleResetLearning = async () => {
+    await clearAllStyleFeedback();
+    setStyleFeedback([]);
+    notify('Saves and skips forgotten');
+  };
+
   const handleUpdateSettings = (next: AppSettings) => {
     setSettings(next);
     persistSettings(next);
@@ -295,6 +345,8 @@ export default function App() {
       clearAllItems(),
       clearAllOutfits(),
       clearAllDiaryEntries(),
+      clearAllInspiration(),
+      clearAllStyleFeedback(),
     ]);
     markSeeded();
     await refreshAll();
@@ -398,6 +450,14 @@ export default function App() {
           <OutfitsView
             items={items}
             outfits={outfits}
+            settings={settings}
+            inspiration={inspiration}
+            styleFeedback={styleFeedback}
+            onSaveInspiration={handleSaveInspiration}
+            onDeleteInspiration={handleDeleteInspiration}
+            onStyleFeedback={handleStyleFeedback}
+            onResetLearning={handleResetLearning}
+            onNotify={notify}
             initialAnchorItemId={outfitAnchorId}
             onClearAnchor={() => setOutfitAnchorId(null)}
             onSaveOutfit={handleSaveOutfit}

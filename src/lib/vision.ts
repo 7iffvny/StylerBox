@@ -60,6 +60,11 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   return [h, s, l];
 }
 
+/** Hue, saturation and lightness of a hex colour, each from 0 to 1. */
+export function hexToHsl(hex: string): [number, number, number] {
+  return rgbToHsl(...hexToRgb(hex));
+}
+
 function colorDist(a: [number, number, number], b: [number, number, number]): number {
   const dr = a[0] - b[0];
   const dg = a[1] - b[1];

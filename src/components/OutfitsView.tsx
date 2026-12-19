@@ -3,12 +3,23 @@ import {
   Bookmark,
   CalendarCheck,
   Check,
+  Lightbulb,
+  Loader2,
   Plus,
   Shuffle,
   Sparkles,
+  ThumbsDown,
   Trash2,
 } from 'lucide-react';
-import type { Occasion, Outfit, Season, WardrobeItem } from '../types';
+import type {
+  AppSettings,
+  InspirationPhoto,
+  Occasion,
+  Outfit,
+  Season,
+  StyleFeedback,
+  WardrobeItem,
+} from '../types';
 import {
   CATEGORY_LABEL,
   OCCASION_LABEL,
@@ -19,10 +30,21 @@ import {
 import { generateOutfitSuggestions, type SuggestedOutfit } from '../lib/outfits';
 import { generateId } from '../lib/db';
 import { getColorHexByName } from '../lib/vision';
+import { buildStyleProfile, describeTone, feedbackFromOutfit } from '../lib/styleProfile';
+import { isAIConfigured, styleTipsWithAI } from '../lib/ai';
+import { StyleBoard } from './StyleBoard';
 
 interface OutfitsViewProps {
   items: WardrobeItem[];
   outfits: Outfit[];
+  settings: AppSettings;
+  inspiration: InspirationPhoto[];
+  styleFeedback: StyleFeedback[];
+  onSaveInspiration: (photo: InspirationPhoto) => Promise<void>;
+  onDeleteInspiration: (id: string) => Promise<void>;
+  onStyleFeedback: (entry: StyleFeedback) => Promise<void>;
+  onResetLearning: () => Promise<void>;
+  onNotify: (msg: string) => void;
   initialAnchorItemId?: string | null;
   onClearAnchor: () => void;
   onSaveOutfit: (outfit: Outfit) => void;
@@ -31,11 +53,19 @@ interface OutfitsViewProps {
   onSelectItem: (item: WardrobeItem) => void;
 }
 
-type OutfitSubTab = 'suggest' | 'saved' | 'build';
+type OutfitSubTab = 'suggest' | 'saved' | 'build' | 'style';
 
 export function OutfitsView({
   items,
   outfits,
+  settings,
+  inspiration,
+  styleFeedback,
+  onSaveInspiration,
+  onDeleteInspiration,
+  onStyleFeedback,
+  onResetLearning,
+  onNotify,
   initialAnchorItemId,
   onClearAnchor,
   onSaveOutfit,
@@ -72,6 +102,11 @@ export function OutfitsView({
     [items]
   );
 
+  const profile = useMemo(
+    () => buildStyleProfile(inspiration, styleFeedback),
+    [inspiration, styleFeedback]
+  );
+
   const suggestions = useMemo(
     () =>
       generateOutfitSuggestions(items, {
@@ -79,18 +114,42 @@ export function OutfitsView({
         season,
         anchorItemId: anchorId || undefined,
         seedOffset,
+        profile,
       }),
-    [items, occasion, season, anchorId, seedOffset]
+    [items, occasion, season, anchorId, seedOffset, profile]
   );
 
+  // Written styling tips, by outfit key. Asked for one outfit at a time to stay within free limits.
+  const [tips, setTips] = useState<Record<string, string[]>>({});
+  const [tipsLoading, setTipsLoading] = useState<string | null>(null);
+  const aiOn = isAIConfigured(settings);
+
+  const handleGetTips = async (s: SuggestedOutfit) => {
+    setTipsLoading(s.key);
+    try {
+      const styleWords = [...profile.vibes, ...profile.silhouettes, ...describeTone(profile)];
+      const next = await styleTipsWithAI(s.items, settings, styleWords);
+      setTips((prev) => ({ ...prev, [s.key]: next }));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not get tips right now.');
+    } finally {
+      setTipsLoading(null);
+    }
+  };
+
+  const handleSkipSuggestion = (s: SuggestedOutfit) => {
+    void onStyleFeedback(feedbackFromOutfit(s.items, 'skipped'));
+  };
+
   const handleSaveSuggestion = (s: SuggestedOutfit) => {
+    void onStyleFeedback(feedbackFromOutfit(s.items, 'saved'));
     onSaveOutfit({
       id: generateId('outfit'),
       name: s.title,
       occasion: s.occasion,
       seasons: s.seasons,
       itemIds: s.items.map((i) => i.id),
-      notes: s.note,
+      notes: tips[s.key] ? tips[s.key].join(' ') : s.note,
       wearCount: 0,
       createdAt: new Date().toISOString(),
     });
@@ -99,6 +158,10 @@ export function OutfitsView({
   const handleSaveCustom = (e: React.FormEvent) => {
     e.preventDefault();
     if (builderIds.length < 2) return;
+    const picked = builderIds
+      .map((id) => itemById.get(id))
+      .filter((i): i is WardrobeItem => Boolean(i));
+    void onStyleFeedback(feedbackFromOutfit(picked, 'saved'));
     onSaveOutfit({
       id: generateId('outfit'),
       name: outfitName.trim() || `${OCCASION_LABEL[builderOccasion]} Look`,
@@ -173,8 +236,27 @@ export function OutfitsView({
           >
             Create
           </button>
+          <button
+            className={subTab === 'style' ? 'active' : ''}
+            onClick={() => setSubTab('style')}
+          >
+            My Style
+          </button>
         </div>
       </div>
+
+      {subTab === 'style' && (
+        <StyleBoard
+          photos={inspiration}
+          profile={profile}
+          feedbackCount={styleFeedback.length}
+          settings={settings}
+          onSave={onSaveInspiration}
+          onDelete={onDeleteInspiration}
+          onResetLearning={onResetLearning}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* SMART SUGGESTIONS */}
       {subTab === 'suggest' && (
@@ -229,7 +311,41 @@ export function OutfitsView({
             </button>
           </div>
 
-          {suggestions.length === 0 ? (
+          <div className="style-hint text-xs muted">
+            <Sparkles size={14} style={{ color: 'var(--accent)' }} />
+            {profile.signals > 0 ? (
+              <span>
+                Leaning toward your style, learned from {inspiration.length} photo
+                {inspiration.length === 1 ? '' : 's'} and {styleFeedback.length} saved or
+                skipped idea{styleFeedback.length === 1 ? '' : 's'}.
+              </span>
+            ) : (
+              <span>Ideas are based on color harmony.</span>
+            )}
+            {!aiOn && <span>Add a free Gemini key in Settings to get written styling tips.</span>}
+            <button
+              className="text-xs"
+              style={{ textDecoration: 'underline', color: 'var(--accent)' }}
+              onClick={() => setSubTab('style')}
+            >
+              {profile.signals > 0 ? 'See your style' : 'Teach it your style'}
+            </button>
+          </div>
+
+          {suggestions.length === 0 && items.length >= 3 && profile.skippedKeys.length > 0 ? (
+            <div className="card empty-state">
+              <div className="empty-icon">
+                <Shuffle size={24} />
+              </div>
+              <h3 className="section-title" style={{ marginBottom: 6 }}>
+                No new ideas here
+              </h3>
+              <p className="muted text-sm" style={{ maxWidth: 380, margin: '0 auto' }}>
+                You&apos;ve skipped every pairing for these filters. Try Shuffle, another
+                occasion or season, or add a few more pieces.
+              </p>
+            </div>
+          ) : suggestions.length === 0 ? (
             <div className="card empty-state">
               <div className="empty-icon">
                 <Sparkles size={24} />
@@ -257,7 +373,10 @@ export function OutfitsView({
                         <h3 className="section-title" style={{ fontSize: 21 }}>
                           {s.title}
                         </h3>
-                        <span className="badge-ai">{s.score}% match</span>
+                        <span className="badge-ai">
+                          {s.fitsStyle && <Sparkles size={12} />}
+                          {s.score}% match
+                        </span>
                       </div>
 
                       <div className="row-wrap text-xs muted">
@@ -281,6 +400,31 @@ export function OutfitsView({
                         </span>
                       </div>
 
+                      {tips[s.key] ? (
+                        <ul className="style-tips text-xs secondary">
+                          {tips[s.key].map((t) => (
+                            <li key={t}>{t}</li>
+                          ))}
+                        </ul>
+                      ) : aiOn ? (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ alignSelf: 'flex-start' }}
+                          disabled={tipsLoading !== null}
+                          onClick={() => void handleGetTips(s)}
+                        >
+                          {tipsLoading === s.key ? (
+                            <>
+                              <Loader2 size={13} className="spin" /> Writing tips…
+                            </>
+                          ) : (
+                            <>
+                              <Lightbulb size={13} /> Styling tips
+                            </>
+                          )}
+                        </button>
+                      ) : null}
+
                       <div className="row" style={{ marginTop: 'auto', paddingTop: 6 }}>
                         <button
                           className="btn btn-primary btn-sm"
@@ -298,6 +442,16 @@ export function OutfitsView({
                             </>
                           )}
                         </button>
+                        {!alreadySaved && (
+                          <button
+                            className="icon-btn"
+                            aria-label="Not my style"
+                            title="Not my style (won't suggest it again)"
+                            onClick={() => handleSkipSuggestion(s)}
+                          >
+                            <ThumbsDown size={16} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>

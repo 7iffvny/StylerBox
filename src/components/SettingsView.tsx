@@ -61,7 +61,8 @@ export function SettingsView({
       const res = await importBackup(parsed, false);
       await onImported();
       onNotify(
-        `Imported ${res.itemsCount} items, ${res.outfitsCount} outfits & ${res.diaryCount} diary logs`
+        `Imported ${res.itemsCount} items, ${res.outfitsCount} outfits, ${res.diaryCount} diary logs` +
+          (res.inspirationCount ? ` & ${res.inspirationCount} style photos` : '')
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to import backup.');

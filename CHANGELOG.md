@@ -5,6 +5,22 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- My Style board (Outfits > My Style): paste, drop, upload or link photos of
+  outfits you like. StylerBox reads their colors on your device, learns your
+  favorite colors, color combos and overall feel, and leans Ideas toward looks
+  from your own closet that match (marked with a sparkle and "Your style").
+  Saving an idea teaches it what you like, and the new thumbs-down "Not my
+  style" button hides an idea for good and teaches it what you don't. Colors
+  can be fixed by hand when a photo reads wrong. With a free Gemini key it also
+  picks up silhouettes, vibe and key pieces. Photos and saves/skips are kept in
+  IndexedDB and included in backups; older backups still import.
+- Styling tips: with a free Gemini key, tap "Styling tips" on any outfit idea
+  for 2-3 short tips on wearing it (tuck, cuff, layer), shaped by your style
+  board. Only the pieces' names and colors are sent, never photos. Saving the
+  outfit keeps the tips in its notes.
+
 ### Fixed
 
 - Gemini model in Settings is now a dropdown of free models (2.5 Flash by
