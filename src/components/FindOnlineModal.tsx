@@ -157,7 +157,13 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
     }
   }, [trimmed, webSearchedFor]);
 
-  const searchLinks = useMemo(() => (trimmed ? buildSearchLinks(storeName ?? '', trimmed) : []), [storeName, trimmed]);
+  const linkBrand = search.otherBrand ?? storeName ?? search.plannedStore ?? '';
+  const linkQuery = search.otherBrand || search.plannedStore ? search.searchedFor : trimmed;
+  const searchLinks = useMemo(
+    () => (trimmed ? buildSearchLinks(linkBrand, linkQuery || trimmed) : []),
+    [linkBrand, linkQuery, trimmed]
+  );
+  const brandSiteLink = search.otherBrand ? searchLinks.find((l) => l.label.endsWith(' Site')) : undefined;
 
   const handlePickProduct = async (product: OnlineProductResult) => {
     setPickingId(product.id);
@@ -255,8 +261,9 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
     );
   };
 
+  const resultStore = storeName ?? search.plannedStore;
   const heading = searching
-    ? `Results${storeName ? ` at ${storeName}` : ''}`
+    ? `${search.relaxed ? 'Close matches' : 'Results'}${resultStore ? ` at ${resultStore}` : ''}`
     : storeName
       ? `Popular at ${storeName}`
       : 'Popular right now';
@@ -407,6 +414,37 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
               </span>
             )}
 
+            {search.hasSearched && search.otherBrand && (
+              <div className="alert-banner info text-xs">
+                <Store size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <strong>{search.otherBrand}</strong> isn&apos;t one of the stores StylerBox can search inside the app
+                  yet
+                  {search.products.length > 0 ? ', so these are similar pieces from other stores' : ''}. To add the exact{' '}
+                  {search.otherBrand} piece, open it on their site, copy the link and paste it at the bottom.
+                  {brandSiteLink && (
+                    <>
+                      {' '}
+                      <a
+                        href={brandSiteLink.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="fw-600"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        Search {search.otherBrand} <ExternalLink size={11} />
+                      </a>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {search.hasSearched && search.relaxed && !search.otherBrand && (
+              <span className="text-xs muted">
+                No exact matches for &ldquo;{search.searchedFor}&rdquo;, so these are the closest pieces.
+              </span>
+            )}
+
             {showSkeleton ? (
               <SkeletonGrid />
             ) : noMatches ? (
@@ -415,6 +453,8 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
                 <p className="text-sm muted">
                   {search.products.length > 0 ? (
                     'No pieces match the selected filters.'
+                  ) : searching && search.otherBrand ? (
+                    'Use the link above to find it on their site.'
                   ) : searching ? (
                     <>
                       No pieces found for &ldquo;{trimmed}&rdquo;
