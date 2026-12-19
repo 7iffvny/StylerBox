@@ -7,6 +7,13 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Import Order: drop, paste or upload a screenshot of an online order and every
+  piece in it is filled in (name, Product ID, color code and color, size, price
+  and photo), ready to check and edit before adding them all at once. The text is
+  read on your device with Tesseract.js, which the app serves itself, so it's
+  free, needs no key and the screenshot never leaves your device. Uniqlo pieces
+  get the store's photo from their codes; others use the photo cut from the
+  screenshot. Warns when a piece is already in your wardrobe.
 - Product ID, Color Code and SKU on every piece. They fill in automatically from
   store search and pasted links (Shopify stores also fill the SKU when you pick a
   size), can be edited by hand, show on the item page, and are searchable.

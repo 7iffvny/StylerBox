@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Camera,
+  FileText,
   Heart,
   Plus,
   Search,
@@ -15,6 +16,7 @@ interface WardrobeViewProps {
   outfitCount: number;
   onAddClick: () => void;
   onFindOnlineClick: () => void;
+  onImportOrderClick: () => void;
   onSelectItem: (item: WardrobeItem) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
 }
@@ -26,6 +28,7 @@ export function WardrobeView({
   outfitCount,
   onAddClick,
   onFindOnlineClick,
+  onImportOrderClick,
   onSelectItem,
   onToggleFavorite,
 }: WardrobeViewProps) {
@@ -84,6 +87,9 @@ export function WardrobeView({
         <div className="row-wrap">
           <button className="btn btn-secondary" onClick={onFindOnlineClick}>
             <Search size={16} /> Find Clothes
+          </button>
+          <button className="btn btn-secondary" onClick={onImportOrderClick}>
+            <FileText size={16} /> Import Order
           </button>
           <button className="btn btn-primary" onClick={onAddClick}>
             <Camera size={16} /> Add Piece
