@@ -153,7 +153,7 @@ export function computeFingerprintFromImage(img: HTMLImageElement): VisualFinger
   if (!ctx) {
     return {
       dominantColors: [{ hex: '#8F9299', weight: 1 }],
-      colorHistogram: new Array(48).fill(0),
+      colorHistogram: Array.from({ length: 48 }, () => 0),
       dHash: '0000000000000000',
       aspectRatio: 1,
       brightness: 0.5,
@@ -195,7 +195,7 @@ export function computeFingerprintFromImage(img: HTMLImageElement): VisualFinger
   })();
 
   // Color histogram (16 bins per R,G,B = 48 bins) + quantized color buckets
-  const hist = new Array(48).fill(0);
+  const hist = Array.from({ length: 48 }, () => 0);
   const buckets = new Map<string, { r: number; g: number; b: number; w: number }>();
   let totalW = 0;
   let lumSum = 0;

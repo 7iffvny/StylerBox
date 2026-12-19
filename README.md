@@ -1,0 +1,25 @@
+# StylerBox
+
+A personal wardrobe and outfit studio: photograph what you own, build outfits, log what you wore, and check whether you already own something before you buy it.
+
+**Live at** [7iffvny.github.io/StylerBox](https://7iffvny.github.io/StylerBox/)
+
+**Guides:** [Development](DEVELOPMENT.md) · [Changelog](CHANGELOG.md)
+
+## What you can do
+
+- **Wardrobe:** add pieces from a photo, the camera, or a product link, with category, colours, pattern, seasons and occasions.
+- **Check before you buy:** snap or upload a photo and StylerBox compares it against your closet to tell you if you already own something similar. Works on the device; AI (Gemini or OpenAI, your own key) is optional.
+- **Outfits:** get suggested outfits by occasion and season, shuffle them, build your own, and save favourites.
+- **Diary:** a calendar of what you wore each day.
+- **Install it:** add it to your Home Screen and it works offline.
+- **Your data stays with you:** everything is stored in your browser on this device. Use **Settings → Export backup** regularly.
+
+## Run it locally
+
+```sh
+npm install
+npm run lint && npm test && npm run build
+```
+
+No keys are needed. `npm run dev` starts the app at http://localhost:5173.

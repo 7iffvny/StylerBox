@@ -310,6 +310,10 @@ export function SettingsView({
           }}
         />
       </section>
+
+      <p className="muted" style={{ textAlign: 'center', fontSize: 12 }}>
+        StylerBox v{__APP_VERSION__}
+      </p>
     </div>
   );
 }
