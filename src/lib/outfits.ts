@@ -1,0 +1,230 @@
+import type { Occasion, Season, WardrobeItem } from '../types';
+import { NAMED_COLORS } from './constants';
+
+const NEUTRAL_NAMES = new Set(
+  NAMED_COLORS.filter((c) => c.neutral).map((c) => c.name.toLowerCase())
+);
+
+function isNeutral(colorName: string): boolean {
+  return NEUTRAL_NAMES.has(colorName.toLowerCase());
+}
+
+function colorHarmonyScore(a: WardrobeItem, b: WardrobeItem): number {
+  const aColors = a.colors.map((c) => c.toLowerCase());
+  const bColors = b.colors.map((c) => c.toLowerCase());
+  const aNeutral = aColors.some(isNeutral);
+  const bNeutral = bColors.some(isNeutral);
+  if (aNeutral && bNeutral) return 0.9;
+  if (aNeutral || bNeutral) return 0.85;
+  // Same color family (monochrome)
+  if (aColors.some((c) => bColors.includes(c))) return 0.82;
+  // Complementary fashion pairs
+  const pairs: Array<[string, string]> = [
+    ['navy', 'terracotta'],
+    ['blue', 'mustard'],
+    ['green', 'pink'],
+    ['burgundy', 'sage'],
+    ['red', 'blue'],
+    ['lavender', 'yellow'],
+    ['teal', 'rust'],
+  ];
+  for (const [x, y] of pairs) {
+    if (
+      (aColors.includes(x) && bColors.includes(y)) ||
+      (aColors.includes(y) && bColors.includes(x))
+    ) {
+      return 0.86;
+    }
+  }
+  return 0.55;
+}
+
+function patternHarmony(items: WardrobeItem[]): number {
+  const busy = items.filter((i) => !['solid', 'denim', 'knit', 'textured'].includes(i.pattern));
+  if (busy.length <= 1) return 1;
+  return 0.5;
+}
+
+export interface SuggestedOutfit {
+  key: string;
+  title: string;
+  occasion: Occasion;
+  seasons: Season[];
+  items: WardrobeItem[];
+  score: number;
+  note: string;
+}
+
+function buildTitle(items: WardrobeItem[], occasion: Occasion): string {
+  const main = items.find((i) => i.category === 'outerwear') || items.find((i) => i.category === 'dresses') || items.find((i) => i.category === 'tops');
+  const color = main?.colors[0] || '';
+  const occWord: Record<Occasion, string> = {
+    casual: 'Everyday',
+    work: 'Office',
+    evening: 'Evening',
+    weekend: 'Weekend',
+    athletic: 'Active',
+  };
+  return `${color ? color + ' ' : ''}${occWord[occasion]} Edit`;
+}
+
+export function generateOutfitSuggestions(
+  items: WardrobeItem[],
+  options: {
+    occasion?: Occasion | 'all';
+    season?: Season | 'all';
+    anchorItemId?: string;
+    seedOffset?: number;
+  } = {}
+): SuggestedOutfit[] {
+  const { occasion = 'all', season = 'all', anchorItemId, seedOffset = 0 } = options;
+
+  const filterItem = (item: WardrobeItem) => {
+    if (occasion !== 'all' && !item.occasions.includes(occasion)) return false;
+    if (season !== 'all' && !item.seasons.includes(season)) return false;
+    return true;
+  };
+
+  let pool = items.filter(filterItem);
+  if (pool.length < 3) pool = [...items];
+
+  const anchor = anchorItemId ? items.find((i) => i.id === anchorItemId) : undefined;
+  if (anchor && !pool.some((i) => i.id === anchor.id)) {
+    pool = [anchor, ...pool];
+  }
+
+  const tops = pool.filter((i) => i.category === 'tops');
+  const bottoms = pool.filter((i) => i.category === 'bottoms');
+  const dresses = pool.filter((i) => i.category === 'dresses');
+  const outerwear = pool.filter((i) => i.category === 'outerwear');
+  const shoes = pool.filter((i) => i.category === 'shoes');
+  const accessories = pool.filter((i) => i.category === 'accessories');
+
+  const candidates: SuggestedOutfit[] = [];
+
+  const rotate = <T,>(arr: T[], offset: number): T[] => {
+    if (arr.length === 0) return arr;
+    const o = offset % arr.length;
+    return [...arr.slice(o), ...arr.slice(0, o)];
+  };
+
+  const evaluate = (combo: WardrobeItem[]): SuggestedOutfit => {
+    let pairTotal = 0;
+    let pairs = 0;
+    for (let i = 0; i < combo.length; i++) {
+      for (let j = i + 1; j < combo.length; j++) {
+        pairTotal += colorHarmonyScore(combo[i], combo[j]);
+        pairs++;
+      }
+    }
+    const colorAvg = pairs ? pairTotal / pairs : 0.7;
+    const pat = patternHarmony(combo);
+
+    // Occasion overlap
+    const occCounts = new Map<Occasion, number>();
+    for (const it of combo) {
+      for (const o of it.occasions) occCounts.set(o, (occCounts.get(o) || 0) + 1);
+    }
+    const bestOcc = Array.from(occCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || 'casual';
+    const occOverlap = (occCounts.get(bestOcc) || 1) / combo.length;
+
+    // Season overlap
+    const seasonCounts = new Map<Season, number>();
+    for (const it of combo) {
+      for (const s of it.seasons) seasonCounts.set(s, (seasonCounts.get(s) || 0) + 1);
+    }
+    const sharedSeasons = Array.from(seasonCounts.entries())
+      .filter(([, count]) => count >= Math.ceil(combo.length * 0.5))
+      .map(([s]) => s);
+
+    // Slight bonus for less-worn items so closet gets rotated
+    const avgWear = combo.reduce((sum, i) => sum + i.wearCount, 0) / combo.length;
+    const freshnessBonus = Math.max(0, 0.08 - avgWear * 0.005);
+
+    const score = Math.round(
+      Math.min(99, (colorAvg * 0.45 + pat * 0.25 + occOverlap * 0.3 + freshnessBonus) * 100)
+    );
+
+    const targetOcc = occasion !== 'all' ? occasion : bestOcc;
+    const noteParts: string[] = [];
+    if (colorAvg >= 0.85) noteParts.push('Balanced palette');
+    if (pat === 1) noteParts.push('clean textures');
+    if (combo.some((i) => i.category === 'outerwear')) noteParts.push('layered finish');
+    const note = noteParts.length
+      ? noteParts.join(' · ').replace(/^./, (c) => c.toUpperCase())
+      : 'Easy everyday pairing';
+
+    return {
+      key: combo
+        .map((i) => i.id)
+        .sort()
+        .join('|'),
+      title: buildTitle(combo, targetOcc),
+      occasion: targetOcc,
+      seasons: sharedSeasons.length ? sharedSeasons : ['spring', 'fall'],
+      items: combo,
+      score,
+      note,
+    };
+  };
+
+  // Top + Bottom combos
+  const rTops = anchor?.category === 'tops' ? [anchor] : rotate(tops, seedOffset);
+  const rBottoms = anchor?.category === 'bottoms' ? [anchor] : rotate(bottoms, seedOffset * 2);
+  const rShoes = anchor?.category === 'shoes' ? [anchor] : rotate(shoes, seedOffset);
+  const rOuter = anchor?.category === 'outerwear' ? [anchor] : rotate(outerwear, seedOffset);
+  const rAcc = anchor?.category === 'accessories' ? [anchor] : rotate(accessories, seedOffset);
+
+  for (const top of rTops.slice(0, 5)) {
+    for (const bottom of rBottoms.slice(0, 5)) {
+      const combo: WardrobeItem[] = [top, bottom];
+      if (rShoes.length) {
+        const bestShoe =
+          anchor?.category === 'shoes'
+            ? anchor
+            : [...rShoes].sort(
+                (a, b) =>
+                  colorHarmonyScore(top, b) +
+                  colorHarmonyScore(bottom, b) -
+                  (colorHarmonyScore(top, a) + colorHarmonyScore(bottom, a))
+              )[0];
+        combo.push(bestShoe);
+      }
+      if (rOuter.length && (season === 'fall' || season === 'winter' || anchor?.category === 'outerwear' || (combo.length + seedOffset) % 2 === 1)) {
+        const bestOuter =
+          anchor?.category === 'outerwear'
+            ? anchor
+            : [...rOuter].sort(
+                (a, b) => colorHarmonyScore(top, b) - colorHarmonyScore(top, a)
+              )[0];
+        if (!combo.some((c) => c.id === bestOuter.id)) combo.push(bestOuter);
+      }
+      if (rAcc.length && (anchor?.category === 'accessories' || candidates.length % 2 === 0)) {
+        const acc = rAcc[candidates.length % rAcc.length];
+        if (!combo.some((c) => c.id === acc.id)) combo.push(acc);
+      }
+      if (anchor && !combo.some((c) => c.id === anchor.id)) continue;
+      candidates.push(evaluate(combo));
+    }
+  }
+
+  // Dress combos
+  const rDresses = anchor?.category === 'dresses' ? [anchor] : rotate(dresses, seedOffset);
+  for (const dress of rDresses.slice(0, 4)) {
+    const combo: WardrobeItem[] = [dress];
+    if (rShoes.length) combo.push(rShoes[0]);
+    if (rOuter.length && season !== 'summer') combo.push(rOuter[0]);
+    if (rAcc.length) combo.push(rAcc[0]);
+    if (anchor && !combo.some((c) => c.id === anchor.id)) continue;
+    candidates.push(evaluate(combo));
+  }
+
+  const unique = new Map<string, SuggestedOutfit>();
+  for (const c of candidates) {
+    if (!unique.has(c.key)) unique.set(c.key, c);
+  }
+
+  return Array.from(unique.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+}

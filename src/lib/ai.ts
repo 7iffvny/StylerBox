@@ -1,0 +1,330 @@
+import type {
+  AppSettings,
+  Category,
+  DetectedAttributes,
+  DuplicateCheckResult,
+  ItemMatch,
+  Occasion,
+  Pattern,
+  Season,
+  WardrobeItem,
+} from '../types';
+import { getColorHexByName } from './vision';
+
+const VALID_CATEGORIES: Category[] = [
+  'tops',
+  'bottoms',
+  'outerwear',
+  'dresses',
+  'shoes',
+  'accessories',
+];
+const VALID_PATTERNS: Pattern[] = [
+  'solid',
+  'striped',
+  'plaid',
+  'floral',
+  'graphic',
+  'textured',
+  'knit',
+  'denim',
+];
+const VALID_SEASONS: Season[] = ['spring', 'summer', 'fall', 'winter'];
+const VALID_OCCASIONS: Occasion[] = ['casual', 'work', 'evening', 'athletic', 'weekend'];
+
+export function isAIConfigured(settings: AppSettings): boolean {
+  if (settings.aiProvider === 'gemini' && settings.geminiApiKey.trim().length > 8) {
+    return true;
+  }
+  if (settings.aiProvider === 'openai' && settings.openaiApiKey.trim().length > 8) {
+    return true;
+  }
+  return false;
+}
+
+function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } {
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) {
+    return { mimeType: 'image/jpeg', base64: dataUrl };
+  }
+  return { mimeType: match[1], base64: match[2] };
+}
+
+function extractJsonObject<T>(text: string): T {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1] : text;
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start === -1 || end === -1) {
+    throw new Error('AI response did not contain valid JSON.');
+  }
+  return JSON.parse(candidate.slice(start, end + 1)) as T;
+}
+
+async function callGemini(
+  settings: AppSettings,
+  prompt: string,
+  images: string[]
+): Promise<string> {
+  const parts: Array<Record<string, unknown>> = [{ text: prompt }];
+  for (const dataUrl of images) {
+    const { mimeType, base64 } = parseDataUrl(dataUrl);
+    parts.push({ inline_data: { mime_type: mimeType, data: base64 } });
+  }
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    settings.geminiModel || 'gemini-2.0-flash'
+  )}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini error (${res.status}): ${errText.slice(0, 180)}`);
+  }
+  const json = await res.json();
+  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error('Gemini returned an empty response.');
+  return String(text);
+}
+
+async function callOpenAI(
+  settings: AppSettings,
+  prompt: string,
+  images: string[]
+): Promise<string> {
+  const content: Array<Record<string, unknown>> = [{ type: 'text', text: prompt }];
+  for (const dataUrl of images) {
+    content.push({
+      type: 'image_url',
+      image_url: { url: dataUrl, detail: 'low' },
+    });
+  }
+
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${settings.openaiApiKey.trim()}`,
+    },
+    body: JSON.stringify({
+      model: settings.openaiModel || 'gpt-4o-mini',
+      temperature: 0.2,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content }],
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`OpenAI error (${res.status}): ${errText.slice(0, 180)}`);
+  }
+  const json = await res.json();
+  const text = json?.choices?.[0]?.message?.content;
+  if (!text) throw new Error('OpenAI returned an empty response.');
+  return String(text);
+}
+
+async function callVisionAI(
+  settings: AppSettings,
+  prompt: string,
+  images: string[]
+): Promise<string> {
+  if (settings.aiProvider === 'gemini') {
+    return callGemini(settings, prompt, images);
+  }
+  if (settings.aiProvider === 'openai') {
+    return callOpenAI(settings, prompt, images);
+  }
+  throw new Error('No AI provider configured.');
+}
+
+export async function analyzeGarmentWithAI(
+  imageDataUrl: string,
+  settings: AppSettings
+): Promise<DetectedAttributes> {
+  const prompt = `Analyze this clothing or fashion item photo for a personal wardrobe app.
+Return ONLY a JSON object with these fields:
+{
+  "name": "Short descriptive title (3-5 words, e.g. Navy Striped Knit Sweater)",
+  "category": one of ${JSON.stringify(VALID_CATEGORIES)},
+  "subcategory": "Specific type (e.g. T-Shirt, Button-Down, Jeans, Blazer, Sneakers)",
+  "colors": ["1 to 2 simple color names like White, Black, Navy, Olive, Cream"],
+  "pattern": one of ${JSON.stringify(VALID_PATTERNS)},
+  "seasons": subset of ${JSON.stringify(VALID_SEASONS)},
+  "occasions": subset of ${JSON.stringify(VALID_OCCASIONS)},
+  "brand": "Brand name only if clearly visible on label/logo, otherwise empty string",
+  "notes": "Brief 1-sentence fit/material note"
+}`;
+
+  const raw = await callVisionAI(settings, prompt, [imageDataUrl]);
+  const parsed = extractJsonObject<Record<string, unknown>>(raw);
+
+  const category = VALID_CATEGORIES.includes(parsed.category as Category)
+    ? (parsed.category as Category)
+    : 'tops';
+  const pattern = VALID_PATTERNS.includes(parsed.pattern as Pattern)
+    ? (parsed.pattern as Pattern)
+    : 'solid';
+  const colors = Array.isArray(parsed.colors)
+    ? parsed.colors.map((c) => String(c).trim()).filter(Boolean).slice(0, 3)
+    : [];
+  const seasons = Array.isArray(parsed.seasons)
+    ? (parsed.seasons.filter((s) => VALID_SEASONS.includes(s as Season)) as Season[])
+    : [];
+  const occasions = Array.isArray(parsed.occasions)
+    ? (parsed.occasions.filter((o) => VALID_OCCASIONS.includes(o as Occasion)) as Occasion[])
+    : [];
+
+  return {
+    name: typeof parsed.name === 'string' ? parsed.name.trim() : undefined,
+    category,
+    subcategory: typeof parsed.subcategory === 'string' ? parsed.subcategory.trim() : undefined,
+    colors: colors.length ? colors : undefined,
+    primaryHex: colors[0] ? getColorHexByName(colors[0]) : undefined,
+    pattern,
+    seasons: seasons.length ? seasons : undefined,
+    occasions: occasions.length ? occasions : undefined,
+    brand: typeof parsed.brand === 'string' && parsed.brand.trim() ? parsed.brand.trim() : undefined,
+    notes: typeof parsed.notes === 'string' && parsed.notes.trim() ? parsed.notes.trim() : undefined,
+  };
+}
+
+export async function checkDuplicateWithAI(
+  queryImageDataUrl: string | null,
+  queryText: string,
+  candidates: ItemMatch[],
+  allItems: WardrobeItem[],
+  settings: AppSettings
+): Promise<DuplicateCheckResult> {
+  const topCandidates = candidates.slice(0, 6);
+  const catalogSummary = allItems.slice(0, 40).map((it) => ({
+    id: it.id,
+    name: it.name,
+    category: it.category,
+    subcategory: it.subcategory,
+    colors: it.colors,
+    pattern: it.pattern,
+    brand: it.brand || '',
+  }));
+
+  const images: string[] = [];
+  if (queryImageDataUrl) {
+    images.push(queryImageDataUrl);
+  }
+  const visualCompareNote =
+    queryImageDataUrl && topCandidates.length > 0
+      ? `Image 1 is the item I am considering buying. The remaining ${Math.min(
+          4,
+          topCandidates.length
+        )} images correspond in order to these wardrobe item IDs: ${topCandidates
+          .slice(0, 4)
+          .map((m, idx) => `Image ${idx + 2} = ${m.item.id} ("${m.item.name}")`)
+          .join(', ')}.`
+      : '';
+
+  if (queryImageDataUrl) {
+    for (const m of topCandidates.slice(0, 4)) {
+      if (m.item.thumbnailDataUrl.startsWith('data:image/jpeg') || m.item.thumbnailDataUrl.startsWith('data:image/png') || m.item.thumbnailDataUrl.startsWith('data:image/webp')) {
+        images.push(m.item.thumbnailDataUrl);
+      }
+    }
+  }
+
+  const prompt = `You are a wardrobe duplicate checker. The user is browsing an item and asking: "Do I already own this?"
+${queryText ? `User description: "${queryText}"` : ''}
+${visualCompareNote}
+
+Full wardrobe catalog (JSON):
+${JSON.stringify(catalogSummary)}
+
+Decide honestly if the user already owns this exact item or a near-duplicate.
+Return ONLY a JSON object:
+{
+  "verdict": "yes" | "maybe" | "no",
+  "confidence": integer 0 to 100,
+  "headline": "Short clear headline starting with Yes, Maybe, or No",
+  "explanation": "1-2 concise sentences comparing neckline/color/pattern/style to what they already own",
+  "matchedIds": ["array of matching wardrobe item IDs, most similar first, up to 3"],
+  "matchReasons": { "<itemId>": ["short reason 1", "short reason 2"] }
+}`;
+
+  const raw = await callVisionAI(settings, prompt, images);
+  const parsed = extractJsonObject<{
+    verdict?: string;
+    confidence?: number;
+    headline?: string;
+    explanation?: string;
+    matchedIds?: string[];
+    matchReasons?: Record<string, string[]>;
+  }>(raw);
+
+  const verdict: 'yes' | 'maybe' | 'no' =
+    parsed.verdict === 'yes' || parsed.verdict === 'maybe' || parsed.verdict === 'no'
+      ? parsed.verdict
+      : 'no';
+
+  const byId = new Map(allItems.map((it) => [it.id, it]));
+  const aiMatched: ItemMatch[] = [];
+  const seen = new Set<string>();
+
+  if (Array.isArray(parsed.matchedIds)) {
+    for (let i = 0; i < parsed.matchedIds.length; i++) {
+      const id = parsed.matchedIds[i];
+      const item = byId.get(id);
+      if (!item || seen.has(id)) continue;
+      seen.add(id);
+      const existing = candidates.find((c) => c.item.id === id);
+      const baseScore =
+        typeof parsed.confidence === 'number'
+          ? Math.max(40, parsed.confidence - i * 12)
+          : existing?.score ?? 70;
+      aiMatched.push({
+        item,
+        score: Math.round(baseScore),
+        colorScore: existing?.colorScore ?? Math.round(baseScore),
+        structureScore: existing?.structureScore ?? Math.round(baseScore),
+        tagScore: existing?.tagScore ?? Math.round(baseScore),
+        reasons:
+          parsed.matchReasons && Array.isArray(parsed.matchReasons[id])
+            ? parsed.matchReasons[id].slice(0, 3)
+            : existing?.reasons ?? ['AI visual match'],
+      });
+    }
+  }
+
+  for (const c of candidates) {
+    if (!seen.has(c.item.id) && aiMatched.length < 5) {
+      aiMatched.push(c);
+    }
+  }
+
+  return {
+    verdict,
+    confidence:
+      typeof parsed.confidence === 'number'
+        ? Math.max(0, Math.min(100, Math.round(parsed.confidence)))
+        : 75,
+    headline:
+      typeof parsed.headline === 'string' && parsed.headline.trim()
+        ? parsed.headline.trim()
+        : verdict === 'yes'
+        ? 'Yes — you already own this'
+        : verdict === 'maybe'
+        ? 'Maybe — very close to something you own'
+        : 'No — this looks new to your closet',
+    explanation:
+      typeof parsed.explanation === 'string' && parsed.explanation.trim()
+        ? parsed.explanation.trim()
+        : 'Compared visually and by tags against your saved wardrobe.',
+    source: 'ai',
+    matches: aiMatched,
+  };
+}

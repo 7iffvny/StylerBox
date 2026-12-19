@@ -1,0 +1,699 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Camera,
+  Check,
+  Loader2,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
+import type {
+  AppSettings,
+  Category,
+  Occasion,
+  Pattern,
+  Season,
+  VisualFingerprint,
+  WardrobeItem,
+} from '../types';
+import {
+  CATEGORIES,
+  NAMED_COLORS,
+  OCCASIONS,
+  PATTERNS,
+  SEASONS,
+  SUBCATEGORIES,
+} from '../lib/constants';
+import {
+  computeVisualMatches,
+  dataUrlToProcessedImages,
+  fileToCompressedImages,
+  getColorHexByName,
+  inferColorsFromFingerprint,
+} from '../lib/vision';
+import { analyzeGarmentWithAI, isAIConfigured } from '../lib/ai';
+import { generateId } from '../lib/db';
+import { CameraCapture } from './CameraCapture';
+
+interface AddItemModalProps {
+  existingItems: WardrobeItem[];
+  editItem?: WardrobeItem | null;
+  initialImageDataUrl?: string | null;
+  initialName?: string;
+  settings: AppSettings;
+  onSave: (item: WardrobeItem) => void;
+  onClose: () => void;
+}
+
+export function AddItemModal({
+  existingItems,
+  editItem,
+  initialImageDataUrl,
+  initialName,
+  settings,
+  onSave,
+  onClose,
+}: AddItemModalProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mobileCameraRef = useRef<HTMLInputElement>(null);
+
+  const [showCamera, setShowCamera] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [processingImg, setProcessingImg] = useState(false);
+  const [analyzingAI, setAnalyzingAI] = useState(false);
+  const [aiMessage, setAiMessage] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  const [imageDataUrl, setImageDataUrl] = useState(editItem?.imageDataUrl || '');
+  const [thumbnailDataUrl, setThumbnailDataUrl] = useState(editItem?.thumbnailDataUrl || '');
+  const [fingerprint, setFingerprint] = useState<VisualFingerprint | null>(
+    editItem?.fingerprint || null
+  );
+
+  const [name, setName] = useState(editItem?.name || initialName || '');
+  const [category, setCategory] = useState<Category>(editItem?.category || 'tops');
+  const [subcategory, setSubcategory] = useState(
+    editItem?.subcategory || SUBCATEGORIES.tops[0]
+  );
+  const [brand, setBrand] = useState(editItem?.brand || '');
+  const [size, setSize] = useState(editItem?.size || '');
+  const [price, setPrice] = useState(editItem?.price ? String(editItem.price) : '');
+  const [colors, setColors] = useState<string[]>(editItem?.colors || []);
+  const [primaryHex, setPrimaryHex] = useState(editItem?.primaryHex || '#8F9299');
+  const [pattern, setPattern] = useState<Pattern>(editItem?.pattern || 'solid');
+  const [seasons, setSeasons] = useState<Season[]>(
+    editItem?.seasons || ['spring', 'fall']
+  );
+  const [occasions, setOccasions] = useState<Occasion[]>(
+    editItem?.occasions || ['casual']
+  );
+  const [notes, setNotes] = useState(editItem?.notes || '');
+  const [purchaseUrl, setPurchaseUrl] = useState(editItem?.purchaseUrl || '');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const aiReady = isAIConfigured(settings);
+
+  // Load initial image if passed from Duplicate Checker
+  useEffect(() => {
+    if (initialImageDataUrl && !editItem) {
+      handleProcessedDataUrl(initialImageDataUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialImageDataUrl]);
+
+  // Clipboard paste support
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            handleImageFile(blob);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Update default subcategory when switching category
+  const handleCategoryChange = (cat: Category) => {
+    setCategory(cat);
+    if (!SUBCATEGORIES[cat].includes(subcategory)) {
+      setSubcategory(SUBCATEGORIES[cat][0]);
+    }
+  };
+
+  const applyFingerprintDefaults = (fp: VisualFingerprint) => {
+    const inferred = inferColorsFromFingerprint(fp);
+    setColors(inferred.colors);
+    setPrimaryHex(inferred.primaryHex);
+    if (!editItem && fp.edgeDensity > 0.34) {
+      setPattern('striped');
+    }
+  };
+
+  const runAIAnalysis = async (imgUrl: string) => {
+    if (!aiReady) return;
+    setAnalyzingAI(true);
+    setAiError(null);
+    setAiMessage(null);
+    try {
+      const detected = await analyzeGarmentWithAI(imgUrl, settings);
+      if (detected.name) setName(detected.name);
+      if (detected.category) {
+        setCategory(detected.category);
+        if (detected.subcategory) {
+          setSubcategory(detected.subcategory);
+        } else {
+          setSubcategory(SUBCATEGORIES[detected.category][0]);
+        }
+      } else if (detected.subcategory) {
+        setSubcategory(detected.subcategory);
+      }
+      if (detected.colors?.length) {
+        setColors(detected.colors);
+        setPrimaryHex(detected.primaryHex || getColorHexByName(detected.colors[0]));
+      }
+      if (detected.pattern) setPattern(detected.pattern);
+      if (detected.seasons?.length) setSeasons(detected.seasons);
+      if (detected.occasions?.length) setOccasions(detected.occasions);
+      if (detected.brand) setBrand(detected.brand);
+      if (detected.notes) setNotes(detected.notes);
+      setAiMessage('Details auto-filled by AI — review and adjust anything below.');
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'AI auto-tag failed.');
+    } finally {
+      setAnalyzingAI(false);
+    }
+  };
+
+  const handleImageFile = async (file: File | Blob) => {
+    setProcessingImg(true);
+    setShowCamera(false);
+    setAiError(null);
+    setAiMessage(null);
+    try {
+      const processed = await fileToCompressedImages(file);
+      setImageDataUrl(processed.imageDataUrl);
+      setThumbnailDataUrl(processed.thumbnailDataUrl);
+      setFingerprint(processed.fingerprint);
+      applyFingerprintDefaults(processed.fingerprint);
+      if (!name.trim()) {
+        const inferred = inferColorsFromFingerprint(processed.fingerprint);
+        if (inferred.colors[0]) {
+          setName(`${inferred.colors[0]} ${subcategory}`);
+        }
+      }
+      if (aiReady) {
+        runAIAnalysis(processed.imageDataUrl);
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not process image.');
+    } finally {
+      setProcessingImg(false);
+    }
+  };
+
+  const handleProcessedDataUrl = async (dataUrl: string) => {
+    setProcessingImg(true);
+    try {
+      const processed = await dataUrlToProcessedImages(dataUrl);
+      setImageDataUrl(processed.imageDataUrl);
+      setThumbnailDataUrl(processed.thumbnailDataUrl);
+      setFingerprint(processed.fingerprint);
+      applyFingerprintDefaults(processed.fingerprint);
+      if (aiReady) {
+        runAIAnalysis(processed.imageDataUrl);
+      }
+    } catch {
+      // ignore invalid initial image
+    } finally {
+      setProcessingImg(false);
+    }
+  };
+
+  // Live duplicate check against existing wardrobe (exclude self when editing)
+  const duplicateWarning = (() => {
+    if (!fingerprint || editItem) return null;
+    const result = computeVisualMatches(
+      fingerprint,
+      name,
+      existingItems,
+      category,
+      settings.duplicateThreshold
+    );
+    if (result.verdict === 'yes' && result.matches[0]) {
+      return result.matches[0];
+    }
+    return null;
+  })();
+
+  const toggleColor = (cName: string, hex: string) => {
+    setColors((prev) => {
+      if (prev.includes(cName)) {
+        const next = prev.filter((c) => c !== cName);
+        if (next[0]) setPrimaryHex(getColorHexByName(next[0]));
+        return next;
+      }
+      const next = [...prev, cName].slice(-3);
+      if (next.length === 1) setPrimaryHex(hex);
+      return next;
+    });
+  };
+
+  const toggleSeason = (s: Season) => {
+    setSeasons((prev) =>
+      prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]
+    );
+  };
+
+  const toggleOccasion = (o: Occasion) => {
+    setOccasions((prev) =>
+      prev.includes(o) ? prev.filter((x) => x !== o) : [...prev, o]
+    );
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!imageDataUrl) {
+      setFormError('Please take or upload a photo of the item.');
+      return;
+    }
+    if (!name.trim()) {
+      setFormError('Please enter a name for this piece.');
+      return;
+    }
+    setFormError(null);
+
+    const now = new Date().toISOString();
+    const numericPrice = price.trim() ? Number(price) : undefined;
+
+    const item: WardrobeItem = {
+      id: editItem?.id || generateId('item'),
+      name: name.trim(),
+      category,
+      subcategory: subcategory.trim() || SUBCATEGORIES[category][0],
+      brand: brand.trim() || undefined,
+      size: size.trim() || undefined,
+      colors: colors.length ? colors : ['Neutral'],
+      primaryHex,
+      pattern,
+      seasons: seasons.length ? seasons : ['spring', 'fall'],
+      occasions: occasions.length ? occasions : ['casual'],
+      notes: notes.trim() || undefined,
+      price: numericPrice && !Number.isNaN(numericPrice) ? numericPrice : undefined,
+      purchaseUrl: purchaseUrl.trim() || undefined,
+      imageDataUrl,
+      thumbnailDataUrl: thumbnailDataUrl || imageDataUrl,
+      fingerprint: fingerprint || {
+        dominantColors: [{ hex: primaryHex, weight: 1 }],
+        colorHistogram: new Array(48).fill(0),
+        dHash: '0000000000000000',
+        aspectRatio: 1,
+        brightness: 0.5,
+        saturation: 0.1,
+        edgeDensity: 0.1,
+      },
+      favorite: editItem?.favorite ?? false,
+      wearCount: editItem?.wearCount ?? 0,
+      lastWornAt: editItem?.lastWornAt,
+      createdAt: editItem?.createdAt || now,
+      updatedAt: now,
+    };
+
+    onSave(item);
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">
+            {editItem ? 'Edit piece' : 'Add to wardrobe'}
+          </h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="modal-body stack-md">
+          {formError && <div className="alert-banner error">{formError}</div>}
+
+          {duplicateWarning && (
+            <div className="alert-banner warn">
+              <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <strong>Heads up — possible duplicate!</strong> This looks{' '}
+                <strong>{duplicateWarning.score}% similar</strong> to{' '}
+                <em>{duplicateWarning.item.name}</em> already in your closet.
+              </div>
+            </div>
+          )}
+
+          <div className="split-grid">
+            {/* Left column: Photo capture / preview */}
+            <div className="stack-sm">
+              {showCamera ? (
+                <CameraCapture
+                  onCapture={(blob) => handleImageFile(blob)}
+                  onCancel={() => setShowCamera(false)}
+                />
+              ) : imageDataUrl ? (
+                <div className="stack-sm">
+                  <div className="preview-box">
+                    <img src={imageDataUrl} alt="Item preview" />
+                  </div>
+                  <div className="row-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setShowCamera(true)}
+                    >
+                      <Camera size={14} /> Retake
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Upload size={14} /> Replace
+                    </button>
+                    {aiReady && (
+                      <button
+                        type="button"
+                        className="btn btn-accent btn-sm"
+                        onClick={() => runAIAnalysis(imageDataUrl)}
+                        disabled={analyzingAI}
+                      >
+                        {analyzingAI ? (
+                          <Loader2 size={14} className="spin" />
+                        ) : (
+                          <Sparkles size={14} />
+                        )}
+                        {analyzingAI ? 'Tagging…' : 'AI Auto-Tag'}
+                      </button>
+                    )}
+                  </div>
+                  {fingerprint && fingerprint.dominantColors.length > 0 && (
+                    <div className="row-wrap text-xs muted">
+                      <span>Detected tones:</span>
+                      {fingerprint.dominantColors.slice(0, 4).map((dc, idx) => (
+                        <span
+                          key={idx}
+                          className="color-dot"
+                          style={{ background: dc.hex, width: 15, height: 15 }}
+                          title={dc.hex}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  className={`dropzone ${dragging ? 'dragging' : ''}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) handleImageFile(file);
+                  }}
+                >
+                  <div
+                    className="empty-icon"
+                    style={{ margin: 0, background: 'var(--surface)' }}
+                  >
+                    {processingImg ? (
+                      <Loader2 size={24} className="spin" />
+                    ) : (
+                      <Camera size={24} />
+                    )}
+                  </div>
+                  <div>
+                    <div className="fw-600">Snap or drop a photo</div>
+                    <div className="text-xs muted" style={{ marginTop: 3 }}>
+                      Use your camera, upload an image, or press Ctrl/Cmd+V to paste
+                    </div>
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => setShowCamera(true)}
+                    >
+                      <Camera size={14} /> Open Camera
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Upload size={14} /> Upload
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-xs muted"
+                    style={{ textDecoration: 'underline' }}
+                    onClick={() => mobileCameraRef.current?.click()}
+                  >
+                    Use phone camera app
+                  </button>
+                </div>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleImageFile(file);
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={mobileCameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleImageFile(file);
+                  e.target.value = '';
+                }}
+              />
+
+              {aiMessage && (
+                <div className="alert-banner info text-xs">
+                  <Sparkles size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <div>{aiMessage}</div>
+                </div>
+              )}
+              {aiError && <div className="alert-banner error text-xs">{aiError}</div>}
+              {!aiReady && imageDataUrl && (
+                <div className="text-xs muted">
+                  Colors were detected automatically on-device. Add a Gemini or OpenAI
+                  key in Settings for one-tap AI auto-tagging.
+                </div>
+              )}
+            </div>
+
+            {/* Right column: Attributes */}
+            <div className="form-grid">
+              <label className="field">
+                <span className="field-label">Item Name</span>
+                <input
+                  className="input"
+                  placeholder="e.g. Cream Knit Cardigan"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+
+              <div className="form-grid form-grid-2">
+                <label className="field">
+                  <span className="field-label">Category</span>
+                  <select
+                    className="select"
+                    value={category}
+                    onChange={(e) => handleCategoryChange(e.target.value as Category)}
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="field">
+                  <span className="field-label">Type</span>
+                  <select
+                    className="select"
+                    value={
+                      SUBCATEGORIES[category].includes(subcategory)
+                        ? subcategory
+                        : '__custom__'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom__') setSubcategory(e.target.value);
+                    }}
+                  >
+                    {SUBCATEGORIES[category].map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                    {!SUBCATEGORIES[category].includes(subcategory) && (
+                      <option value="__custom__">{subcategory}</option>
+                    )}
+                  </select>
+                </label>
+              </div>
+
+              <div className="form-grid form-grid-2">
+                <label className="field">
+                  <span className="field-label">Brand (optional)</span>
+                  <input
+                    className="input"
+                    placeholder="Uniqlo, COS, Levi's…"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                  />
+                </label>
+
+                <div className="form-grid form-grid-2" style={{ gap: 10 }}>
+                  <label className="field">
+                    <span className="field-label">Size</span>
+                    <input
+                      className="input"
+                      placeholder="M, 8…"
+                      value={size}
+                      onChange={(e) => setSize(e.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Price ($)</span>
+                    <input
+                      className="input"
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="48"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="field">
+                <span className="field-label">Colors (up to 3)</span>
+                <div className="chip-group">
+                  {NAMED_COLORS.slice(0, 18).map((c) => {
+                    const selected = colors.includes(c.name);
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        className={`chip ${selected ? 'selected' : ''}`}
+                        onClick={() => toggleColor(c.name, c.hex)}
+                      >
+                        <span
+                          className="color-dot"
+                          style={{ background: c.hex }}
+                        />
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="field">
+                <span className="field-label">Pattern</span>
+                <div className="chip-group">
+                  {PATTERNS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`chip ${pattern === p.id ? 'selected' : ''}`}
+                      onClick={() => setPattern(p.id)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="form-grid form-grid-2">
+                <div className="field">
+                  <span className="field-label">Seasons</span>
+                  <div className="chip-group">
+                    {SEASONS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className={`chip ${seasons.includes(s.id) ? 'selected' : ''}`}
+                        onClick={() => toggleSeason(s.id)}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <span className="field-label">Occasions</span>
+                  <div className="chip-group">
+                    {OCCASIONS.map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        className={`chip ${occasions.includes(o.id) ? 'selected' : ''}`}
+                        onClick={() => toggleOccasion(o.id)}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <label className="field">
+                <span className="field-label">Notes (optional)</span>
+                <textarea
+                  className="textarea"
+                  placeholder="Fit, fabric, care notes, where you bought it…"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </label>
+
+              <label className="field">
+                <span className="field-label">Product Link (optional)</span>
+                <input
+                  className="input"
+                  type="url"
+                  placeholder="https://…"
+                  value={purchaseUrl}
+                  onChange={(e) => setPurchaseUrl(e.target.value)}
+                />
+              </label>
+            </div>
+          </div>
+        </form>
+
+        <div className="modal-footer">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleSubmit}
+            disabled={processingImg || analyzingAI}
+          >
+            <Check size={16} />
+            {editItem ? 'Save Changes' : 'Add to Wardrobe'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

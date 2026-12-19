@@ -1,0 +1,288 @@
+import { useRef, useState } from 'react';
+import {
+  Check,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type { AIProvider, AppSettings } from '../types';
+import { exportBackup, importBackup, type BackupPayload } from '../lib/db';
+
+interface SettingsViewProps {
+  settings: AppSettings;
+  itemCount: number;
+  outfitCount: number;
+  onUpdateSettings: (next: AppSettings) => void;
+  onReloadSample: () => Promise<void>;
+  onClearAll: () => Promise<void>;
+  onImported: () => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+export function SettingsView({
+  settings,
+  itemCount,
+  outfitCount,
+  onUpdateSettings,
+  onReloadSample,
+  onClearAll,
+  onImported,
+  onNotify,
+}: SettingsViewProps) {
+  const importRef = useRef<HTMLInputElement>(null);
+  const [savedFlag, setSavedFlag] = useState(false);
+
+  const patch = (partial: Partial<AppSettings>) => {
+    onUpdateSettings({ ...settings, ...partial });
+    setSavedFlag(true);
+    setTimeout(() => setSavedFlag(false), 1200);
+  };
+
+  const handleExport = async () => {
+    const payload = await exportBackup();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stylerbox-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify('Backup downloaded');
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as BackupPayload;
+      const res = await importBackup(parsed, false);
+      await onImported();
+      onNotify(`Imported ${res.itemsCount} items & ${res.outfitsCount} outfits`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to import backup.');
+    }
+  };
+
+  return (
+    <div className="stack-lg" style={{ maxWidth: 780 }}>
+      <div className="page-header" style={{ marginBottom: 0 }}>
+        <div>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-subtitle">
+            Everything stays locally on your device. Optionally plug in an AI key for
+            smart auto-tagging and visual duplicate checks.
+          </p>
+        </div>
+        {savedFlag && (
+          <span className="pill pill-soft" style={{ color: 'var(--no)' }}>
+            <Check size={14} /> Saved
+          </span>
+        )}
+      </div>
+
+      {/* AI Vision */}
+      <section className="card card-pad stack-md">
+        <div className="row-between">
+          <div className="row">
+            <Sparkles size={19} style={{ color: 'var(--accent)' }} />
+            <h2 className="section-title">AI Vision &amp; Smart Tagging</h2>
+          </div>
+          <span className="text-xs muted">Optional</span>
+        </div>
+
+        <p className="text-sm secondary" style={{ margin: 0 }}>
+          StylerBox already matches colors, patterns, and silhouettes on-device with no
+          API key. Adding your own key enables automatic garment naming, tagging, and
+          cross-angle “Do I already own this?” comparison.
+        </p>
+
+        <div className="field">
+          <span className="field-label">Provider</span>
+          <div className="chip-group">
+            {(
+              [
+                ['none', 'On-Device Only'],
+                ['gemini', 'Google Gemini'],
+                ['openai', 'OpenAI Vision'],
+              ] as Array<[AIProvider, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`chip ${settings.aiProvider === id ? 'selected' : ''}`}
+                onClick={() => patch({ aiProvider: id })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {settings.aiProvider === 'gemini' && (
+          <div className="form-grid form-grid-2">
+            <label className="field">
+              <span className="field-label">Gemini API Key</span>
+              <input
+                className="input"
+                type="password"
+                placeholder="AIza…"
+                value={settings.geminiApiKey}
+                onChange={(e) => patch({ geminiApiKey: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Model</span>
+              <input
+                className="input"
+                value={settings.geminiModel}
+                onChange={(e) => patch({ geminiModel: e.target.value })}
+              />
+            </label>
+          </div>
+        )}
+
+        {settings.aiProvider === 'openai' && (
+          <div className="form-grid form-grid-2">
+            <label className="field">
+              <span className="field-label">OpenAI API Key</span>
+              <input
+                className="input"
+                type="password"
+                placeholder="sk-…"
+                value={settings.openaiApiKey}
+                onChange={(e) => patch({ openaiApiKey: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Model</span>
+              <input
+                className="input"
+                value={settings.openaiModel}
+                onChange={(e) => patch({ openaiModel: e.target.value })}
+              />
+            </label>
+          </div>
+        )}
+
+        <div className="alert-banner info text-xs">
+          <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+          <div>
+            Your API key is stored only in this browser&apos;s localStorage and sent
+            directly to Gemini/OpenAI — never to any third-party server.
+          </div>
+        </div>
+      </section>
+
+      {/* Duplicate Sensitivity */}
+      <section className="card card-pad stack-sm">
+        <h2 className="section-title">Duplicate Match Sensitivity</h2>
+        <p className="text-sm secondary" style={{ margin: 0 }}>
+          Controls how strict the <strong>“Yes — already owned”</strong> verdict is on
+          the Check tab. Currently:{' '}
+          <strong>{settings.duplicateThreshold}% similarity</strong>.
+        </p>
+        <input
+          type="range"
+          min={50}
+          max={88}
+          step={2}
+          value={settings.duplicateThreshold}
+          onChange={(e) => patch({ duplicateThreshold: Number(e.target.value) })}
+          style={{ width: '100%', accentColor: 'var(--accent)', marginTop: 6 }}
+        />
+        <div className="row-between text-xs muted">
+          <span>Looser (catches more lookalikes)</span>
+          <span>Stricter (near-exact only)</span>
+        </div>
+      </section>
+
+      {/* Mobile / Browsing Tip */}
+      <section className="card card-pad stack-sm">
+        <div className="row">
+          <Smartphone size={19} style={{ color: 'var(--accent)' }} />
+          <h2 className="section-title">Quick Check While Browsing</h2>
+        </div>
+        <ul
+          className="text-sm secondary stack-xs"
+          style={{ margin: 0, paddingLeft: 18 }}
+        >
+          <li>
+            <strong>On desktop:</strong> Right-click any product photo →{' '}
+            <em>Copy Image</em>, open the <strong>Check</strong> tab, and press{' '}
+            <code>Cmd+V</code> / <code>Ctrl+V</code>.
+          </li>
+          <li>
+            <strong>On phone:</strong> Open your browser menu and tap{' '}
+            <em>Add to Home Screen</em> to install StylerBox as a full-screen app with
+            instant camera access.
+          </li>
+        </ul>
+      </section>
+
+      {/* Data & Backup */}
+      <section className="card card-pad stack-md">
+        <div className="row-between">
+          <h2 className="section-title">Your Data &amp; Backups</h2>
+          <span className="text-xs muted">
+            {itemCount} items · {outfitCount} outfits
+          </span>
+        </div>
+        <p className="text-sm secondary" style={{ margin: 0 }}>
+          All photos and outfits live in your browser&apos;s IndexedDB. Export a JSON
+          backup anytime to move your closet to another device.
+        </p>
+
+        <div className="row-wrap">
+          <button className="btn btn-primary btn-sm" onClick={handleExport}>
+            <Download size={14} /> Export Backup
+          </button>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => importRef.current?.click()}
+          >
+            <Upload size={14} /> Import Backup
+          </button>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={async () => {
+              await onReloadSample();
+            }}
+          >
+            <RefreshCw size={14} /> Load Sample Capsule
+          </button>
+          <button
+            className="btn btn-danger btn-sm"
+            onClick={async () => {
+              if (
+                window.confirm(
+                  'Delete ALL wardrobe items and saved outfits from this device?'
+                )
+              ) {
+                await onClearAll();
+              }
+            }}
+          >
+            <Trash2 size={14} /> Clear All Data
+          </button>
+        </div>
+
+        <input
+          ref={importRef}
+          type="file"
+          accept="application/json"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handleImport(file);
+            e.target.value = '';
+          }}
+        />
+      </section>
+    </div>
+  );
+}

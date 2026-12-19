@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'react';
+import { Camera, RefreshCw, X } from 'lucide-react';
+
+interface CameraCaptureProps {
+  onCapture: (blob: Blob) => void;
+  onCancel: () => void;
+}
+
+export function CameraCapture({ onCapture, onCancel }: CameraCaptureProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function start() {
+      setError(null);
+      setReady(false);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setError('Live camera is unavailable in this browser. Use Upload Photo instead.');
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 960 },
+          },
+          audio: false,
+        });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+          setReady(true);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Camera permission denied.';
+        setError(`Could not open camera (${msg}). You can still upload or paste a photo.`);
+      }
+    }
+
+    start();
+
+    return () => {
+      active = false;
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, [facingMode]);
+
+  const handleShutter = () => {
+    const video = videoRef.current;
+    if (!video || !ready) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 800;
+    canvas.height = video.videoHeight || 600;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          onCapture(blob);
+        }
+      },
+      'image/jpeg',
+      0.9
+    );
+  };
+
+  if (error) {
+    return (
+      <div className="stack-sm">
+        <div className="alert-banner warn">
+          <Camera size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>{error}</div>
+        </div>
+        <button className="btn btn-secondary btn-sm" onClick={onCancel} style={{ alignSelf: 'flex-start' }}>
+          Close camera
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="camera-frame">
+      <video ref={videoRef} playsInline muted autoPlay />
+      <div className="camera-controls">
+        <button
+          type="button"
+          className="camera-side-btn"
+          onClick={onCancel}
+          aria-label="Cancel camera"
+        >
+          <X size={20} />
+        </button>
+        <button
+          type="button"
+          className="shutter-btn"
+          onClick={handleShutter}
+          disabled={!ready}
+          aria-label="Take photo"
+        />
+        <button
+          type="button"
+          className="camera-side-btn"
+          onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
+          aria-label="Switch camera"
+        >
+          <RefreshCw size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}

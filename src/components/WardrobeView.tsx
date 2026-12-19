@@ -1,0 +1,257 @@
+import { useMemo, useState } from 'react';
+import {
+  Camera,
+  Heart,
+  Plus,
+  Search,
+  Shirt,
+} from 'lucide-react';
+import type { Category, Season, WardrobeItem } from '../types';
+import { CATEGORIES, CATEGORY_LABEL, SEASONS } from '../lib/constants';
+import { getColorHexByName } from '../lib/vision';
+
+interface WardrobeViewProps {
+  items: WardrobeItem[];
+  outfitCount: number;
+  onAddClick: () => void;
+  onSelectItem: (item: WardrobeItem) => void;
+  onToggleFavorite: (item: WardrobeItem) => void;
+}
+
+type SortKey = 'newest' | 'name' | 'mostWorn' | 'leastWorn';
+
+export function WardrobeView({
+  items,
+  outfitCount,
+  onAddClick,
+  onSelectItem,
+  onToggleFavorite,
+}: WardrobeViewProps) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<Category | 'all' | 'favorites'>('all');
+  const [season, setSeason] = useState<Season | 'all'>('all');
+  const [sort, setSort] = useState<SortKey>('newest');
+
+  const totalValue = useMemo(
+    () => items.reduce((sum, i) => sum + (i.price || 0), 0),
+    [items]
+  );
+
+  const favCount = useMemo(
+    () => items.filter((i) => i.favorite).length,
+    [items]
+  );
+
+  const totalWears = useMemo(
+    () => items.reduce((sum, i) => sum + i.wearCount, 0),
+    [items]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items
+      .filter((item) => {
+        if (category === 'favorites' && !item.favorite) return false;
+        if (category !== 'all' && category !== 'favorites' && item.category !== category) {
+          return false;
+        }
+        if (season !== 'all' && !item.seasons.includes(season)) return false;
+        if (q) {
+          const hay = `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${item.notes || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sort === 'name') return a.name.localeCompare(b.name);
+        if (sort === 'mostWorn') return b.wearCount - a.wearCount;
+        if (sort === 'leastWorn') return a.wearCount - b.wearCount;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+  }, [items, search, category, season, sort]);
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Your Wardrobe</h1>
+          <p className="page-subtitle">
+            Every piece you own, searchable by color, category, and season.
+          </p>
+        </div>
+        <button className="btn btn-primary" onClick={onAddClick}>
+          <Camera size={16} /> Add Piece
+        </button>
+      </div>
+
+      {/* Stats */}
+      <div className="stats-strip">
+        <div className="stat-card">
+          <div className="stat-label">Total Pieces</div>
+          <div className="stat-value">{items.length}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Saved Outfits</div>
+          <div className="stat-value">{outfitCount}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Total Wears</div>
+          <div className="stat-value">{totalWears}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Closet Value</div>
+          <div className="stat-value">
+            ${totalValue.toLocaleString()}
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Filters */}
+      <div className="controls-row">
+        <div className="search-box">
+          <Search size={16} />
+          <input
+            className="search-input"
+            placeholder="Search by item, color, brand, pattern…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <select
+          className="select-pill"
+          value={season}
+          onChange={(e) => setSeason(e.target.value as Season | 'all')}
+          aria-label="Filter by season"
+        >
+          <option value="all">All seasons</option>
+          {SEASONS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="select-pill"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as SortKey)}
+          aria-label="Sort items"
+        >
+          <option value="newest">Newest</option>
+          <option value="mostWorn">Most worn</option>
+          <option value="leastWorn">Least worn</option>
+          <option value="name">Name A–Z</option>
+        </select>
+      </div>
+
+      {/* Category pills */}
+      <div className="pills-scroll">
+        <button
+          className={`pill ${category === 'all' ? 'active' : ''}`}
+          onClick={() => setCategory('all')}
+        >
+          All ({items.length})
+        </button>
+        <button
+          className={`pill ${category === 'favorites' ? 'active' : ''}`}
+          onClick={() => setCategory('favorites')}
+        >
+          <Heart size={13} /> Favorites ({favCount})
+        </button>
+        {CATEGORIES.map((cat) => {
+          const count = items.filter((i) => i.category === cat.id).length;
+          return (
+            <button
+              key={cat.id}
+              className={`pill ${category === cat.id ? 'active' : ''}`}
+              onClick={() => setCategory(cat.id)}
+            >
+              {cat.label} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Grid or empty */}
+      {filtered.length === 0 ? (
+        <div className="card empty-state">
+          <div className="empty-icon">
+            <Shirt size={26} />
+          </div>
+          <h3 className="section-title" style={{ marginBottom: 6 }}>
+            {items.length === 0 ? 'Your closet is empty' : 'No matching pieces'}
+          </h3>
+          <p className="muted text-sm" style={{ margin: '0 auto 18px', maxWidth: 360 }}>
+            {items.length === 0
+              ? 'Snap a photo of something in your closet to start building your digital wardrobe.'
+              : 'Try clearing a filter or searching for another color or brand.'}
+          </p>
+          {items.length === 0 ? (
+            <button className="btn btn-primary" onClick={onAddClick}>
+              <Plus size={16} /> Add Your First Piece
+            </button>
+          ) : (
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setSearch('');
+                setCategory('all');
+                setSeason('all');
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="wardrobe-grid">
+          {filtered.map((item) => (
+            <article
+              key={item.id}
+              className="item-card"
+              onClick={() => onSelectItem(item)}
+            >
+              <div className="item-image-wrap">
+                <img
+                  src={item.thumbnailDataUrl || item.imageDataUrl}
+                  alt={item.name}
+                  loading="lazy"
+                />
+                <button
+                  className={`item-fav-btn ${item.favorite ? 'active' : ''}`}
+                  aria-label="Favorite item"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleFavorite(item);
+                  }}
+                >
+                  <Heart size={15} fill={item.favorite ? 'currentColor' : 'none'} />
+                </button>
+                <span className="item-cat-tag">{CATEGORY_LABEL[item.category]}</span>
+              </div>
+
+              <div className="item-body">
+                <h3 className="item-title">{item.name}</h3>
+                <div className="item-meta">
+                  <div className="item-colors">
+                    {item.colors.slice(0, 2).map((c) => (
+                      <span
+                        key={c}
+                        className="color-dot"
+                        style={{ background: getColorHexByName(c) }}
+                        title={c}
+                      />
+                    ))}
+                    <span>{item.brand || item.subcategory}</span>
+                  </div>
+                  <span className="text-xs">{item.wearCount}×</span>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,236 @@
+import {
+  CalendarCheck,
+  ExternalLink,
+  Heart,
+  Layers,
+  Pencil,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { WardrobeItem } from '../types';
+import {
+  CATEGORY_LABEL,
+  OCCASION_LABEL,
+  PATTERN_LABEL,
+  SEASON_LABEL,
+} from '../lib/constants';
+import { getColorHexByName } from '../lib/vision';
+
+interface ItemDetailModalProps {
+  item: WardrobeItem;
+  onClose: () => void;
+  onEdit: (item: WardrobeItem) => void;
+  onDelete: (id: string) => void;
+  onToggleFavorite: (item: WardrobeItem) => void;
+  onLogWear: (item: WardrobeItem) => void;
+  onBuildOutfit: (item: WardrobeItem) => void;
+}
+
+function formatDate(iso?: string): string {
+  if (!iso) return 'Not yet';
+  try {
+    return new Date(iso).toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch {
+    return 'Not yet';
+  }
+}
+
+export function ItemDetailModal({
+  item,
+  onClose,
+  onEdit,
+  onDelete,
+  onToggleFavorite,
+  onLogWear,
+  onBuildOutfit,
+}: ItemDetailModalProps) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div className="row">
+            <span className="pill pill-soft">{CATEGORY_LABEL[item.category]}</span>
+            <span className="pill pill-soft">{item.subcategory}</span>
+          </div>
+          <div className="row">
+            <button
+              className="icon-btn"
+              onClick={() => onToggleFavorite(item)}
+              aria-label="Toggle favorite"
+              style={{ color: item.favorite ? 'var(--accent)' : undefined }}
+            >
+              <Heart size={19} fill={item.favorite ? 'currentColor' : 'none'} />
+            </button>
+            <button className="icon-btn" onClick={onClose} aria-label="Close">
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        <div className="modal-body">
+          <div className="split-grid">
+            <div className="stack-sm">
+              <div className="preview-box">
+                <img src={item.imageDataUrl} alt={item.name} />
+              </div>
+
+              {item.fingerprint?.dominantColors?.length > 0 && (
+                <div className="row-wrap text-xs muted">
+                  <span>Palette:</span>
+                  {item.fingerprint.dominantColors.slice(0, 5).map((dc, i) => (
+                    <span
+                      key={i}
+                      className="color-dot"
+                      style={{ background: dc.hex, width: 16, height: 16 }}
+                      title={dc.hex}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="stack-md">
+              <div>
+                <h2 className="page-title" style={{ fontSize: 32 }}>
+                  {item.name}
+                </h2>
+                <div className="row-wrap muted text-sm" style={{ marginTop: 6 }}>
+                  {item.brand && <span>{item.brand}</span>}
+                  {item.size && <span>· Size {item.size}</span>}
+                  {typeof item.price === 'number' && (
+                    <span>· ${item.price.toFixed(0)}</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="row-wrap">
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => onLogWear(item)}
+                >
+                  <CalendarCheck size={15} /> Wore Today
+                </button>
+                <button
+                  className="btn btn-accent btn-sm"
+                  onClick={() => onBuildOutfit(item)}
+                >
+                  <Layers size={15} /> Style This Piece
+                </button>
+              </div>
+
+              <div
+                className="stats-strip"
+                style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 0 }}
+              >
+                <div className="stat-card" style={{ padding: '10px 12px' }}>
+                  <div className="stat-label">Wears</div>
+                  <div className="stat-value" style={{ fontSize: 22 }}>
+                    {item.wearCount}
+                  </div>
+                </div>
+                <div className="stat-card" style={{ padding: '10px 12px' }}>
+                  <div className="stat-label">Cost / Wear</div>
+                  <div className="stat-value" style={{ fontSize: 22 }}>
+                    {typeof item.price === 'number'
+                      ? `$${(item.price / Math.max(1, item.wearCount)).toFixed(0)}`
+                      : '—'}
+                  </div>
+                </div>
+                <div className="stat-card" style={{ padding: '10px 12px' }}>
+                  <div className="stat-label">Last Worn</div>
+                  <div className="text-xs fw-600" style={{ marginTop: 8 }}>
+                    {formatDate(item.lastWornAt)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="stack-sm text-sm">
+                <div className="row-wrap">
+                  <span className="muted" style={{ width: 84 }}>Colors</span>
+                  {item.colors.map((c) => (
+                    <span key={c} className="pill pill-soft">
+                      <span
+                        className="color-dot"
+                        style={{ background: getColorHexByName(c) }}
+                      />
+                      {c}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="row-wrap">
+                  <span className="muted" style={{ width: 84 }}>Pattern</span>
+                  <span className="pill pill-soft">{PATTERN_LABEL[item.pattern]}</span>
+                </div>
+
+                <div className="row-wrap">
+                  <span className="muted" style={{ width: 84 }}>Seasons</span>
+                  {item.seasons.map((s) => (
+                    <span key={s} className="pill pill-soft">
+                      {SEASON_LABEL[s]}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="row-wrap">
+                  <span className="muted" style={{ width: 84 }}>Occasions</span>
+                  {item.occasions.map((o) => (
+                    <span key={o} className="pill pill-soft">
+                      {OCCASION_LABEL[o]}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {item.notes && (
+                <div
+                  style={{
+                    background: 'var(--surface-muted)',
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    fontSize: 13.5,
+                    color: 'var(--ink-secondary)',
+                  }}
+                >
+                  {item.notes}
+                </div>
+              )}
+
+              {item.purchaseUrl && (
+                <a
+                  href={item.purchaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-secondary btn-sm"
+                  style={{ alignSelf: 'flex-start', textDecoration: 'none' }}
+                >
+                  <ExternalLink size={14} /> View Product Page
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+          <button
+            className="btn btn-danger btn-sm"
+            onClick={() => {
+              if (window.confirm(`Remove "${item.name}" from your wardrobe?`)) {
+                onDelete(item.id);
+              }
+            }}
+          >
+            <Trash2 size={14} /> Delete
+          </button>
+          <button className="btn btn-secondary btn-sm" onClick={() => onEdit(item)}>
+            <Pencil size={14} /> Edit Details
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

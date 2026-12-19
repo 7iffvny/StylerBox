@@ -1,0 +1,605 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Bookmark,
+  CalendarCheck,
+  Check,
+  Plus,
+  Shuffle,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import type { Occasion, Outfit, Season, WardrobeItem } from '../types';
+import {
+  CATEGORY_LABEL,
+  OCCASION_LABEL,
+  OCCASIONS,
+  SEASON_LABEL,
+  SEASONS,
+} from '../lib/constants';
+import { generateOutfitSuggestions, type SuggestedOutfit } from '../lib/outfits';
+import { generateId } from '../lib/db';
+import { getColorHexByName } from '../lib/vision';
+
+interface OutfitsViewProps {
+  items: WardrobeItem[];
+  outfits: Outfit[];
+  initialAnchorItemId?: string | null;
+  onClearAnchor: () => void;
+  onSaveOutfit: (outfit: Outfit) => void;
+  onDeleteOutfit: (id: string) => void;
+  onWearOutfit: (outfit: Outfit) => void;
+  onSelectItem: (item: WardrobeItem) => void;
+}
+
+type OutfitSubTab = 'suggest' | 'saved' | 'build';
+
+export function OutfitsView({
+  items,
+  outfits,
+  initialAnchorItemId,
+  onClearAnchor,
+  onSaveOutfit,
+  onDeleteOutfit,
+  onWearOutfit,
+  onSelectItem,
+}: OutfitsViewProps) {
+  const [subTab, setSubTab] = useState<OutfitSubTab>('suggest');
+  const [occasion, setOccasion] = useState<Occasion | 'all'>('all');
+  const [season, setSeason] = useState<Season | 'all'>('all');
+  const [anchorId, setAnchorId] = useState<string>(initialAnchorItemId || '');
+  const [seedOffset, setSeedOffset] = useState(0);
+
+  // Builder state
+  const [builderIds, setBuilderIds] = useState<string[]>(
+    initialAnchorItemId ? [initialAnchorItemId] : []
+  );
+  const [outfitName, setOutfitName] = useState('');
+  const [builderOccasion, setBuilderOccasion] = useState<Occasion>('casual');
+  const [builderSeasons, setBuilderSeasons] = useState<Season[]>(['spring', 'fall']);
+  const [builderNotes, setBuilderNotes] = useState('');
+
+  // Sync if user jumped in from "Style This Piece"
+  useEffect(() => {
+    if (initialAnchorItemId) {
+      setAnchorId(initialAnchorItemId);
+      setSubTab('suggest');
+      onClearAnchor();
+    }
+  }, [initialAnchorItemId, onClearAnchor]);
+
+  const itemById = useMemo(
+    () => new Map(items.map((i) => [i.id, i])),
+    [items]
+  );
+
+  const suggestions = useMemo(
+    () =>
+      generateOutfitSuggestions(items, {
+        occasion,
+        season,
+        anchorItemId: anchorId || undefined,
+        seedOffset,
+      }),
+    [items, occasion, season, anchorId, seedOffset]
+  );
+
+  const handleSaveSuggestion = (s: SuggestedOutfit) => {
+    onSaveOutfit({
+      id: generateId('outfit'),
+      name: s.title,
+      occasion: s.occasion,
+      seasons: s.seasons,
+      itemIds: s.items.map((i) => i.id),
+      notes: s.note,
+      wearCount: 0,
+      createdAt: new Date().toISOString(),
+    });
+  };
+
+  const handleSaveCustom = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (builderIds.length < 2) return;
+    onSaveOutfit({
+      id: generateId('outfit'),
+      name: outfitName.trim() || `${OCCASION_LABEL[builderOccasion]} Look`,
+      occasion: builderOccasion,
+      seasons: builderSeasons.length ? builderSeasons : ['spring', 'fall'],
+      itemIds: builderIds,
+      notes: builderNotes.trim() || undefined,
+      wearCount: 0,
+      createdAt: new Date().toISOString(),
+    });
+    setBuilderIds([]);
+    setOutfitName('');
+    setBuilderNotes('');
+    setSubTab('saved');
+  };
+
+  const toggleBuilderItem = (id: string) => {
+    setBuilderIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const renderCollage = (collageItems: WardrobeItem[]) => {
+    const shown = collageItems.slice(0, 4);
+    const countClass =
+      shown.length === 1 ? 'count-1' : shown.length === 3 ? 'count-3' : '';
+    return (
+      <div className={`outfit-collage ${countClass}`}>
+        {shown.map((it) => (
+          <img
+            key={it.id}
+            src={it.thumbnailDataUrl || it.imageDataUrl}
+            alt={it.name}
+            style={{ cursor: 'pointer' }}
+            onClick={() => onSelectItem(it)}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  const builderItems = builderIds
+    .map((id) => itemById.get(id))
+    .filter((i): i is WardrobeItem => Boolean(i));
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Outfit Studio</h1>
+          <p className="page-subtitle">
+            Mix and match pieces you already own, or let color harmony spark a look.
+          </p>
+        </div>
+
+        <div className="segmented">
+          <button
+            className={subTab === 'suggest' ? 'active' : ''}
+            onClick={() => setSubTab('suggest')}
+          >
+            Ideas
+          </button>
+          <button
+            className={subTab === 'saved' ? 'active' : ''}
+            onClick={() => setSubTab('saved')}
+          >
+            Saved ({outfits.length})
+          </button>
+          <button
+            className={subTab === 'build' ? 'active' : ''}
+            onClick={() => setSubTab('build')}
+          >
+            Create
+          </button>
+        </div>
+      </div>
+
+      {/* SMART SUGGESTIONS */}
+      {subTab === 'suggest' && (
+        <div className="stack-md">
+          <div className="controls-row">
+            <select
+              className="select-pill"
+              value={occasion}
+              onChange={(e) => setOccasion(e.target.value as Occasion | 'all')}
+            >
+              <option value="all">Any occasion</option>
+              {OCCASIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="select-pill"
+              value={season}
+              onChange={(e) => setSeason(e.target.value as Season | 'all')}
+            >
+              <option value="all">Any season</option>
+              {SEASONS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="select-pill"
+              value={anchorId}
+              onChange={(e) => setAnchorId(e.target.value)}
+              style={{ maxWidth: 240 }}
+            >
+              <option value="">Style any piece</option>
+              {items.map((it) => (
+                <option key={it.id} value={it.id}>
+                  Around: {it.name}
+                </option>
+              ))}
+            </select>
+
+            <button
+              className="btn btn-primary btn-sm"
+              style={{ height: 42, marginLeft: 'auto' }}
+              onClick={() => setSeedOffset((n) => n + 1)}
+            >
+              <Shuffle size={15} /> Shuffle Ideas
+            </button>
+          </div>
+
+          {suggestions.length === 0 ? (
+            <div className="card empty-state">
+              <div className="empty-icon">
+                <Sparkles size={24} />
+              </div>
+              <h3 className="section-title" style={{ marginBottom: 6 }}>
+                Add a few more pieces
+              </h3>
+              <p className="muted text-sm" style={{ maxWidth: 380, margin: '0 auto' }}>
+                Add at least a top, bottom (or dress), and shoes so StylerBox can pair
+                outfits automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="outfits-grid">
+              {suggestions.map((s) => {
+                const alreadySaved = outfits.some(
+                  (o) =>
+                    [...o.itemIds].sort().join('|') === s.key
+                );
+                return (
+                  <article key={s.key} className="outfit-card">
+                    {renderCollage(s.items)}
+                    <div className="outfit-card-body">
+                      <div className="row-between">
+                        <h3 className="section-title" style={{ fontSize: 21 }}>
+                          {s.title}
+                        </h3>
+                        <span className="badge-ai">{s.score}% match</span>
+                      </div>
+
+                      <div className="row-wrap text-xs muted">
+                        <span className="pill pill-soft">
+                          {OCCASION_LABEL[s.occasion]}
+                        </span>
+                        <span>{s.note}</span>
+                      </div>
+
+                      <div className="row-wrap">
+                        {s.items.map((it) => (
+                          <span
+                            key={it.id}
+                            className="color-dot"
+                            style={{ background: it.primaryHex, width: 14, height: 14 }}
+                            title={it.name}
+                          />
+                        ))}
+                        <span className="text-xs muted">
+                          {s.items.length} pieces
+                        </span>
+                      </div>
+
+                      <div className="row" style={{ marginTop: 'auto', paddingTop: 6 }}>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          style={{ flex: 1 }}
+                          disabled={alreadySaved}
+                          onClick={() => handleSaveSuggestion(s)}
+                        >
+                          {alreadySaved ? (
+                            <>
+                              <Check size={14} /> Saved
+                            </>
+                          ) : (
+                            <>
+                              <Bookmark size={14} /> Save Outfit
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SAVED OUTFITS */}
+      {subTab === 'saved' && (
+        <>
+          {outfits.length === 0 ? (
+            <div className="card empty-state">
+              <div className="empty-icon">
+                <Bookmark size={24} />
+              </div>
+              <h3 className="section-title" style={{ marginBottom: 6 }}>
+                No saved outfits yet
+              </h3>
+              <p className="muted text-sm" style={{ margin: '0 auto 18px', maxWidth: 360 }}>
+                Save a generated outfit from Ideas or put one together yourself.
+              </p>
+              <button className="btn btn-primary" onClick={() => setSubTab('build')}>
+                <Plus size={16} /> Build an Outfit
+              </button>
+            </div>
+          ) : (
+            <div className="outfits-grid">
+              {outfits.map((outfit) => {
+                const oItems = outfit.itemIds
+                  .map((id) => itemById.get(id))
+                  .filter((i): i is WardrobeItem => Boolean(i));
+                return (
+                  <article key={outfit.id} className="outfit-card">
+                    {oItems.length > 0 && renderCollage(oItems)}
+                    <div className="outfit-card-body">
+                      <div className="row-between">
+                        <h3 className="section-title" style={{ fontSize: 22 }}>
+                          {outfit.name}
+                        </h3>
+                        <span className="text-xs muted">{outfit.wearCount}×</span>
+                      </div>
+
+                      <div className="row-wrap">
+                        <span className="pill pill-soft">
+                          {OCCASION_LABEL[outfit.occasion]}
+                        </span>
+                        {outfit.seasons.map((s) => (
+                          <span key={s} className="pill pill-soft">
+                            {SEASON_LABEL[s]}
+                          </span>
+                        ))}
+                      </div>
+
+                      {outfit.notes && (
+                        <p className="text-xs secondary" style={{ margin: 0 }}>
+                          {outfit.notes}
+                        </p>
+                      )}
+
+                      <div className="row" style={{ marginTop: 'auto', paddingTop: 6 }}>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          style={{ flex: 1 }}
+                          onClick={() => onWearOutfit(outfit)}
+                        >
+                          <CalendarCheck size={14} /> Wore Today
+                        </button>
+                        <button
+                          className="icon-btn"
+                          aria-label="Delete outfit"
+                          onClick={() => {
+                            if (window.confirm(`Delete outfit "${outfit.name}"?`)) {
+                              onDeleteOutfit(outfit.id);
+                            }
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* CUSTOM BUILDER */}
+      {subTab === 'build' && (
+        <div className="checker-layout">
+          <form onSubmit={handleSaveCustom} className="card card-pad stack-md">
+            <h3 className="section-title">Your Outfit Canvas</h3>
+
+            {builderItems.length === 0 ? (
+              <div
+                style={{
+                  border: '2px dashed var(--border-strong)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '36px 20px',
+                  textAlign: 'center',
+                }}
+                className="muted text-sm"
+              >
+                Tap pieces on the right to add them to this outfit (minimum 2).
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
+                  gap: 10,
+                }}
+              >
+                {builderItems.map((it) => (
+                  <div
+                    key={it.id}
+                    style={{
+                      borderRadius: 12,
+                      overflow: 'hidden',
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-muted)',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => toggleBuilderItem(it.id)}
+                    title="Click to remove"
+                  >
+                    <img
+                      src={it.thumbnailDataUrl || it.imageDataUrl}
+                      alt={it.name}
+                      style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }}
+                    />
+                    <div
+                      className="text-xs"
+                      style={{
+                        padding: '5px 6px',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {it.name}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <label className="field">
+              <span className="field-label">Outfit Name</span>
+              <input
+                className="input"
+                placeholder="e.g. Friday Dinner Look"
+                value={outfitName}
+                onChange={(e) => setOutfitName(e.target.value)}
+              />
+            </label>
+
+            <div className="form-grid form-grid-2">
+              <label className="field">
+                <span className="field-label">Occasion</span>
+                <select
+                  className="select"
+                  value={builderOccasion}
+                  onChange={(e) => setBuilderOccasion(e.target.value as Occasion)}
+                >
+                  {OCCASIONS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="field">
+                <span className="field-label">Seasons</span>
+                <div className="chip-group">
+                  {SEASONS.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={`chip ${builderSeasons.includes(s.id) ? 'selected' : ''}`}
+                      onClick={() =>
+                        setBuilderSeasons((prev) =>
+                          prev.includes(s.id)
+                            ? prev.filter((x) => x !== s.id)
+                            : [...prev, s.id]
+                        )
+                      }
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <label className="field">
+              <span className="field-label">Notes (optional)</span>
+              <input
+                className="input"
+                placeholder="Tuck in the shirt, roll sleeves…"
+                value={builderNotes}
+                onChange={(e) => setBuilderNotes(e.target.value)}
+              />
+            </label>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={builderIds.length < 2}
+            >
+              <Bookmark size={15} /> Save Outfit ({builderIds.length} pieces)
+            </button>
+          </form>
+
+          <div className="card card-pad stack-sm">
+            <h3 className="section-title">Pick Pieces</h3>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+                gap: 10,
+                maxHeight: 540,
+                overflowY: 'auto',
+                paddingRight: 4,
+              }}
+            >
+              {items.map((it) => {
+                const selected = builderIds.includes(it.id);
+                return (
+                  <button
+                    key={it.id}
+                    type="button"
+                    onClick={() => toggleBuilderItem(it.id)}
+                    style={{
+                      textAlign: 'left',
+                      borderRadius: 12,
+                      overflow: 'hidden',
+                      border: selected
+                        ? '2px solid var(--accent)'
+                        : '1px solid var(--border)',
+                      background: 'var(--surface)',
+                      position: 'relative',
+                    }}
+                  >
+                    <img
+                      src={it.thumbnailDataUrl || it.imageDataUrl}
+                      alt={it.name}
+                      style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }}
+                    />
+                    {selected && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 6,
+                          right: 6,
+                          width: 22,
+                          height: 22,
+                          borderRadius: '50%',
+                          background: 'var(--accent)',
+                          color: '#fff',
+                          display: 'grid',
+                          placeItems: 'center',
+                        }}
+                      >
+                        <Check size={13} />
+                      </div>
+                    )}
+                    <div style={{ padding: '6px 7px' }}>
+                      <div
+                        className="text-xs fw-600"
+                        style={{
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {it.name}
+                      </div>
+                      <div className="row text-xs muted" style={{ gap: 4 }}>
+                        <span
+                          className="color-dot"
+                          style={{
+                            width: 9,
+                            height: 9,
+                            background: getColorHexByName(it.colors[0] || ''),
+                          }}
+                        />
+                        {CATEGORY_LABEL[it.category]}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

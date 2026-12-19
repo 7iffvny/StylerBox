@@ -1,0 +1,570 @@
+import type {
+  DetectedAttributes,
+  DominantColor,
+  DuplicateCheckResult,
+  ItemMatch,
+  VisualFingerprint,
+  WardrobeItem,
+} from '../types';
+import { NAMED_COLORS } from './constants';
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const n = parseInt(full, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((x) => x.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+  );
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0);
+        break;
+      case g:
+        h = (b - r) / d + 2;
+        break;
+      case b:
+        h = (r - g) / d + 4;
+        break;
+    }
+    h /= 6;
+  }
+  return [h, s, l];
+}
+
+function colorDist(a: [number, number, number], b: [number, number, number]): number {
+  const dr = a[0] - b[0];
+  const dg = a[1] - b[1];
+  const db = a[2] - b[2];
+  // Redmean weighted distance for closer perceptual accuracy
+  const rMean = (a[0] + b[0]) / 2;
+  return Math.sqrt(
+    (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db
+  );
+}
+
+export function findNearestColorName(hex: string): { name: string; hex: string } {
+  const rgb = hexToRgb(hex);
+  let best = NAMED_COLORS[0];
+  let bestD = Infinity;
+  for (const c of NAMED_COLORS) {
+    const d = colorDist(rgb, hexToRgb(c.hex));
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return { name: best.name, hex: best.hex };
+}
+
+export function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not load image.'));
+    img.src = src;
+  });
+}
+
+export async function fileToCompressedImages(file: File | Blob): Promise<{
+  imageDataUrl: string;
+  thumbnailDataUrl: string;
+  fingerprint: VisualFingerprint;
+}> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+  return dataUrlToProcessedImages(dataUrl);
+}
+
+export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
+  imageDataUrl: string;
+  thumbnailDataUrl: string;
+  fingerprint: VisualFingerprint;
+}> {
+  const img = await loadImageElement(dataUrl);
+
+  const resize = (maxDim: number, quality: number) => {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const w = Math.max(1, Math.round((img.naturalWidth || 400) * scale));
+    const h = Math.max(1, Math.round((img.naturalHeight || 400) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+    }
+    return canvas.toDataURL('image/jpeg', quality);
+  };
+
+  const imageDataUrl = resize(900, 0.82);
+  const thumbnailDataUrl = resize(360, 0.75);
+  const fingerprint = computeFingerprintFromImage(img);
+
+  return { imageDataUrl, thumbnailDataUrl, fingerprint };
+}
+
+export async function computeFingerprintFromDataUrl(dataUrl: string): Promise<VisualFingerprint> {
+  const img = await loadImageElement(dataUrl);
+  return computeFingerprintFromImage(img);
+}
+
+export function computeFingerprintFromImage(img: HTMLImageElement): VisualFingerprint {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return {
+      dominantColors: [{ hex: '#8F9299', weight: 1 }],
+      colorHistogram: new Array(48).fill(0),
+      dHash: '0000000000000000',
+      aspectRatio: 1,
+      brightness: 0.5,
+      saturation: 0.1,
+      edgeDensity: 0.1,
+    };
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, size, size);
+  ctx.drawImage(img, 0, 0, size, size);
+  const { data } = ctx.getImageData(0, 0, size, size);
+
+  // Sample border colors to optionally down-weight studio background
+  let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (x < 4 || x >= size - 4 || y < 4 || y >= size - 4) {
+        const i = (y * size + x) * 4;
+        bgR += data[i];
+        bgG += data[i + 1];
+        bgB += data[i + 2];
+        bgCount++;
+      }
+    }
+  }
+  const bgRgb: [number, number, number] = [bgR / bgCount, bgG / bgCount, bgB / bgCount];
+  const bgIsUniform = (() => {
+    let sum = 0;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (x < 4 || x >= size - 4 || y < 4 || y >= size - 4) {
+          const i = (y * size + x) * 4;
+          sum += colorDist([data[i], data[i + 1], data[i + 2]], bgRgb);
+        }
+      }
+    }
+    return sum / bgCount < 32;
+  })();
+
+  // Color histogram (16 bins per R,G,B = 48 bins) + quantized color buckets
+  const hist = new Array(48).fill(0);
+  const buckets = new Map<string, { r: number; g: number; b: number; w: number }>();
+  let totalW = 0;
+  let lumSum = 0;
+  let satSum = 0;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const a = data[i + 3];
+      if (a < 32) continue;
+
+      // Center bias weight
+      const dx = (x - size / 2) / (size / 2);
+      const dy = (y - size / 2) / (size / 2);
+      let w = Math.max(0.2, 1.35 - Math.sqrt(dx * dx + dy * dy));
+
+      // Down-weight uniform background pixels (common in product photos & flat-lays)
+      if (bgIsUniform && colorDist([r, g, b], bgRgb) < 28) {
+        w *= 0.08;
+      }
+
+      const [, s, l] = rgbToHsl(r, g, b);
+      lumSum += l * w;
+      satSum += s * w;
+      totalW += w;
+
+      hist[Math.min(15, r >> 4)] += w;
+      hist[16 + Math.min(15, g >> 4)] += w;
+      hist[32 + Math.min(15, b >> 4)] += w;
+
+      // 24-level quantization for dominant color clusters
+      const qr = Math.round(r / 28) * 28;
+      const qg = Math.round(g / 28) * 28;
+      const qb = Math.round(b / 28) * 28;
+      const key = `${qr},${qg},${qb}`;
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.r += r * w;
+        existing.g += g * w;
+        existing.b += b * w;
+        existing.w += w;
+      } else {
+        buckets.set(key, { r: r * w, g: g * w, b: b * w, w });
+      }
+    }
+  }
+
+  // Normalize histogram
+  const norm = totalW > 0 ? totalW * 3 : 1;
+  const colorHistogram = hist.map((v) => Number((v / norm).toFixed(5)));
+
+  // Top 5 dominant colors merged by closeness
+  const sortedBuckets = Array.from(buckets.values()).sort((a, b) => b.w - a.w);
+  const merged: Array<{ r: number; g: number; b: number; w: number }> = [];
+  for (const b of sortedBuckets) {
+    const avg: [number, number, number] = [b.r / b.w, b.g / b.w, b.b / b.w];
+    const close = merged.find(
+      (m) => colorDist([m.r / m.w, m.g / m.w, m.b / m.w], avg) < 42
+    );
+    if (close) {
+      close.r += b.r;
+      close.g += b.g;
+      close.b += b.b;
+      close.w += b.w;
+    } else {
+      merged.push({ ...b });
+    }
+    if (merged.length >= 6) break;
+  }
+
+  const domTotal = merged.reduce((acc, m) => acc + m.w, 0) || 1;
+  const dominantColors: DominantColor[] = merged.slice(0, 5).map((m) => ({
+    hex: rgbToHex(m.r / m.w, m.g / m.w, m.b / m.w),
+    weight: Number((m.w / domTotal).toFixed(3)),
+  }));
+
+  // 64-bit dHash (9x8 grayscale grid)
+  const hashCanvas = document.createElement('canvas');
+  hashCanvas.width = 9;
+  hashCanvas.height = 8;
+  const hctx = hashCanvas.getContext('2d');
+  let dHash = '0000000000000000';
+  if (hctx) {
+    hctx.fillStyle = '#FFFFFF';
+    hctx.fillRect(0, 0, 9, 8);
+    hctx.drawImage(img, 0, 0, 9, 8);
+    const hd = hctx.getImageData(0, 0, 9, 8).data;
+    const gray: number[] = [];
+    for (let i = 0; i < hd.length; i += 4) {
+      gray.push(0.299 * hd[i] + 0.587 * hd[i + 1] + 0.114 * hd[i + 2]);
+    }
+    let bits = '';
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        bits += gray[y * 9 + x] > gray[y * 9 + x + 1] ? '1' : '0';
+      }
+    }
+    let hex = '';
+    for (let i = 0; i < 64; i += 4) {
+      hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    }
+    dHash = hex;
+  }
+
+  // Edge density proxy for stripes/patterns
+  let edges = 0;
+  let edgeSamples = 0;
+  for (let y = 8; y < size - 8; y += 2) {
+    for (let x = 8; x < size - 8; x += 2) {
+      const i = (y * size + x) * 4;
+      const right = (y * size + x + 2) * 4;
+      const down = ((y + 2) * size + x) * 4;
+      const l0 = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const lr = 0.299 * data[right] + 0.587 * data[right + 1] + 0.114 * data[right + 2];
+      const ld = 0.299 * data[down] + 0.587 * data[down + 1] + 0.114 * data[down + 2];
+      if (Math.abs(l0 - lr) > 22 || Math.abs(l0 - ld) > 22) edges++;
+      edgeSamples++;
+    }
+  }
+
+  const aspectRatio =
+    img.naturalWidth && img.naturalHeight
+      ? Number((img.naturalWidth / img.naturalHeight).toFixed(3))
+      : 1;
+
+  return {
+    dominantColors,
+    colorHistogram,
+    dHash,
+    aspectRatio,
+    brightness: Number((totalW > 0 ? lumSum / totalW : 0.5).toFixed(3)),
+    saturation: Number((totalW > 0 ? satSum / totalW : 0.1).toFixed(3)),
+    edgeDensity: Number((edgeSamples > 0 ? edges / edgeSamples : 0.1).toFixed(3)),
+  };
+}
+
+export function inferColorsFromFingerprint(fp: VisualFingerprint): {
+  colors: string[];
+  primaryHex: string;
+} {
+  const names: string[] = [];
+  for (const dc of fp.dominantColors) {
+    const nearest = findNearestColorName(dc.hex);
+    if (!names.includes(nearest.name)) {
+      names.push(nearest.name);
+    }
+    if (names.length >= 2) break;
+  }
+  const primaryHex = fp.dominantColors[0]?.hex || '#8F9299';
+  return { colors: names.length > 0 ? names : ['Gray'], primaryHex };
+}
+
+function hammingDistanceHex(a: string, b: string): number {
+  let dist = 0;
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    let x = parseInt(a[i], 16) ^ parseInt(b[i], 16);
+    while (x) {
+      dist += x & 1;
+      x >>= 1;
+    }
+  }
+  return dist;
+}
+
+function histogramIntersection(a: number[], b: number[]): number {
+  let sum = 0;
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    sum += Math.min(a[i], b[i]);
+  }
+  return Math.min(1, sum);
+}
+
+function dominantColorSimilarity(a: DominantColor[], b: DominantColor[]): number {
+  if (!a.length || !b.length) return 0.5;
+  let score = 0;
+  let weightSum = 0;
+  for (const ca of a.slice(0, 3)) {
+    const rgbA = hexToRgb(ca.hex);
+    let best = 0;
+    for (const cb of b.slice(0, 4)) {
+      const d = colorDist(rgbA, hexToRgb(cb.hex));
+      // Max perceptually relevant distance ~400
+      const sim = Math.max(0, 1 - d / 260);
+      if (sim > best) best = sim;
+    }
+    score += best * ca.weight;
+    weightSum += ca.weight;
+  }
+  return weightSum > 0 ? score / weightSum : 0;
+}
+
+export function compareFingerprints(
+  query: VisualFingerprint,
+  candidate: VisualFingerprint
+): { colorScore: number; structureScore: number; total: number } {
+  const histSim = histogramIntersection(query.colorHistogram, candidate.colorHistogram);
+  const domSim = dominantColorSimilarity(query.dominantColors, candidate.dominantColors);
+  const colorScore = Math.max(0, Math.min(1, domSim * 0.65 + histSim * 0.35));
+
+  const dHashSim = Math.max(0, 1 - hammingDistanceHex(query.dHash, candidate.dHash) / 64);
+  const edgeSim = Math.max(0, 1 - Math.abs(query.edgeDensity - candidate.edgeDensity) * 1.8);
+  const lumSim = Math.max(0, 1 - Math.abs(query.brightness - candidate.brightness) * 1.5);
+  const structureScore = Math.max(0, Math.min(1, dHashSim * 0.55 + edgeSim * 0.25 + lumSim * 0.2));
+
+  const total = Math.max(0, Math.min(1, colorScore * 0.62 + structureScore * 0.38));
+  return { colorScore, structureScore, total };
+}
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !['the', 'and', 'for', 'with', 'this', 'own', 'have', 'shirt', 'top', 'item'].includes(w));
+}
+
+export function computeVisualMatches(
+  queryFingerprint: VisualFingerprint | null,
+  queryText: string,
+  items: WardrobeItem[],
+  categoryHint?: string,
+  threshold = 68
+): DuplicateCheckResult {
+  if (items.length === 0) {
+    return {
+      verdict: 'no',
+      confidence: 100,
+      headline: 'No — your wardrobe is empty',
+      explanation: 'Add a few pieces to your closet first, then check items anytime before buying.',
+      source: queryFingerprint ? 'visual' : 'text',
+      matches: [],
+    };
+  }
+
+  const queryLower = queryText.toLowerCase();
+  const queryTokens = tokenize(queryText);
+  const rawTokens = queryLower
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1);
+
+  const detected: DetectedAttributes | undefined = queryFingerprint
+    ? (() => {
+        const inferred = inferColorsFromFingerprint(queryFingerprint);
+        return {
+          colors: inferred.colors,
+          primaryHex: inferred.primaryHex,
+          pattern: queryFingerprint.edgeDensity > 0.32 ? 'striped' : 'solid',
+        };
+      })()
+    : undefined;
+
+  const matches: ItemMatch[] = items
+    .map((item) => {
+      const reasons: string[] = [];
+      let colorScore = 0;
+      let structureScore = 0;
+
+      if (queryFingerprint) {
+        const cmp = compareFingerprints(queryFingerprint, item.fingerprint);
+        colorScore = cmp.colorScore;
+        structureScore = cmp.structureScore;
+        if (colorScore >= 0.78) reasons.push('Very similar color palette');
+        else if (colorScore >= 0.58) reasons.push('Matching color tones');
+        if (structureScore >= 0.72) reasons.push('Similar silhouette / texture');
+      }
+
+      // Text / attribute matching
+      let tagHits = 0;
+      let tagChecks = 0;
+      const haystack = `${item.name} ${item.category} ${item.subcategory} ${item.brand || ''} ${item.colors.join(' ')} ${item.pattern} ${item.notes || ''}`.toLowerCase();
+
+      if (rawTokens.length > 0) {
+        for (const tok of rawTokens) {
+          if (['do', 'already', 'own', 'this', 'have', 'is', 'in', 'my', 'closet', 'wardrobe', 'a', 'an', 'the', 'like'].includes(tok)) {
+            continue;
+          }
+          tagChecks++;
+          if (haystack.includes(tok)) {
+            tagHits++;
+          }
+        }
+        // Check color names explicitly
+        const colorMatches = item.colors.filter((c) => queryLower.includes(c.toLowerCase()));
+        if (colorMatches.length > 0) {
+          reasons.push(`Same color (${colorMatches.join(', ')})`);
+        }
+        if (item.subcategory && queryLower.includes(item.subcategory.toLowerCase())) {
+          reasons.push(`Both are ${item.subcategory.toLowerCase()}`);
+        }
+        if (item.brand && queryLower.includes(item.brand.toLowerCase())) {
+          reasons.push(`Same brand (${item.brand})`);
+        }
+        if (item.pattern !== 'solid' && queryLower.includes(item.pattern)) {
+          reasons.push(`Both are ${item.pattern}`);
+        }
+      }
+
+      // Token overlap boost
+      const extraNameHits = queryTokens.filter((t) => item.name.toLowerCase().includes(t)).length;
+      const tagScore =
+        tagChecks > 0 ? Math.min(1, (tagHits + extraNameHits * 0.35) / tagChecks) : 0;
+
+      // Category hint bonus
+      const categoryMatch = categoryHint && categoryHint !== 'all' ? item.category === categoryHint : true;
+      const categoryMultiplier = categoryMatch ? 1 : 0.76;
+
+      let combined: number;
+      if (queryFingerprint && tagChecks > 0) {
+        combined = (colorScore * 0.42 + structureScore * 0.25 + tagScore * 0.33) * categoryMultiplier;
+      } else if (queryFingerprint) {
+        combined = (colorScore * 0.62 + structureScore * 0.38) * categoryMultiplier;
+      } else {
+        combined = tagScore * categoryMultiplier;
+      }
+
+      const score = Math.round(Math.max(0, Math.min(100, combined * 100)));
+      return {
+        item,
+        score,
+        colorScore: Math.round(colorScore * 100),
+        structureScore: Math.round(structureScore * 100),
+        tagScore: Math.round(tagScore * 100),
+        reasons: Array.from(new Set(reasons)).slice(0, 3),
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const top = matches[0];
+  const maybeThreshold = Math.max(42, threshold - 18);
+
+  let verdict: 'yes' | 'maybe' | 'no' = 'no';
+  let headline = 'No — looks new to your closet';
+  let explanation = top
+    ? `Closest piece is "${top.item.name}" at ${top.score}% similarity, which is well below your ${threshold}% match threshold.`
+    : 'No close matches found in your wardrobe.';
+  let confidence = top ? Math.min(96, Math.max(55, 100 - top.score)) : 90;
+
+  if (top && top.score >= threshold) {
+    verdict = 'yes';
+    headline = `Yes — you likely already own this`;
+    explanation = `"${top.item.name}" is a ${top.score}% match${
+      top.reasons.length ? ` (${top.reasons.join(' · ').toLowerCase()})` : ''
+    }.`;
+    confidence = Math.min(98, top.score);
+  } else if (top && top.score >= maybeThreshold) {
+    verdict = 'maybe';
+    headline = 'Maybe — you own something similar';
+    explanation = `"${top.item.name}" is a ${top.score}% partial match. Compare them side by side below to decide if you need another.`;
+    confidence = top.score;
+  }
+
+  return {
+    verdict,
+    confidence,
+    headline,
+    explanation,
+    source: queryFingerprint ? 'visual' : 'text',
+    matches: matches.slice(0, 5),
+    detected,
+  };
+}
+
+export function getColorHexByName(name: string): string {
+  const found = NAMED_COLORS.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  return found ? found.hex : '#8F9299';
+}

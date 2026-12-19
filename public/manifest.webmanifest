@@ -1,0 +1,19 @@
+{
+  "name": "StylerBox — Wardrobe & Outfit Studio",
+  "short_name": "StylerBox",
+  "description": "Track the clothes you own, build outfits, and check if you already own an item before buying.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF9F7",
+  "theme_color": "#FAF9F7",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
