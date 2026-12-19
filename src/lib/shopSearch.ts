@@ -1,5 +1,5 @@
 import type { OnlineProductResult } from '../types';
-import { extractColorsFromText, guessCategoryAndSub, parsePrice } from './catalogSearch';
+import { extractColorsFromText, guessCategoryAndSub, parsePrice, POPULAR_BRANDS } from './catalogSearch';
 import { NAMED_COLORS } from './constants';
 
 /**
@@ -215,17 +215,86 @@ function queryTokens(query: string): string[] {
  * Store search matches any word anywhere (descriptions too), so "white tee" can return a navy
  * jacket. Puts products whose title has the most query words first; ties keep their order.
  */
-export function rankByQuery(products: OnlineProductResult[], query: string): OnlineProductResult[] {
+export function rankByQuery(
+  products: OnlineProductResult[],
+  query: string,
+  { dropMisses = false }: { dropMisses?: boolean } = {}
+): OnlineProductResult[] {
   const tokens = queryTokens(query);
   if (tokens.length === 0) return products;
+  // Whole words only (plural allowed), so "tee" matches "Tees" but not "Teela".
+  const patterns = tokens.map((t) => new RegExp(`\\b${t.replace(/[^a-z0-9]/g, '')}s?\\b`));
   const score = (p: OnlineProductResult) => {
     const text = `${p.title} ${p.subcategory ?? ''}`.toLowerCase();
-    return tokens.reduce((n, t) => n + (text.includes(t) ? 1 : 0), 0);
+    return patterns.reduce((n, re) => n + (re.test(text) ? 1 : 0), 0);
   };
   return products
     .map((p, i) => ({ p, i, s: score(p) }))
+    .filter((x) => !dropMisses || x.s > 0)
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map((x) => x.p);
+}
+
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9&]+/g, ' ')
+    .trim();
+}
+
+/** Finds a brand name typed as whole words inside the query, longest name first. */
+function findBrandInQuery(query: string, names: string[]): { name: string; rest: string } | null {
+  const q = ` ${normalize(query)} `;
+  const sorted = [...names].sort((a, b) => b.length - a.length);
+  for (const name of sorted) {
+    const n = normalize(name);
+    if (n && q.includes(` ${n} `)) {
+      return { name, rest: q.replace(` ${n} `, ' ').replace(/\s+/g, ' ').trim() };
+    }
+  }
+  return null;
+}
+
+export interface SearchPlan {
+  /** What to send to the stores. */
+  query: string;
+  /** Set when the query names one of our stores, e.g. "kith hoodie" searches Kith for "hoodie". */
+  store?: ShopStore;
+  /**
+   * Set when the query names a brand we can't search in-app (e.g. Uniqlo isn't on Shopify).
+   * The brand is dropped from the query so similar pieces from other stores still show.
+   */
+  otherBrand?: string;
+}
+
+/** Works out where a typed query should go: a named store, or all stores minus an unsearchable brand. */
+export function planSearch(query: string): SearchPlan {
+  const trimmed = query.trim();
+  const store = findBrandInQuery(trimmed, SHOP_STORES.map((s) => s.name));
+  if (store && store.rest) {
+    return { query: store.rest, store: SHOP_STORES.find((s) => s.name === store.name) };
+  }
+  const storeNames = new Set(SHOP_STORES.map((s) => normalize(s.name)));
+  const other = findBrandInQuery(
+    trimmed,
+    POPULAR_BRANDS.map((b) => b.name).filter((n) => !storeNames.has(normalize(n)))
+  );
+  if (other) return { query: other.rest, otherBrand: other.name };
+  return { query: trimmed };
+}
+
+/**
+ * A looser query for when the exact words find nothing: any of the words may match
+ * (Shopify search syntax), and rankByQuery then puts the closest pieces first.
+ * "airism tee" finds no AIRism (a Uniqlo line) elsewhere, but does find tees.
+ */
+export function relaxedQuery(query: string): string | null {
+  const words = normalize(query)
+    .split(' ')
+    .filter((w) => w.length >= 2 && w !== 'and' && w !== 'or' && w !== 'the');
+  return words.length > 1 ? words.join(' OR ') : null;
 }
 
 export interface MultiStoreResult {
@@ -237,7 +306,15 @@ export interface MultiStoreResult {
 export async function searchStores(
   stores: ShopStore[],
   query: string,
-  options: { perStore?: number; sort?: ShopSort; signal?: AbortSignal } = {}
+  options: {
+    perStore?: number;
+    sort?: ShopSort;
+    signal?: AbortSignal;
+    /** Rank by these words instead of the query sent (used with a relaxed OR query). */
+    rankQuery?: string;
+    /** Leave out results whose title matches none of the words. */
+    dropMisses?: boolean;
+  } = {}
 ): Promise<MultiStoreResult> {
   const perStore = options.perStore ?? (stores.length === 1 ? 24 : 6);
   const settled = await Promise.allSettled(
@@ -253,5 +330,7 @@ export async function searchStores(
   if (failedStores.length === stores.length && stores.length > 0) {
     throw new Error('Could not reach any stores. Check your connection and try again.');
   }
-  return { products: rankByQuery(uniqueProducts(interleave(lists)), query), failedStores };
+  return { products: rankByQuery(uniqueProducts(interleave(lists)), options.rankQuery ?? query, {
+      dropMisses: options.dropMisses,
+    }), failedStores };
 }
