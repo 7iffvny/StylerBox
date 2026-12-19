@@ -7,6 +7,14 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Smarter seasons: new pieces, Find Clothes, link imports and order imports now
+  guess seasons from the type and fabric words in the name (shorts, tanks,
+  sandals and linen for spring and summer; coats, boots, wool and knits for fall
+  and winter; tees and jeans all year) instead of always picking Spring + Fall.
+  AI Auto-Tag can refine them, and a tap on a season chip makes it yours. The
+  Wardrobe tab offers a one-tap "Re-guess seasons" for pieces still on the old
+  default, leaving seasons you picked yourself alone. Outfit seasons now follow
+  the pieces in them.
 - My Style board (Outfits > My Style): paste, drop, upload or link photos of
   outfits you like. StylerBox reads their colors on your device, learns your
   favorite colors, color combos and overall feel, and leans Ideas toward looks

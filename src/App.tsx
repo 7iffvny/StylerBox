@@ -51,6 +51,7 @@ import { OutfitsView } from './components/OutfitsView';
 import { DiaryView } from './components/DiaryView';
 import { SettingsView } from './components/SettingsView';
 import { AddItemModal } from './components/AddItemModal';
+import { withGuessedSeasons } from './lib/seasons';
 import { ImportOrderModal } from './components/ImportOrderModal';
 import { FindOnlineModal } from './components/FindOnlineModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
@@ -195,6 +196,15 @@ export default function App() {
     await refreshAll();
     setSelectedItem(null);
     notify('Piece removed');
+  };
+
+  const handleReguessSeasons = async (toUpdate: WardrobeItem[]) => {
+    const now = new Date().toISOString();
+    for (const item of toUpdate) {
+      await dbSaveItem({ ...withGuessedSeasons(item), updatedAt: now });
+    }
+    await refreshAll();
+    notify(`Updated seasons on ${toUpdate.length} ${toUpdate.length === 1 ? 'piece' : 'pieces'}`);
   };
 
   const handleToggleFavorite = async (item: WardrobeItem) => {
@@ -438,6 +448,7 @@ export default function App() {
             onImportOrderClick={() => setShowImportOrder(true)}
             onSelectItem={setSelectedItem}
             onToggleFavorite={handleToggleFavorite}
+            onReguessSeasons={handleReguessSeasons}
           />
         ) : tab === 'check' ? (
           <CheckOwnedView

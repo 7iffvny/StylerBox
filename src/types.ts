@@ -8,6 +8,8 @@ export type Category =
 
 export type Season = 'spring' | 'summer' | 'fall' | 'winter';
 
+export type SeasonsSource = 'auto' | 'ai' | 'manual';
+
 export type Occasion = 'casual' | 'work' | 'evening' | 'athletic' | 'weekend';
 
 export type Pattern =
@@ -46,6 +48,8 @@ export interface WardrobeItem {
   primaryHex: string;
   pattern: Pattern;
   seasons: Season[];
+  /** Where the seasons came from: a guess from the type and fabric, AI Auto-Tag, or picked by hand. */
+  seasonsSource?: SeasonsSource;
   occasions: Occasion[];
   notes?: string;
   price?: number;

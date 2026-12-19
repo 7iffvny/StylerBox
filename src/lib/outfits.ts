@@ -1,4 +1,5 @@
 import type { Occasion, Season, WardrobeItem } from '../types';
+import { outfitSeasons } from './seasons';
 import { NAMED_COLORS } from './constants';
 import { tasteInfluence, tasteScore, type StyleProfile } from './styleProfile';
 
@@ -153,14 +154,6 @@ export function generateOutfitSuggestions(
     const bestOcc = Array.from(occCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || 'casual';
     const occOverlap = (occCounts.get(bestOcc) || 1) / combo.length;
 
-    // Season overlap
-    const seasonCounts = new Map<Season, number>();
-    for (const it of combo) {
-      for (const s of it.seasons) seasonCounts.set(s, (seasonCounts.get(s) || 0) + 1);
-    }
-    const sharedSeasons = Array.from(seasonCounts.entries())
-      .filter(([, count]) => count >= Math.ceil(combo.length * 0.5))
-      .map(([s]) => s);
 
     // Slight bonus for less-worn items so closet gets rotated
     const avgWear = combo.reduce((sum, i) => sum + i.wearCount, 0) / combo.length;
@@ -190,7 +183,7 @@ export function generateOutfitSuggestions(
         .join('|'),
       title: buildTitle(combo, targetOcc),
       occasion: targetOcc,
-      seasons: sharedSeasons.length ? sharedSeasons : ['spring', 'fall'],
+      seasons: outfitSeasons(combo),
       items: combo,
       score,
       note,

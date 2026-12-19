@@ -6,10 +6,12 @@ import {
   Plus,
   Search,
   Shirt,
+  Sparkles,
 } from 'lucide-react';
 import type { Category, Season, WardrobeItem } from '../types';
 import { CATEGORIES, CATEGORY_LABEL, SEASONS } from '../lib/constants';
 import { getColorHexByName } from '../lib/vision';
+import { itemsNeedingSeasonGuess } from '../lib/seasons';
 
 interface WardrobeViewProps {
   items: WardrobeItem[];
@@ -19,6 +21,7 @@ interface WardrobeViewProps {
   onImportOrderClick: () => void;
   onSelectItem: (item: WardrobeItem) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
+  onReguessSeasons: (items: WardrobeItem[]) => Promise<void>;
 }
 
 type SortKey = 'newest' | 'name' | 'mostWorn' | 'leastWorn';
@@ -31,8 +34,11 @@ export function WardrobeView({
   onImportOrderClick,
   onSelectItem,
   onToggleFavorite,
+  onReguessSeasons,
 }: WardrobeViewProps) {
   const [search, setSearch] = useState('');
+  const [reguessing, setReguessing] = useState(false);
+  const needSeasons = useMemo(() => itemsNeedingSeasonGuess(items), [items]);
   const [category, setCategory] = useState<Category | 'all' | 'favorites'>('all');
   const [season, setSeason] = useState<Season | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('newest');
@@ -118,6 +124,32 @@ export function WardrobeView({
           </div>
         </div>
       </div>
+
+      {needSeasons.length > 0 && (
+        <div className="card card-pad row-between" style={{ marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
+          <div className="row" style={{ gap: 10 }}>
+            <Sparkles size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+            <span className="text-sm">
+              {needSeasons.length === 1 ? '1 piece still has' : `${needSeasons.length} pieces still have`} the old
+              Spring + Fall default. Seasons you picked yourself won't change.
+            </span>
+          </div>
+          <button
+            className="btn btn-secondary"
+            disabled={reguessing}
+            onClick={async () => {
+              setReguessing(true);
+              try {
+                await onReguessSeasons(needSeasons);
+              } finally {
+                setReguessing(false);
+              }
+            }}
+          >
+            {reguessing ? 'Updating…' : 'Re-guess seasons'}
+          </button>
+        </div>
+      )}
 
       {/* Search & Filters */}
       <div className="controls-row">

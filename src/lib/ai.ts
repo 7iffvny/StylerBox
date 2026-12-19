@@ -208,7 +208,7 @@ Return ONLY a JSON object with these fields:
   "subcategory": "Specific type (e.g. T-Shirt, Button-Down, Jeans, Blazer, Sneakers)",
   "colors": ["1 to 2 simple color names like White, Black, Navy, Olive, Cream"],
   "pattern": one of ${JSON.stringify(VALID_PATTERNS)},
-  "seasons": subset of ${JSON.stringify(VALID_SEASONS)},
+  "seasons": subset of ${JSON.stringify(VALID_SEASONS)} - only the seasons it is realistically worn in, judged from its fabric weight, coverage and type (e.g. shorts and linen = spring/summer, wool coats and boots = fall/winter, basic tees and jeans = all four),
   "occasions": subset of ${JSON.stringify(VALID_OCCASIONS)},
   "brand": "Brand name only if clearly visible on label/logo, otherwise empty string",
   "notes": "Brief 1-sentence fit/material note"

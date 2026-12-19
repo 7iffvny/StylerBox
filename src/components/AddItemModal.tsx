@@ -16,6 +16,7 @@ import type {
   OnlineProductResult,
   Pattern,
   Season,
+  SeasonsSource,
   VisualFingerprint,
   WardrobeItem,
 } from '../types';
@@ -37,6 +38,7 @@ import {
 } from '../lib/vision';
 import { analyzeGarmentWithAI, isAIConfigured } from '../lib/ai';
 import { generateId } from '../lib/db';
+import { canReguessSeasons, guessSeasons, sortSeasons } from '../lib/seasons';
 import { CameraCapture } from './CameraCapture';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import {
@@ -119,8 +121,19 @@ export function AddItemModal({
   );
   const [pattern, setPattern] = useState<Pattern>(editItem?.pattern || 'solid');
   const [seasons, setSeasons] = useState<Season[]>(
-    editItem?.seasons || ['spring', 'fall']
+    () =>
+      editItem?.seasons ||
+      guessSeasons({
+        category: initialProduct?.category || 'tops',
+        subcategory: initialProduct?.subcategory,
+        name: initialProduct?.title || initialName,
+      })
   );
+  // 'auto' seasons follow the name, type and fabric as they change; AI or her own taps stop that.
+  const [seasonsSource, setSeasonsSource] = useState<SeasonsSource>(() => {
+    if (!editItem) return 'auto';
+    return canReguessSeasons(editItem) ? 'auto' : editItem.seasonsSource ?? 'manual';
+  });
   const [occasions, setOccasions] = useState<Occasion[]>(
     editItem?.occasions || ['casual']
   );
@@ -137,6 +150,18 @@ export function AddItemModal({
   const [formError, setFormError] = useState<string | null>(null);
 
   const aiReady = isAIConfigured(settings);
+
+  // Re-guess seasons when the name, type or category changes, unless AI or she set them.
+  // Skips the first render so opening an existing piece never changes it by itself.
+  const seasonGuessReady = useRef(false);
+  useEffect(() => {
+    if (!seasonGuessReady.current) {
+      seasonGuessReady.current = true;
+      return;
+    }
+    if (seasonsSource !== 'auto') return;
+    setSeasons(guessSeasons({ category, subcategory, name }));
+  }, [category, subcategory, name, seasonsSource]);
 
   // Load initial image if passed from Duplicate Checker
   useEffect(() => {
@@ -207,7 +232,10 @@ export function AddItemModal({
         setPrimaryHex(detected.primaryHex || getColorHexByName(detected.colors[0]));
       }
       if (detected.pattern) setPattern(detected.pattern);
-      if (detected.seasons?.length) setSeasons(detected.seasons);
+      if (detected.seasons?.length && seasonsSource !== 'manual') {
+        setSeasons(sortSeasons(detected.seasons));
+        setSeasonsSource('ai');
+      }
       if (detected.occasions?.length) setOccasions(detected.occasions);
       if (detected.brand) setBrand(detected.brand);
       if (detected.notes) setNotes(detected.notes);
@@ -294,6 +322,7 @@ export function AddItemModal({
   };
 
   const toggleSeason = (s: Season) => {
+    setSeasonsSource('manual');
     setSeasons((prev) =>
       prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]
     );
@@ -378,7 +407,8 @@ export function AddItemModal({
       colors: colors.length ? colors : ['Neutral'],
       primaryHex: colors[0] ? getColorHexByName(colors[0]) : primaryHex,
       pattern,
-      seasons: seasons.length ? seasons : ['spring', 'fall'],
+      seasons: seasons.length ? sortSeasons(seasons) : guessSeasons({ category, subcategory, name }),
+      seasonsSource: seasons.length ? seasonsSource : 'auto',
       occasions: occasions.length ? occasions : ['casual'],
       notes: notes.trim() || undefined,
       price: numericPrice && !Number.isNaN(numericPrice) ? numericPrice : undefined,
@@ -776,6 +806,13 @@ export function AddItemModal({
                       </button>
                     ))}
                   </div>
+                  <span className="text-xs muted">
+                    {seasonsSource === 'auto'
+                      ? 'Guessed from the name, type and fabric. Tap to change.'
+                      : seasonsSource === 'ai'
+                      ? 'Picked by AI Auto-Tag. Tap to change.'
+                      : 'Set by you.'}
+                  </span>
                 </div>
 
                 <div className="field">

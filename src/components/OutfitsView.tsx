@@ -29,6 +29,7 @@ import {
 } from '../lib/constants';
 import { generateOutfitSuggestions, type SuggestedOutfit } from '../lib/outfits';
 import { generateId } from '../lib/db';
+import { outfitSeasons, sortSeasons } from '../lib/seasons';
 import { getColorHexByName } from '../lib/vision';
 import { buildStyleProfile, describeTone, feedbackFromOutfit } from '../lib/styleProfile';
 import { isAIConfigured, styleTipsWithAI } from '../lib/ai';
@@ -85,7 +86,8 @@ export function OutfitsView({
   );
   const [outfitName, setOutfitName] = useState('');
   const [builderOccasion, setBuilderOccasion] = useState<Occasion>('casual');
-  const [builderSeasons, setBuilderSeasons] = useState<Season[]>(['spring', 'fall']);
+  // null = follow the picked pieces' seasons until she taps a season chip.
+  const [builderSeasons, setBuilderSeasons] = useState<Season[] | null>(null);
   const [builderNotes, setBuilderNotes] = useState('');
 
   // Sync if user jumped in from "Style This Piece"
@@ -101,6 +103,15 @@ export function OutfitsView({
     () => new Map(items.map((i) => [i.id, i])),
     [items]
   );
+
+  const builderAutoSeasons = useMemo(
+    () =>
+      outfitSeasons(
+        builderIds.map((id) => itemById.get(id)).filter((i): i is WardrobeItem => Boolean(i))
+      ),
+    [builderIds, itemById]
+  );
+  const shownBuilderSeasons = builderSeasons ?? builderAutoSeasons;
 
   const profile = useMemo(
     () => buildStyleProfile(inspiration, styleFeedback),
@@ -166,13 +177,14 @@ export function OutfitsView({
       id: generateId('outfit'),
       name: outfitName.trim() || `${OCCASION_LABEL[builderOccasion]} Look`,
       occasion: builderOccasion,
-      seasons: builderSeasons.length ? builderSeasons : ['spring', 'fall'],
+      seasons: shownBuilderSeasons.length ? sortSeasons(shownBuilderSeasons) : builderAutoSeasons,
       itemIds: builderIds,
       notes: builderNotes.trim() || undefined,
       wearCount: 0,
       createdAt: new Date().toISOString(),
     });
     setBuilderIds([]);
+    setBuilderSeasons(null);
     setOutfitName('');
     setBuilderNotes('');
     setSubTab('saved');
@@ -636,12 +648,12 @@ export function OutfitsView({
                     <button
                       key={s.id}
                       type="button"
-                      className={`chip ${builderSeasons.includes(s.id) ? 'selected' : ''}`}
+                      className={`chip ${shownBuilderSeasons.includes(s.id) ? 'selected' : ''}`}
                       onClick={() =>
-                        setBuilderSeasons((prev) =>
-                          prev.includes(s.id)
-                            ? prev.filter((x) => x !== s.id)
-                            : [...prev, s.id]
+                        setBuilderSeasons(
+                          shownBuilderSeasons.includes(s.id)
+                            ? shownBuilderSeasons.filter((x) => x !== s.id)
+                            : [...shownBuilderSeasons, s.id]
                         )
                       }
                     >

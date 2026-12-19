@@ -10,6 +10,7 @@ import {
   swatchImage,
 } from '../lib/vision';
 import { generateId } from '../lib/db';
+import { guessSeasons } from '../lib/seasons';
 import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
 import { readOrderScreenshot } from '../lib/orderOcr';
 import { findOwnedMatch } from '../lib/orderMatch';
@@ -156,7 +157,8 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
       colors,
       primaryHex,
       pattern: 'solid',
-      seasons: ['spring', 'fall'],
+      seasons: guessSeasons({ category: row.category, subcategory: row.subcategory, name: row.name }),
+      seasonsSource: 'auto',
       occasions: ['casual'],
       notes: colorNote ? `Color: ${[row.colorCode, row.colorName].filter(Boolean).join(' ')}` : undefined,
       price: row.price.trim() && Number.isFinite(price) ? price : undefined,
