@@ -204,7 +204,7 @@ img {
   -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   align-items: center;
 }
 
@@ -1248,3 +1248,82 @@ img {
 .text-sm { font-size: 13px; }
 .text-xs { font-size: 12px; }
 .fw-600 { font-weight: 600; }
+
+/* Outfit Diary Calendar */
+.diary-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.diary-weekdays {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.diary-day {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: var(--surface-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.diary-day:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.diary-day.today {
+  border-color: var(--ink);
+}
+
+.diary-day.selected {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.diary-day-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.88;
+}
+
+.diary-day-num {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.diary-day.has-entry .diary-day-num {
+  background: rgba(255, 255, 255, 0.88);
+  padding: 3px 6px;
+  border-radius: 999px;
+}
+
+.diary-dot {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  z-index: 1;
+}

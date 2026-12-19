@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import {
   Check,
   Download,
-  RefreshCw,
+  Search,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -17,7 +17,6 @@ interface SettingsViewProps {
   itemCount: number;
   outfitCount: number;
   onUpdateSettings: (next: AppSettings) => void;
-  onReloadSample: () => Promise<void>;
   onClearAll: () => Promise<void>;
   onImported: () => Promise<void>;
   onNotify: (msg: string) => void;
@@ -28,7 +27,6 @@ export function SettingsView({
   itemCount,
   outfitCount,
   onUpdateSettings,
-  onReloadSample,
   onClearAll,
   onImported,
   onNotify,
@@ -62,7 +60,9 @@ export function SettingsView({
       const parsed = JSON.parse(text) as BackupPayload;
       const res = await importBackup(parsed, false);
       await onImported();
-      onNotify(`Imported ${res.itemsCount} items & ${res.outfitsCount} outfits`);
+      onNotify(
+        `Imported ${res.itemsCount} items, ${res.outfitsCount} outfits & ${res.diaryCount} diary logs`
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to import backup.');
     }
@@ -178,6 +178,41 @@ export function SettingsView({
         </div>
       </section>
 
+      {/* Live Product Search */}
+      <section className="card card-pad stack-sm">
+        <div className="row-between">
+          <div className="row">
+            <Search size={19} style={{ color: 'var(--accent)' }} />
+            <h2 className="section-title">Live Brand Product Search</h2>
+          </div>
+          <span className="text-xs muted">Optional</span>
+        </div>
+        <p className="text-sm secondary" style={{ margin: 0 }}>
+          Want to type a brand &amp; item and see real product photos right inside{' '}
+          <strong>Find by Brand</strong>? Add a free{' '}
+          <a
+            href="https://serper.dev"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: 'var(--accent)' }}
+          >
+            Serper.dev
+          </a>{' '}
+          API key (2,500 free searches) — or use a Gemini API key above for web-grounded
+          product search.
+        </p>
+        <label className="field" style={{ marginTop: 4 }}>
+          <span className="field-label">Serper API Key</span>
+          <input
+            className="input"
+            type="password"
+            placeholder="Paste your Serper.dev key…"
+            value={settings.serperApiKey}
+            onChange={(e) => patch({ serperApiKey: e.target.value })}
+          />
+        </label>
+      </section>
+
       {/* Duplicate Sensitivity */}
       <section className="card card-pad stack-sm">
         <h2 className="section-title">Duplicate Match Sensitivity</h2>
@@ -246,14 +281,6 @@ export function SettingsView({
             onClick={() => importRef.current?.click()}
           >
             <Upload size={14} /> Import Backup
-          </button>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={async () => {
-              await onReloadSample();
-            }}
-          >
-            <RefreshCw size={14} /> Load Sample Capsule
           </button>
           <button
             className="btn btn-danger btn-sm"

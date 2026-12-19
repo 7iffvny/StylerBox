@@ -5,6 +5,7 @@ import {
   Plus,
   Search,
   Shirt,
+  Store,
 } from 'lucide-react';
 import type { Category, Season, WardrobeItem } from '../types';
 import { CATEGORIES, CATEGORY_LABEL, SEASONS } from '../lib/constants';
@@ -14,6 +15,7 @@ interface WardrobeViewProps {
   items: WardrobeItem[];
   outfitCount: number;
   onAddClick: () => void;
+  onFindOnlineClick: () => void;
   onSelectItem: (item: WardrobeItem) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
 }
@@ -24,6 +26,7 @@ export function WardrobeView({
   items,
   outfitCount,
   onAddClick,
+  onFindOnlineClick,
   onSelectItem,
   onToggleFavorite,
 }: WardrobeViewProps) {
@@ -79,9 +82,14 @@ export function WardrobeView({
             Every piece you own, searchable by color, category, and season.
           </p>
         </div>
-        <button className="btn btn-primary" onClick={onAddClick}>
-          <Camera size={16} /> Add Piece
-        </button>
+        <div className="row-wrap">
+          <button className="btn btn-secondary" onClick={onFindOnlineClick}>
+            <Store size={16} /> Find by Brand
+          </button>
+          <button className="btn btn-primary" onClick={onAddClick}>
+            <Camera size={16} /> Add Piece
+          </button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -188,9 +196,14 @@ export function WardrobeView({
               : 'Try clearing a filter or searching for another color or brand.'}
           </p>
           {items.length === 0 ? (
-            <button className="btn btn-primary" onClick={onAddClick}>
-              <Plus size={16} /> Add Your First Piece
-            </button>
+            <div className="row-wrap" style={{ justifyContent: 'center' }}>
+              <button className="btn btn-primary" onClick={onAddClick}>
+                <Plus size={16} /> Snap / Upload Photo
+              </button>
+              <button className="btn btn-secondary" onClick={onFindOnlineClick}>
+                <Store size={16} /> Search by Brand
+              </button>
+            </div>
           ) : (
             <button
               className="btn btn-secondary btn-sm"

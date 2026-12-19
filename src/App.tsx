@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  CalendarDays,
   Camera,
   Check,
   Layers,
@@ -8,27 +9,40 @@ import {
   Settings,
   Shirt,
 } from 'lucide-react';
-import type { AppSettings, AppTab, Outfit, WardrobeItem } from './types';
+import type {
+  AppSettings,
+  AppTab,
+  DiaryEntry,
+  OnlineProductResult,
+  Outfit,
+  WardrobeItem,
+} from './types';
 import {
+  clearAllDiaryEntries,
   clearAllItems,
   clearAllOutfits,
+  deleteDiaryEntry as dbDeleteDiaryEntry,
   deleteItem as dbDeleteItem,
   deleteOutfit as dbDeleteOutfit,
+  generateId,
+  getAllDiaryEntries,
   getAllItems,
   getAllOutfits,
-  hasSeeded,
   loadSettings,
   markSeeded,
+  saveDiaryEntry as dbSaveDiaryEntry,
   saveItem as dbSaveItem,
   saveOutfit as dbSaveOutfit,
   saveSettings as persistSettings,
+  toLocalDateKey,
 } from './lib/db';
-import { createSeedWardrobe } from './lib/sampleData';
 import { WardrobeView } from './components/WardrobeView';
 import { CheckOwnedView } from './components/CheckOwnedView';
 import { OutfitsView } from './components/OutfitsView';
+import { DiaryView } from './components/DiaryView';
 import { SettingsView } from './components/SettingsView';
 import { AddItemModal } from './components/AddItemModal';
+import { FindOnlineModal } from './components/FindOnlineModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 
 function BrandMark() {
@@ -53,12 +67,15 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<WardrobeItem[]>([]);
   const [outfits, setOutfits] = useState<Outfit[]>([]);
+  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showFindModal, setShowFindModal] = useState(false);
   const [editItem, setEditItem] = useState<WardrobeItem | null>(null);
   const [prefillImage, setPrefillImage] = useState<string | null>(null);
   const [prefillName, setPrefillName] = useState('');
+  const [prefillProduct, setPrefillProduct] = useState<OnlineProductResult | null>(null);
   const [selectedItem, setSelectedItem] = useState<WardrobeItem | null>(null);
   const [outfitAnchorId, setOutfitAnchorId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -71,33 +88,43 @@ export default function App() {
   }, []);
 
   const refreshAll = useCallback(async () => {
-    const [loadedItems, loadedOutfits] = await Promise.all([
+    const [loadedItems, loadedOutfits, loadedDiary] = await Promise.all([
       getAllItems(),
       getAllOutfits(),
+      getAllDiaryEntries(),
     ]);
     setItems(loadedItems);
     setOutfits(loadedOutfits);
+    setDiaryEntries(loadedDiary);
   }, []);
 
   useEffect(() => {
     let active = true;
     async function boot() {
       try {
-        let [loadedItems, loadedOutfits] = await Promise.all([
+        let [loadedItems, loadedOutfits, loadedDiary] = await Promise.all([
           getAllItems(),
           getAllOutfits(),
+          getAllDiaryEntries(),
         ]);
-        if (loadedItems.length === 0 && !hasSeeded()) {
-          const seed = await createSeedWardrobe();
-          for (const it of seed.items) await dbSaveItem(it);
-          for (const ofit of seed.outfits) await dbSaveOutfit(ofit);
+        // Automatically remove legacy sample wardrobe entries if present
+        const sampleItems = loadedItems.filter((it) => it.id.startsWith('seed_'));
+        const sampleOutfits = loadedOutfits.filter((o) =>
+          o.id.startsWith('outfit_seed_')
+        );
+        if (sampleItems.length > 0 || sampleOutfits.length > 0) {
+          for (const it of sampleItems) await dbDeleteItem(it.id);
+          for (const o of sampleOutfits) await dbDeleteOutfit(o.id);
+          loadedItems = loadedItems.filter((it) => !it.id.startsWith('seed_'));
+          loadedOutfits = loadedOutfits.filter(
+            (o) => !o.id.startsWith('outfit_seed_')
+          );
           markSeeded();
-          loadedItems = seed.items;
-          loadedOutfits = seed.outfits;
         }
         if (active) {
           setItems(loadedItems);
           setOutfits(loadedOutfits);
+          setDiaryEntries(loadedDiary);
         }
       } finally {
         if (active) setLoading(false);
@@ -116,6 +143,7 @@ export default function App() {
     setEditItem(null);
     setPrefillImage(null);
     setPrefillName('');
+    setPrefillProduct(null);
     setSelectedItem((curr) => (curr?.id === item.id ? item : curr));
     notify(editItem ? 'Piece updated' : `Added "${item.name}"`);
   };
@@ -147,16 +175,26 @@ export default function App() {
   };
 
   const handleLogWear = async (item: WardrobeItem) => {
+    const now = new Date().toISOString();
     const next: WardrobeItem = {
       ...item,
       wearCount: item.wearCount + 1,
-      lastWornAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      lastWornAt: now,
+      updatedAt: now,
     };
     await dbSaveItem(next);
-    setItems((prev) => prev.map((x) => (x.id === next.id ? next : x)));
+    // Also record in today's Outfit Diary
+    const todayEntry: DiaryEntry = {
+      id: generateId('diary'),
+      date: toLocalDateKey(),
+      itemIds: [item.id],
+      occasion: item.occasions[0] || 'casual',
+      createdAt: now,
+    };
+    await dbSaveDiaryEntry(todayEntry);
+    await refreshAll();
     setSelectedItem((curr) => (curr?.id === next.id ? next : curr));
-    notify(`Logged wear for "${item.name}"`);
+    notify(`Logged "${item.name}" in today's diary`);
   };
 
   const handleSaveOutfit = async (outfit: Outfit) => {
@@ -190,8 +228,52 @@ export default function App() {
         });
       }
     }
+    await dbSaveDiaryEntry({
+      id: generateId('diary'),
+      date: toLocalDateKey(),
+      itemIds: [...outfit.itemIds],
+      outfitId: outfit.id,
+      outfitName: outfit.name,
+      occasion: outfit.occasion,
+      createdAt: now,
+    });
     await refreshAll();
-    notify(`Logged "${outfit.name}" for today`);
+    notify(`Logged "${outfit.name}" in today's diary`);
+  };
+
+  const handleLogDiaryEntry = async (
+    entry: DiaryEntry,
+    bumpWearCounts: boolean
+  ) => {
+    await dbSaveDiaryEntry(entry);
+    if (bumpWearCounts) {
+      const now = new Date().toISOString();
+      if (entry.outfitId) {
+        const o = outfits.find((x) => x.id === entry.outfitId);
+        if (o) {
+          await dbSaveOutfit({ ...o, wearCount: o.wearCount + 1, lastWornAt: now });
+        }
+      }
+      for (const id of entry.itemIds) {
+        const it = items.find((x) => x.id === id);
+        if (it) {
+          await dbSaveItem({
+            ...it,
+            wearCount: it.wearCount + 1,
+            lastWornAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+    }
+    await refreshAll();
+    notify('Saved to Outfit Diary');
+  };
+
+  const handleDeleteDiaryEntry = async (id: string) => {
+    await dbDeleteDiaryEntry(id);
+    await refreshAll();
+    notify('Diary entry removed');
   };
 
   const handleUpdateSettings = (next: AppSettings) => {
@@ -199,17 +281,12 @@ export default function App() {
     persistSettings(next);
   };
 
-  const handleReloadSample = async () => {
-    const seed = await createSeedWardrobe();
-    for (const it of seed.items) await dbSaveItem(it);
-    for (const ofit of seed.outfits) await dbSaveOutfit(ofit);
-    markSeeded();
-    await refreshAll();
-    notify('Sample capsule loaded');
-  };
-
   const handleClearAll = async () => {
-    await Promise.all([clearAllItems(), clearAllOutfits()]);
+    await Promise.all([
+      clearAllItems(),
+      clearAllOutfits(),
+      clearAllDiaryEntries(),
+    ]);
     markSeeded();
     await refreshAll();
     notify('All wardrobe data cleared');
@@ -219,6 +296,19 @@ export default function App() {
     setEditItem(null);
     setPrefillImage(img);
     setPrefillName(name);
+    setPrefillProduct(null);
+    setShowAddModal(true);
+  };
+
+  const handleSelectOnlineProduct = (
+    product: OnlineProductResult,
+    imgDataUrl: string | null
+  ) => {
+    setShowFindModal(false);
+    setEditItem(null);
+    setPrefillImage(imgDataUrl);
+    setPrefillName(product.title);
+    setPrefillProduct(product);
     setShowAddModal(true);
   };
 
@@ -232,6 +322,7 @@ export default function App() {
     { id: 'wardrobe', label: 'Wardrobe', Icon: Shirt },
     { id: 'check', label: 'Check', Icon: SearchCheck },
     { id: 'outfits', label: 'Outfits', Icon: Layers },
+    { id: 'diary', label: 'Diary', Icon: CalendarDays },
     { id: 'settings', label: 'Settings', Icon: Settings },
   ];
 
@@ -282,6 +373,7 @@ export default function App() {
             items={items}
             outfitCount={outfits.length}
             onAddClick={() => openAddNew()}
+            onFindOnlineClick={() => setShowFindModal(true)}
             onSelectItem={setSelectedItem}
             onToggleFavorite={handleToggleFavorite}
           />
@@ -303,13 +395,21 @@ export default function App() {
             onWearOutfit={handleWearOutfit}
             onSelectItem={setSelectedItem}
           />
+        ) : tab === 'diary' ? (
+          <DiaryView
+            items={items}
+            outfits={outfits}
+            entries={diaryEntries}
+            onLogEntry={handleLogDiaryEntry}
+            onDeleteEntry={handleDeleteDiaryEntry}
+            onSelectItem={setSelectedItem}
+          />
         ) : (
           <SettingsView
             settings={settings}
             itemCount={items.length}
             outfitCount={outfits.length}
             onUpdateSettings={handleUpdateSettings}
-            onReloadSample={handleReloadSample}
             onClearAll={handleClearAll}
             onImported={refreshAll}
             onNotify={notify}
@@ -330,12 +430,21 @@ export default function App() {
         ))}
       </nav>
 
+      {showFindModal && (
+        <FindOnlineModal
+          settings={settings}
+          onSelectProduct={handleSelectOnlineProduct}
+          onClose={() => setShowFindModal(false)}
+        />
+      )}
+
       {showAddModal && (
         <AddItemModal
           existingItems={items}
           editItem={editItem}
           initialImageDataUrl={prefillImage}
           initialName={prefillName}
+          initialProduct={prefillProduct}
           settings={settings}
           onSave={handleSaveItem}
           onClose={() => {
@@ -343,6 +452,7 @@ export default function App() {
             setEditItem(null);
             setPrefillImage(null);
             setPrefillName('');
+            setPrefillProduct(null);
           }}
         />
       )}

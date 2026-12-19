@@ -1,10 +1,11 @@
-import type { AppSettings, Outfit, WardrobeItem } from '../types';
+import type { AppSettings, DiaryEntry, Outfit, WardrobeItem } from '../types';
 import { DEFAULT_SETTINGS } from './constants';
 
 const DB_NAME = 'stylerbox_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_ITEMS = 'items';
 const STORE_OUTFITS = 'outfits';
+const STORE_DIARY = 'diary';
 const SETTINGS_KEY = 'stylerbox_settings_v1';
 const SEEDED_KEY = 'stylerbox_seeded_v1';
 
@@ -24,6 +25,10 @@ function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_OUTFITS)) {
         const store = db.createObjectStore(STORE_OUTFITS, { keyPath: 'id' });
         store.createIndex('createdAt', 'createdAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_DIARY)) {
+        const store = db.createObjectStore(STORE_DIARY, { keyPath: 'id' });
+        store.createIndex('date', 'date', { unique: false });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -83,6 +88,34 @@ export async function clearAllOutfits(): Promise<void> {
   await txPromise(STORE_OUTFITS, 'readwrite', (s) => s.clear());
 }
 
+export async function getAllDiaryEntries(): Promise<DiaryEntry[]> {
+  const entries = await txPromise<DiaryEntry[]>(STORE_DIARY, 'readonly', (s) =>
+    s.getAll()
+  );
+  return entries.sort(
+    (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
+  );
+}
+
+export async function saveDiaryEntry(entry: DiaryEntry): Promise<void> {
+  await txPromise(STORE_DIARY, 'readwrite', (s) => s.put(entry));
+}
+
+export async function deleteDiaryEntry(id: string): Promise<void> {
+  await txPromise(STORE_DIARY, 'readwrite', (s) => s.delete(id));
+}
+
+export async function clearAllDiaryEntries(): Promise<void> {
+  await txPromise(STORE_DIARY, 'readwrite', (s) => s.clear());
+}
+
+export function toLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -110,31 +143,38 @@ export function generateId(prefix = 'item'): string {
 }
 
 export interface BackupPayload {
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   items: WardrobeItem[];
   outfits: Outfit[];
+  diary?: DiaryEntry[];
 }
 
 export async function exportBackup(): Promise<BackupPayload> {
-  const [items, outfits] = await Promise.all([getAllItems(), getAllOutfits()]);
+  const [items, outfits, diary] = await Promise.all([
+    getAllItems(),
+    getAllOutfits(),
+    getAllDiaryEntries(),
+  ]);
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     items,
     outfits,
+    diary,
   };
 }
 
 export async function importBackup(payload: BackupPayload, replace = false): Promise<{
   itemsCount: number;
   outfitsCount: number;
+  diaryCount: number;
 }> {
   if (!payload || !Array.isArray(payload.items)) {
     throw new Error('Invalid backup file format.');
   }
   if (replace) {
-    await Promise.all([clearAllItems(), clearAllOutfits()]);
+    await Promise.all([clearAllItems(), clearAllOutfits(), clearAllDiaryEntries()]);
   }
   for (const item of payload.items) {
     if (item && item.id && item.name) {
@@ -147,5 +187,15 @@ export async function importBackup(payload: BackupPayload, replace = false): Pro
       await saveOutfit(outfit);
     }
   }
-  return { itemsCount: payload.items.length, outfitsCount: outfits.length };
+  const diary = Array.isArray(payload.diary) ? payload.diary : [];
+  for (const entry of diary) {
+    if (entry && entry.id && entry.date && Array.isArray(entry.itemIds)) {
+      await saveDiaryEntry(entry);
+    }
+  }
+  return {
+    itemsCount: payload.items.length,
+    outfitsCount: outfits.length,
+    diaryCount: diary.length,
+  };
 }

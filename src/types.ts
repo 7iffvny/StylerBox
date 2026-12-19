@@ -80,6 +80,7 @@ export interface AppSettings {
   openaiApiKey: string;
   geminiModel: string;
   openaiModel: string;
+  serperApiKey: string;
   duplicateThreshold: number;
 }
 
@@ -115,4 +116,28 @@ export interface DuplicateCheckResult {
   detected?: DetectedAttributes;
 }
 
-export type AppTab = 'wardrobe' | 'check' | 'outfits' | 'settings';
+export interface OnlineProductResult {
+  id: string;
+  title: string;
+  brand?: string;
+  price?: number;
+  imageUrl?: string;
+  productUrl?: string;
+  category?: Category;
+  subcategory?: string;
+  colors?: string[];
+  source: string;
+}
+
+export interface DiaryEntry {
+  id: string;
+  date: string; // YYYY-MM-DD local date
+  itemIds: string[];
+  outfitId?: string;
+  outfitName?: string;
+  occasion?: Occasion;
+  notes?: string;
+  createdAt: string;
+}
+
+export type AppTab = 'wardrobe' | 'check' | 'outfits' | 'diary' | 'settings';

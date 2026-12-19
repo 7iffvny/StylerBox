@@ -15,6 +15,7 @@ import {
   SEASON_LABEL,
 } from '../lib/constants';
 import { getColorHexByName } from '../lib/vision';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface ItemDetailModalProps {
   item: WardrobeItem;
@@ -48,6 +49,7 @@ export function ItemDetailModal({
   onLogWear,
   onBuildOutfit,
 }: ItemDetailModalProps) {
+  useModalBehavior(onClose);
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>

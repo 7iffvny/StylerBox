@@ -12,6 +12,7 @@ import type {
   AppSettings,
   Category,
   Occasion,
+  OnlineProductResult,
   Pattern,
   Season,
   VisualFingerprint,
@@ -35,12 +36,14 @@ import {
 import { analyzeGarmentWithAI, isAIConfigured } from '../lib/ai';
 import { generateId } from '../lib/db';
 import { CameraCapture } from './CameraCapture';
+import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface AddItemModalProps {
   existingItems: WardrobeItem[];
   editItem?: WardrobeItem | null;
   initialImageDataUrl?: string | null;
   initialName?: string;
+  initialProduct?: OnlineProductResult | null;
   settings: AppSettings;
   onSave: (item: WardrobeItem) => void;
   onClose: () => void;
@@ -51,12 +54,14 @@ export function AddItemModal({
   editItem,
   initialImageDataUrl,
   initialName,
+  initialProduct,
   settings,
   onSave,
   onClose,
 }: AddItemModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mobileCameraRef = useRef<HTMLInputElement>(null);
+  useModalBehavior(onClose);
 
   const [showCamera, setShowCamera] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -71,16 +76,37 @@ export function AddItemModal({
     editItem?.fingerprint || null
   );
 
-  const [name, setName] = useState(editItem?.name || initialName || '');
-  const [category, setCategory] = useState<Category>(editItem?.category || 'tops');
-  const [subcategory, setSubcategory] = useState(
-    editItem?.subcategory || SUBCATEGORIES.tops[0]
+  const [name, setName] = useState(
+    editItem?.name || initialProduct?.title || initialName || ''
   );
-  const [brand, setBrand] = useState(editItem?.brand || '');
+  const [category, setCategory] = useState<Category>(
+    editItem?.category || initialProduct?.category || 'tops'
+  );
+  const [subcategory, setSubcategory] = useState(
+    editItem?.subcategory ||
+      initialProduct?.subcategory ||
+      SUBCATEGORIES[initialProduct?.category || 'tops'][0]
+  );
+  const [brand, setBrand] = useState(
+    editItem?.brand || initialProduct?.brand || ''
+  );
   const [size, setSize] = useState(editItem?.size || '');
-  const [price, setPrice] = useState(editItem?.price ? String(editItem.price) : '');
-  const [colors, setColors] = useState<string[]>(editItem?.colors || []);
-  const [primaryHex, setPrimaryHex] = useState(editItem?.primaryHex || '#8F9299');
+  const [price, setPrice] = useState(
+    editItem?.price
+      ? String(editItem.price)
+      : initialProduct?.price
+      ? String(initialProduct.price)
+      : ''
+  );
+  const [colors, setColors] = useState<string[]>(
+    editItem?.colors || initialProduct?.colors || []
+  );
+  const [primaryHex, setPrimaryHex] = useState(
+    editItem?.primaryHex ||
+      (initialProduct?.colors?.[0]
+        ? getColorHexByName(initialProduct.colors[0])
+        : '#8F9299')
+  );
   const [pattern, setPattern] = useState<Pattern>(editItem?.pattern || 'solid');
   const [seasons, setSeasons] = useState<Season[]>(
     editItem?.seasons || ['spring', 'fall']
@@ -89,7 +115,9 @@ export function AddItemModal({
     editItem?.occasions || ['casual']
   );
   const [notes, setNotes] = useState(editItem?.notes || '');
-  const [purchaseUrl, setPurchaseUrl] = useState(editItem?.purchaseUrl || '');
+  const [purchaseUrl, setPurchaseUrl] = useState(
+    editItem?.purchaseUrl || initialProduct?.productUrl || ''
+  );
   const [formError, setFormError] = useState<string | null>(null);
 
   const aiReady = isAIConfigured(settings);
@@ -261,17 +289,34 @@ export function AddItemModal({
     );
   };
 
+  const buildFallbackSwatch = (label: string, hex: string): string => {
+    const safeLabel = (label || 'Item').replace(/[<>&"]/g, '').slice(0, 26);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+      <rect width="400" height="400" fill="#F2EFEA"/>
+      <circle cx="200" cy="176" r="70" fill="${hex}" stroke="rgba(28,25,23,0.14)" stroke-width="4"/>
+      <text x="200" y="302" text-anchor="middle" font-family="Inter, sans-serif" font-size="22" font-weight="600" fill="#57534E">${safeLabel}</text>
+    </svg>`;
+    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!imageDataUrl) {
-      setFormError('Please take or upload a photo of the item.');
-      return;
-    }
     if (!name.trim()) {
       setFormError('Please enter a name for this piece.');
       return;
     }
+    if (!imageDataUrl && !initialProduct) {
+      setFormError('Please take or upload a photo of the item.');
+      return;
+    }
     setFormError(null);
+
+    const finalImage =
+      imageDataUrl ||
+      buildFallbackSwatch(
+        brand.trim() || subcategory,
+        colors[0] ? getColorHexByName(colors[0]) : primaryHex
+      );
 
     const now = new Date().toISOString();
     const numericPrice = price.trim() ? Number(price) : undefined;
@@ -284,15 +329,15 @@ export function AddItemModal({
       brand: brand.trim() || undefined,
       size: size.trim() || undefined,
       colors: colors.length ? colors : ['Neutral'],
-      primaryHex,
+      primaryHex: colors[0] ? getColorHexByName(colors[0]) : primaryHex,
       pattern,
       seasons: seasons.length ? seasons : ['spring', 'fall'],
       occasions: occasions.length ? occasions : ['casual'],
       notes: notes.trim() || undefined,
       price: numericPrice && !Number.isNaN(numericPrice) ? numericPrice : undefined,
       purchaseUrl: purchaseUrl.trim() || undefined,
-      imageDataUrl,
-      thumbnailDataUrl: thumbnailDataUrl || imageDataUrl,
+      imageDataUrl: finalImage,
+      thumbnailDataUrl: thumbnailDataUrl || finalImage,
       fingerprint: fingerprint || {
         dominantColors: [{ hex: primaryHex, weight: 1 }],
         colorHistogram: new Array(48).fill(0),
