@@ -340,7 +340,7 @@ export function AddItemModal({
       thumbnailDataUrl: thumbnailDataUrl || finalImage,
       fingerprint: fingerprint || {
         dominantColors: [{ hex: primaryHex, weight: 1 }],
-        colorHistogram: new Array(48).fill(0),
+        colorHistogram: Array.from({ length: 48 }, () => 0),
         dHash: '0000000000000000',
         aspectRatio: 1,
         brightness: 0.5,

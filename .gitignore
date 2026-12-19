@@ -7,3 +7,9 @@ dist-ssr
 .env.*
 !.env.example
 *.log
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Test coverage reports
+coverage

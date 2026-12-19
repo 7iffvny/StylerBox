@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  clearAllDiaryEntries,
+  clearAllItems,
+  clearAllOutfits,
+  exportBackup,
+  getAllItems,
+  getAllOutfits,
+  importBackup,
+  loadSettings,
+  saveItem,
+  saveSettings,
+  toLocalDateKey,
+  type BackupPayload,
+} from './db';
+import { DEFAULT_SETTINGS } from './constants';
+import { makeItem } from '../test/factories';
+
+beforeEach(async () => {
+  localStorage.clear();
+  await Promise.all([clearAllItems(), clearAllOutfits(), clearAllDiaryEntries()]);
+});
+
+describe('items', () => {
+  it('saves items and lists the newest first', async () => {
+    const older = makeItem({ createdAt: '2026-01-01T00:00:00.000Z' });
+    const newer = makeItem({ createdAt: '2026-06-01T00:00:00.000Z' });
+    await saveItem(older);
+    await saveItem(newer);
+
+    const ids = (await getAllItems()).map((i) => i.id);
+    expect(ids).toEqual([newer.id, older.id]);
+  });
+});
+
+describe('backup', () => {
+  it('round-trips everything through export and import', async () => {
+    await saveItem(makeItem());
+    const backup = await exportBackup();
+    await clearAllItems();
+
+    const counts = await importBackup(backup);
+
+    expect(counts.itemsCount).toBe(1);
+    expect(await getAllItems()).toEqual(backup.items);
+  });
+
+  it('rejects a file that is not a StylerBox backup', async () => {
+    await expect(importBackup({} as BackupPayload)).rejects.toThrow('Invalid backup file format.');
+  });
+
+  it('skips broken entries instead of failing the whole import', async () => {
+    const good = makeItem();
+    const payload = {
+      version: 1,
+      exportedAt: '',
+      items: [good, { id: 'missing-name' }],
+      outfits: [{ name: 'no id' }],
+    } as unknown as BackupPayload;
+
+    await importBackup(payload);
+
+    expect((await getAllItems()).map((i) => i.id)).toEqual([good.id]);
+    expect(await getAllOutfits()).toEqual([]);
+  });
+
+  it('replaces existing data only when asked', async () => {
+    const existing = makeItem();
+    const incoming = makeItem();
+    await saveItem(existing);
+
+    await importBackup({ version: 2, exportedAt: '', items: [incoming], outfits: [] }, true);
+
+    expect((await getAllItems()).map((i) => i.id)).toEqual([incoming.id]);
+  });
+});
+
+describe('settings', () => {
+  it('falls back to defaults when nothing or junk is stored', () => {
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+    localStorage.setItem('stylerbox_settings_v1', '{not json');
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('keeps saved values and fills in new defaults', () => {
+    saveSettings({ ...DEFAULT_SETTINGS, aiProvider: 'gemini' });
+    expect(loadSettings().aiProvider).toBe('gemini');
+    expect(loadSettings().duplicateThreshold).toBe(DEFAULT_SETTINGS.duplicateThreshold);
+  });
+});
+
+describe('toLocalDateKey', () => {
+  it('formats a local date as YYYY-MM-DD', () => {
+    expect(toLocalDateKey(new Date(2026, 2, 7))).toBe('2026-03-07');
+  });
+});
