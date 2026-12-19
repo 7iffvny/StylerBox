@@ -7,6 +7,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Product ID, Color Code and SKU on every piece. They fill in automatically from
+  store search and pasted links (Shopify stores also fill the SKU when you pick a
+  size), can be edited by hand, show on the item page, and are searchable.
+- "Fill in photo & details" in the add and edit form: uses the product link, or
+  for Uniqlo just the Product ID and Color Code from an order, to bring in the
+  exact photo and name. Works for pieces already in your wardrobe too.
 - Find Clothes: search real products from 12 brand stores as you type, with no
   API key. Pick a store, filter by category and price, and add any piece to your
   wardrobe with its photo. Shows popular pieces before you type. Typing a store
@@ -29,6 +35,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Pasting a Uniqlo (or other non-Shopify) product link now brings in the photo
+  and name instead of a plain colour swatch, using free, no-account services.
 - "Short Sleeve Tee" style items are filed as tops, not shorts, and zip hoodies
   as hoodies, not sweaters.
 

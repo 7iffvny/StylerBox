@@ -1,0 +1,236 @@
+import type { OnlineProductResult } from '../types';
+import {
+  extractColorsFromText,
+  guessCategoryAndSub,
+  POPULAR_BRANDS,
+  tryFetchShopifyProduct,
+} from './catalogSearch';
+import { SHOP_STORES } from './shopSearch';
+
+/**
+ * Turns a pasted product link into a wardrobe-ready result, using only free, no-account services.
+ *
+ * Browsers can't read most store pages from another site (CORS), which is why a Uniqlo link used
+ * to come back with no photo. So, in order:
+ *  1. Shopify stores: their own `/products/<handle>.json` (CORS-open).
+ *  2. Any other store: Microlink's free plan (no key, ~50 links a day) reads the page's
+ *     share tags (og:title, og:image), the same ones a link preview in iMessage uses.
+ *  3. If that's out for the day: name from the link's words.
+ * Uniqlo links also give the product ID and colour code, which point straight at the exact photo.
+ * Photos from sites that block other apps are fetched through images.weserv.nl, a free,
+ * open-source image proxy, so the app can store them and read their colours.
+ */
+
+const MICROLINK_ENDPOINT = 'https://api.microlink.io/';
+const IMAGE_PROXY = 'https://images.weserv.nl/';
+const FETCH_TIMEOUT_MS = 12000;
+
+async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function hostOf(url: URL): string {
+  return url.hostname.replace(/^www\d?\./, '');
+}
+
+/** Store name for a link: a known brand or store, else the site name ("thereformation.com" → "Thereformation"). */
+export function brandFromUrl(url: URL): string {
+  const host = hostOf(url);
+  const known =
+    POPULAR_BRANDS.find((b) => host.endsWith(b.domain.replace(/^www\d?\./, '')))?.name ||
+    SHOP_STORES.find((s) => host.endsWith(s.domain.replace(/^www\d?\./, '')))?.name;
+  if (known) return known;
+  const parts = host.split('.');
+  const site = parts.length > 1 ? parts[parts.length - 2] : parts[0];
+  return site.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Cleans a page title down to the product name:
+ * "Kids DRY Sweatpants | Cargo | UNIQLO US" → "Kids DRY Sweatpants | Cargo".
+ */
+export function cleanProductTitle(title: string, brand: string, publisher?: string): string {
+  const names = [brand, publisher, hostOfBrandWords(brand)]
+    .filter((n): n is string => Boolean(n && n.trim()))
+    .map((n) => n.trim().toLowerCase());
+  const isSiteName = (part: string) => {
+    const p = part.trim().toLowerCase();
+    return names.some((n) => p === n || p.startsWith(`${n} `) || p.endsWith(` ${n}`)) || /^(shop|official site|online store)$/.test(p);
+  };
+  const parts = title.split(/\s+[|–—-]\s+/);
+  while (parts.length > 1 && isSiteName(parts[parts.length - 1])) parts.pop();
+  while (parts.length > 1 && isSiteName(parts[0])) parts.shift();
+  return parts.join(' | ').trim() || title.trim();
+}
+
+function hostOfBrandWords(brand: string): string {
+  return brand.replace(/[^a-z0-9]/gi, '');
+}
+
+/** Name from the link's last readable path segment, e.g. ".../relaxed-linen-shirt-12345" → "Relaxed Linen Shirt". */
+export function titleFromSlug(url: URL): string | null {
+  const skip = new Set(['products', 'product', 'p', 'en', 'us', 'shop', 'items', 'dp', 'en_us', 'en-us']);
+  const segs = url.pathname.split('/').filter((s) => s && !skip.has(s.toLowerCase()));
+  const slug = (segs[segs.length - 1] || '')
+    .replace(/\.html?$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b(?=[a-z]*\d)[a-z0-9]{5,}\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (slug.length < 3 || !/[a-z]{3}/i.test(slug)) return null;
+  return slug.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export interface UniqloCodes {
+  /** 6-digit product ID, as on Uniqlo order emails ("Product ID: 482942"). */
+  productCode: string;
+  /** 2-digit colour code ("Color: 57 OLIVE" → "57"), when known. */
+  colorCode?: string;
+  region: string;
+}
+
+/** Reads the product ID and colour from a Uniqlo link: ".../products/E482942-000/00?colorDisplayCode=57". */
+export function uniqloCodesFromUrl(url: URL): UniqloCodes | null {
+  if (!hostOf(url).endsWith('uniqlo.com')) return null;
+  const productCode = url.pathname.match(/\/products\/E?(\d{6})/i)?.[1];
+  if (!productCode) return null;
+  const rawColor = url.searchParams.get('colorDisplayCode') || url.searchParams.get('colorCode') || '';
+  const colorCode = rawColor.replace(/\D/g, '').slice(-2) || undefined;
+  const region = url.pathname.match(/^\/([a-z]{2})\//i)?.[1]?.toLowerCase() || 'us';
+  return { productCode, colorCode: colorCode?.padStart(2, '0'), region };
+}
+
+/**
+ * Uniqlo photos follow a fixed pattern, so the product ID and colour code from an order
+ * are enough to find the exact photo, with no page access at all.
+ */
+export function uniqloImageUrl({ productCode, colorCode, region = 'us' }: Partial<UniqloCodes> & { productCode: string }): string {
+  return colorCode
+    ? `https://image.uniqlo.com/UQ/ST3/${region}/imagesgoods/${productCode}/item/${region}goods_${colorCode.padStart(2, '0')}_${productCode}_3x4.jpg`
+    : `https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/${productCode}/item/goods_${productCode}_3x4.jpg`;
+}
+
+export function uniqloProductUrl(productCode: string, colorCode?: string): string {
+  const base = `https://www.uniqlo.com/us/en/products/E${productCode}-000/00`;
+  return colorCode ? `${base}?colorDisplayCode=${colorCode.padStart(2, '0')}` : base;
+}
+
+export function isUniqlo(brand: string | undefined): boolean {
+  return /uniqlo/i.test(brand ?? '');
+}
+
+export interface LinkPreview {
+  title?: string;
+  imageUrl?: string;
+  publisher?: string;
+}
+
+export async function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
+  try {
+    const res = await fetchWithTimeout(`${MICROLINK_ENDPOINT}?url=${encodeURIComponent(url)}`);
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      status?: string;
+      data?: { title?: string | null; publisher?: string | null; image?: { url?: string } | null };
+    };
+    if (json.status !== 'success' || !json.data) return null;
+    const imageUrl = json.data.image?.url;
+    return {
+      title: json.data.title?.trim() || undefined,
+      imageUrl: imageUrl && /^https?:\/\//.test(imageUrl) ? imageUrl : undefined,
+      publisher: json.data.publisher?.trim() || undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function proxiedImageUrl(imageUrl: string, width = 1000): string {
+  return `${IMAGE_PROXY}?url=${encodeURIComponent(imageUrl)}&w=${width}&output=jpg`;
+}
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function fetchImage(url: string): Promise<string | null> {
+  try {
+    const res = await fetchWithTimeout(url, { mode: 'cors' });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob.type.startsWith('image/')) return null;
+    return await blobToDataUrl(blob);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Downloads a product photo so it can be saved and colour-matched. Tries the store directly,
+ * then the free image proxy (twice, since its first fetch of a new photo can time out).
+ */
+export async function fetchImageAsDataUrl(imageUrl: string): Promise<string | null> {
+  if (imageUrl.startsWith('data:image/')) return imageUrl;
+  const direct = await fetchImage(imageUrl);
+  if (direct) return direct;
+  const proxied = proxiedImageUrl(imageUrl);
+  return (await fetchImage(proxied)) ?? (await fetchImage(proxied));
+}
+
+export interface ImportedLink {
+  product: OnlineProductResult;
+  imageDataUrl: string | null;
+}
+
+/** Throws only for a link that isn't a web address; anything else comes back with what could be found. */
+export async function importProductLink(raw: string): Promise<ImportedLink> {
+  const url = new URL(raw.trim());
+  if (!/^https?:$/.test(url.protocol)) throw new Error('Not a web link');
+
+  const uniqlo = uniqloCodesFromUrl(url);
+  const shopify = uniqlo ? null : await tryFetchShopifyProduct(url.toString());
+  if (shopify) {
+    return {
+      product: shopify,
+      imageDataUrl: shopify.imageUrl ? await fetchImageAsDataUrl(shopify.imageUrl) : null,
+    };
+  }
+
+  const brand = brandFromUrl(url);
+  const preview = await fetchLinkPreview(url.toString());
+  const title =
+    (preview?.title && cleanProductTitle(preview.title, brand, preview.publisher)) ||
+    titleFromSlug(url) ||
+    `${brand} Item`;
+  // For Uniqlo, the photo of the exact colour beats the page's default share photo.
+  const imageUrl = (uniqlo?.colorCode ? uniqloImageUrl(uniqlo) : preview?.imageUrl) || (uniqlo ? uniqloImageUrl(uniqlo) : undefined);
+  const guessed = guessCategoryAndSub(title.replace(/^kids\s+/i, ''));
+
+  return {
+    product: {
+      id: `url_${Date.now()}`,
+      title,
+      brand,
+      productUrl: url.toString(),
+      imageUrl,
+      category: guessed.category,
+      subcategory: guessed.subcategory,
+      colors: extractColorsFromText(title),
+      source: hostOf(url),
+      productCode: uniqlo?.productCode,
+      colorCode: uniqlo?.colorCode,
+    },
+    imageDataUrl: imageUrl ? await fetchImageAsDataUrl(imageUrl) : null,
+  };
+}

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   Check,
+  Link2,
   Loader2,
   Sparkles,
   Upload,
@@ -37,6 +38,14 @@ import { analyzeGarmentWithAI, isAIConfigured } from '../lib/ai';
 import { generateId } from '../lib/db';
 import { CameraCapture } from './CameraCapture';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import {
+  fetchImageAsDataUrl,
+  importProductLink,
+  isUniqlo,
+  uniqloImageUrl,
+  uniqloProductUrl,
+} from '../lib/linkImport';
+import { skuForSize } from '../lib/productCodes';
 
 interface AddItemModalProps {
   existingItems: WardrobeItem[];
@@ -118,6 +127,12 @@ export function AddItemModal({
   const [purchaseUrl, setPurchaseUrl] = useState(
     editItem?.purchaseUrl || initialProduct?.productUrl || ''
   );
+  const [productCode, setProductCode] = useState(editItem?.productCode || initialProduct?.productCode || '');
+  const [colorCode, setColorCode] = useState(editItem?.colorCode || initialProduct?.colorCode || '');
+  const [sku, setSku] = useState(editItem?.sku || '');
+  const variants = initialProduct?.variants ?? [];
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupMessage, setLookupMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const aiReady = isAIConfigured(settings);
@@ -299,6 +314,47 @@ export function AddItemModal({
     return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
   };
 
+  const canLookUp = Boolean(purchaseUrl.trim() || (isUniqlo(brand) && /^\d{6}$/.test(productCode.trim())));
+
+  /** Fills the photo and any empty details from the product link, or for Uniqlo from the product ID and colour code. */
+  const handleLookUp = async () => {
+    setLookingUp(true);
+    setLookupMessage(null);
+    try {
+      const code = productCode.trim();
+      const uniqloByCode = isUniqlo(brand) && /^\d{6}$/.test(code);
+      const url = purchaseUrl.trim() || (uniqloByCode ? uniqloProductUrl(code, colorCode.trim() || undefined) : '');
+      const { product, imageDataUrl: found } = await importProductLink(url);
+      // An exact Uniqlo colour photo from the codes wins over the page's default photo.
+      const exact =
+        uniqloByCode && colorCode.trim()
+          ? await fetchImageAsDataUrl(uniqloImageUrl({ productCode: code, colorCode: colorCode.trim() }))
+          : null;
+      const photo = exact || found;
+      if (photo) await handleProcessedDataUrl(photo);
+      const fromPage = product.title && !product.title.endsWith(' Item');
+      if (!name.trim() && fromPage) setName(product.title);
+      if (!brand.trim() && product.brand) setBrand(product.brand);
+      if (!price.trim() && product.price) setPrice(String(product.price));
+      if (!productCode.trim() && product.productCode) setProductCode(product.productCode);
+      if (!colorCode.trim() && product.colorCode) setColorCode(product.colorCode);
+      if (!purchaseUrl.trim()) setPurchaseUrl(product.productUrl || url);
+      if (!sku.trim()) {
+        const match = skuForSize(product.variants ?? [], size);
+        if (match) setSku(match);
+      }
+      setLookupMessage(
+        photo
+          ? 'Photo and details filled in from the store.'
+          : "Couldn't get a photo from that link. You can upload one with Replace, or try again later."
+      );
+    } catch {
+      setLookupMessage('That link doesn\'t look right. Paste the full product link starting with https://');
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -336,6 +392,9 @@ export function AddItemModal({
       notes: notes.trim() || undefined,
       price: numericPrice && !Number.isNaN(numericPrice) ? numericPrice : undefined,
       purchaseUrl: purchaseUrl.trim() || undefined,
+      productCode: productCode.trim() || undefined,
+      colorCode: colorCode.trim() || undefined,
+      sku: sku.trim() || undefined,
       imageDataUrl: finalImage,
       thumbnailDataUrl: thumbnailDataUrl || finalImage,
       fingerprint: fingerprint || {
@@ -609,7 +668,12 @@ export function AddItemModal({
                       className="input"
                       placeholder="M, 8…"
                       value={size}
-                      onChange={(e) => setSize(e.target.value)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setSize(next);
+                        const match = skuForSize(variants, next);
+                        if (match && (!sku || variants.some((v) => v.sku === sku))) setSku(match);
+                      }}
                     />
                   </label>
                   <label className="field">
@@ -625,6 +689,46 @@ export function AddItemModal({
                     />
                   </label>
                 </div>
+              </div>
+
+              <div className="form-grid form-grid-3">
+                <label className="field">
+                  <span className="field-label">Product ID</span>
+                  <input
+                    className="input"
+                    placeholder="482942"
+                    value={productCode}
+                    onChange={(e) => setProductCode(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Color Code</span>
+                  <input
+                    className="input"
+                    placeholder="57"
+                    value={colorCode}
+                    onChange={(e) => setColorCode(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">SKU</span>
+                  <input
+                    className="input"
+                    placeholder={variants.length ? 'Pick a size to fill' : 'Optional'}
+                    value={sku}
+                    onChange={(e) => setSku(e.target.value)}
+                    list={variants.length ? 'stylerbox-variant-skus' : undefined}
+                  />
+                  {variants.length > 0 && (
+                    <datalist id="stylerbox-variant-skus">
+                      {variants.map((v) => (
+                        <option key={v.sku} value={v.sku}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </datalist>
+                  )}
+                </label>
               </div>
 
               <div className="field">
@@ -720,6 +824,23 @@ export function AddItemModal({
                   onChange={(e) => setPurchaseUrl(e.target.value)}
                 />
               </label>
+              <div className="row-wrap" style={{ alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleLookUp}
+                  disabled={!canLookUp || lookingUp}
+                >
+                  {lookingUp ? <Loader2 size={14} className="spin" /> : <Link2 size={14} />}
+                  Fill in photo &amp; details
+                </button>
+                <span className="text-xs muted">
+                  {lookupMessage ??
+                    (isUniqlo(brand)
+                      ? 'Uses the link, or the Product ID and Color Code from your Uniqlo order.'
+                      : 'Uses the product link above.')}
+                </span>
+              </div>
             </div>
           </div>
         </form>

@@ -15,12 +15,10 @@ import {
   buildSearchLinks,
   extractColorsFromText,
   guessCategoryAndSub,
-  POPULAR_BRANDS,
   searchSerperShopping,
   searchWithGeminiGrounding,
-  tryFetchImageAsDataUrl,
-  tryFetchShopifyProduct,
 } from '../lib/catalogSearch';
+import { fetchImageAsDataUrl, importProductLink } from '../lib/linkImport';
 import { MIN_QUERY_LENGTH, SHOP_STORES } from '../lib/shopSearch';
 import {
   buildShopFilterFacets,
@@ -167,7 +165,7 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
 
   const handlePickProduct = async (product: OnlineProductResult) => {
     setPickingId(product.id);
-    const dataUrl = product.imageUrl ? await tryFetchImageAsDataUrl(product.imageUrl) : null;
+    const dataUrl = product.imageUrl ? await fetchImageAsDataUrl(product.imageUrl) : null;
     setPickingId(null);
     onSelectProduct(product, dataUrl);
   };
@@ -195,48 +193,9 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
     if (!raw) return;
     setError(null);
     setUrlLoading(true);
-
     try {
-      const shopify = await tryFetchShopifyProduct(raw);
-      if (shopify) {
-        const dataUrl = shopify.imageUrl ? await tryFetchImageAsDataUrl(shopify.imageUrl) : null;
-        onSelectProduct(shopify, dataUrl);
-        return;
-      }
-
-      // Fallback: derive brand & item name from the URL slug
-      const parsed = new URL(raw);
-      const hostParts = parsed.hostname.replace(/^www\./, '').split('.');
-      const siteBrand = hostParts.length > 1 ? hostParts[hostParts.length - 2].replace(/[-_]/g, ' ') : hostParts[0];
-      const knownBrand =
-        POPULAR_BRANDS.find((b) => parsed.hostname.includes(b.domain.replace(/^www\./, '')))?.name ||
-        SHOP_STORES.find((s) => parsed.hostname.endsWith(s.domain.replace(/^www\./, '')))?.name;
-      const prettyBrand = knownBrand || siteBrand.replace(/\b\w/g, (c) => c.toUpperCase());
-
-      const segs = parsed.pathname
-        .split('/')
-        .filter((s) => s && !['products', 'product', 'p', 'en', 'us', 'shop', 'items', 'dp'].includes(s.toLowerCase()));
-      const slug = (segs[segs.length - 1] || '')
-        .replace(/\.html?$/i, '')
-        .replace(/[-_]+/g, ' ')
-        .replace(/\b[0-9a-f]{6,}\b/gi, '')
-        .trim();
-      const title = slug ? slug.replace(/\b\w/g, (c) => c.toUpperCase()) : trimmed || `${prettyBrand} Item`;
-      const guessed = guessCategoryAndSub(title);
-
-      onSelectProduct(
-        {
-          id: `url_${Date.now()}`,
-          title,
-          brand: prettyBrand,
-          productUrl: raw,
-          category: guessed.category,
-          subcategory: guessed.subcategory,
-          colors: extractColorsFromText(title),
-          source: parsed.hostname.replace(/^www\./, ''),
-        },
-        null
-      );
+      const { product, imageDataUrl } = await importProductLink(raw);
+      onSelectProduct(product, imageDataUrl);
     } catch {
       setError('Please paste a valid product link starting with https://');
     } finally {
@@ -569,7 +528,7 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
               </button>
             </div>
             <span className="text-xs muted">
-              Pulls the name, price and photo from Shopify stores, and fills in what it can from any other store link.
+              Pulls the name, photo and product codes from most store links, including Uniqlo. Shopify stores also give the price and SKUs.
             </span>
           </form>
         </div>
