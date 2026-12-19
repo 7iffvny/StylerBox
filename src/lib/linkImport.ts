@@ -6,6 +6,7 @@ import {
   tryFetchShopifyProduct,
 } from './catalogSearch';
 import { SHOP_STORES } from './shopSearch';
+import { blobToDataUrl } from './vision';
 
 /**
  * Turns a pasted product link into a wardrobe-ready result, using only free, no-account services.
@@ -153,15 +154,6 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreview | null>
 
 export function proxiedImageUrl(imageUrl: string, width = 1000): string {
   return `${IMAGE_PROXY}?url=${encodeURIComponent(imageUrl)}&w=${width}&output=jpg`;
-}
-
-async function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('read failed'));
-    reader.readAsDataURL(blob);
-  });
 }
 
 async function fetchImage(url: string): Promise<string | null> {

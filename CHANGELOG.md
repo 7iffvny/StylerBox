@@ -34,8 +34,14 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
-- "Find by Brand" is now "Find Clothes". A Serper or Gemini key is optional and
-  adds a "Search all shops" button.
+- "Find by Brand" is now "Find Clothes". A Gemini key is optional and adds a
+  "Search all shops" button.
+
+### Removed
+
+- The Serper key setting, since it's a paid service. A key saved before is
+  cleared the next time settings are saved. Backups are unaffected.
+- Unused and duplicated code left over from earlier changes.
 - Deploys to GitHub Pages now run lint and tests first, and a failure stops the
   deploy.
 - Node 22 for builds (Node 20 is no longer supported); Vite 8.

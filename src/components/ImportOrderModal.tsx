@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, FileText, Loader2, Upload, X } from 'lucide-react';
 import type { Category, WardrobeItem } from '../types';
 import { CATEGORIES, NAMED_COLORS, SUBCATEGORIES } from '../lib/constants';
-import { dataUrlToProcessedImages, getColorHexByName, inferColorsFromFingerprint } from '../lib/vision';
+import {
+  blobToDataUrl,
+  dataUrlToProcessedImages,
+  getColorHexByName,
+  inferColorsFromFingerprint,
+  swatchImage,
+} from '../lib/vision';
 import { generateId } from '../lib/db';
 import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
 import { readOrderScreenshot } from '../lib/orderOcr';
@@ -35,25 +41,6 @@ interface Row {
 }
 
 type Stage = 'pick' | 'reading' | 'review';
-
-function readFile(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Could not read that file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-function swatch(label: string, hex: string): string {
-  const safe = (label || 'Item').replace(/[<>&"]/g, '').slice(0, 26);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
-    <rect width="400" height="400" fill="#F2EFEA"/>
-    <circle cx="200" cy="176" r="70" fill="${hex}" stroke="rgba(28,25,23,0.14)" stroke-width="4"/>
-    <text x="200" y="302" text-anchor="middle" font-family="Inter, sans-serif" font-size="22" font-weight="600" fill="#57534E">${safe}</text>
-  </svg>`;
-  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
-}
 
 function titleCase(s: string): string {
   return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -98,7 +85,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
     setError(null);
     setStage('reading');
     try {
-      const dataUrl = await readFile(file);
+      const dataUrl = await blobToDataUrl(file);
       const result = await readOrderScreenshot(dataUrl, (label, fraction) => setProgress({ label, fraction }));
       setReadText(result.text);
       const storeName = result.store ?? '';
@@ -155,7 +142,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
     const fromPhoto = processed ? inferColorsFromFingerprint(processed.fingerprint) : null;
     const colors = row.colors.length ? row.colors : fromPhoto?.colors ?? ['Neutral'];
     const primaryHex = row.colors[0] ? getColorHexByName(row.colors[0]) : fromPhoto?.primaryHex ?? '#8F9299';
-    const image = processed?.imageDataUrl ?? swatch(store || row.subcategory, primaryHex);
+    const image = processed?.imageDataUrl ?? swatchImage(store || row.subcategory, primaryHex);
     const price = Number(row.price);
     const brand = store.trim();
     const colorNote = row.colorName && !row.colors.some((c) => c.toLowerCase() === row.colorName.toLowerCase());

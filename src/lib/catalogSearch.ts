@@ -169,43 +169,6 @@ export function buildSearchLinks(brand: string, query: string): Array<{
   return links;
 }
 
-export async function searchSerperShopping(
-  brand: string,
-  query: string,
-  apiKey: string
-): Promise<OnlineProductResult[]> {
-  const q = [brand.trim(), query.trim()].filter(Boolean).join(' ');
-  const res = await fetch('https://google.serper.dev/shopping', {
-    method: 'POST',
-    headers: {
-      'X-API-KEY': apiKey.trim(),
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ q, num: 12 }),
-  });
-  if (!res.ok) {
-    throw new Error(`Product search failed (${res.status}). Check your Serper API key.`);
-  }
-  const data = await res.json();
-  const list = Array.isArray(data?.shopping) ? data.shopping : [];
-  return list.slice(0, 12).map((item: Record<string, unknown>, idx: number) => {
-    const title = String(item.title || 'Clothing Item');
-    const guessed = guessCategoryAndSub(title);
-    return {
-      id: `serper_${idx}_${Date.now()}`,
-      title,
-      brand: brand.trim() || (typeof item.source === 'string' ? item.source : undefined),
-      price: parsePrice(item.price),
-      imageUrl: typeof item.imageUrl === 'string' ? item.imageUrl : undefined,
-      productUrl: typeof item.link === 'string' ? item.link : undefined,
-      category: guessed.category,
-      subcategory: guessed.subcategory,
-      colors: extractColorsFromText(title),
-      source: typeof item.source === 'string' ? item.source : 'Google Shopping',
-    };
-  });
-}
-
 export async function searchWithGeminiGrounding(
   brand: string,
   query: string,
@@ -299,23 +262,6 @@ export async function tryFetchShopifyProduct(
       productCode: productCodeFrom(variants, p.id),
       variants,
     };
-  } catch {
-    return null;
-  }
-}
-
-export async function tryFetchImageAsDataUrl(imageUrl: string): Promise<string | null> {
-  try {
-    const res = await fetch(imageUrl, { mode: 'cors' });
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    if (!blob.type.startsWith('image/')) return null;
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('read failed'));
-      reader.readAsDataURL(blob);
-    });
   } catch {
     return null;
   }

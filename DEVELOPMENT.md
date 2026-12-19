@@ -1,6 +1,6 @@
 # Developing StylerBox
 
-**Stack:** React 18 + TypeScript, Vite, lucide-react icons. No backend: data lives in the browser (IndexedDB for wardrobe, outfits and diary; localStorage for settings). Optional AI calls go straight from the browser to Gemini or OpenAI with the user's own key, and product search can use Serper.
+**Stack:** React 18 + TypeScript, Vite, lucide-react icons. No backend: data lives in the browser (IndexedDB for wardrobe, outfits and diary; localStorage for settings). Optional AI calls go straight from the browser to Gemini or OpenAI with the user's own key. Clothes search and link import use only free, keyless services.
 
 ## Quick start
 
@@ -36,12 +36,17 @@ The site is served from a subfolder (`/StylerBox/`), which is why `vite.config.t
 ## Project structure
 
 - `src/App.tsx` — app shell, tabs and the shared state for items, outfits and diary.
-- `src/components/` — one file per screen or modal (Wardrobe, Check, Outfits, Diary, Settings, Add item, Find online, Item detail, Camera).
-- `src/lib/` — no React here: storage (`db.ts`), photo processing and duplicate matching (`vision.ts`), outfit suggestions (`outfits.ts`), AI calls (`ai.ts`), product search (`catalogSearch.ts`), constants.
-- `src/hooks/` — reusable hooks (modal behaviour).
+- `src/components/` — one file per screen or modal (Wardrobe, Check, Outfits, Diary, Settings, Add item, Find online, Import order, Item detail, Camera).
+- `src/lib/` — no React here:
+  - storage and backups (`db.ts`), photo processing and duplicate matching (`vision.ts`), outfit suggestions (`outfits.ts`), AI calls (`ai.ts`), constants;
+  - clothes search: the brand stores (`shopSearch.ts`), result filters (`shopFilters.ts`), text helpers and brand list (`catalogSearch.ts`);
+  - product links and codes (`linkImport.ts`, `productCodes.ts`);
+  - order screenshots: reading the text (`orderOcr.ts`), turning it into pieces (`orderParse.ts`), spotting pieces you already own (`orderMatch.ts`).
+- `src/hooks/` — reusable hooks (modal behaviour, store search).
 - `src/test/` — test setup and helpers (`factories.ts` makes test wardrobe items).
 - `public/` — icons, web manifest, and the offline service worker (`sw.js`).
 - `design/` — the icon generator script.
+- `scripts/copy-ocr-assets.mjs` — copies the free text reader (Tesseract.js) into `public/ocr` before `dev` and `build`.
 
 ## Tests
 

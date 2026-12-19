@@ -87,6 +87,16 @@ describe('settings', () => {
     expect(loadSettings().aiProvider).toBe('gemini');
     expect(loadSettings().duplicateThreshold).toBe(DEFAULT_SETTINGS.duplicateThreshold);
   });
+
+  it('drops the removed Serper key but keeps everything else', () => {
+    localStorage.setItem(
+      'stylerbox_settings_v1',
+      JSON.stringify({ ...DEFAULT_SETTINGS, geminiApiKey: 'my-key', serperApiKey: 'old' })
+    );
+    const settings = loadSettings();
+    expect(settings).not.toHaveProperty('serperApiKey');
+    expect(settings.geminiApiKey).toBe('my-key');
+  });
 });
 
 describe('toLocalDateKey', () => {

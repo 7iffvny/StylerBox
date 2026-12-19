@@ -33,6 +33,7 @@ import {
   fileToCompressedImages,
   getColorHexByName,
   inferColorsFromFingerprint,
+  swatchImage,
 } from '../lib/vision';
 import { analyzeGarmentWithAI, isAIConfigured } from '../lib/ai';
 import { generateId } from '../lib/db';
@@ -304,16 +305,6 @@ export function AddItemModal({
     );
   };
 
-  const buildFallbackSwatch = (label: string, hex: string): string => {
-    const safeLabel = (label || 'Item').replace(/[<>&"]/g, '').slice(0, 26);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
-      <rect width="400" height="400" fill="#F2EFEA"/>
-      <circle cx="200" cy="176" r="70" fill="${hex}" stroke="rgba(28,25,23,0.14)" stroke-width="4"/>
-      <text x="200" y="302" text-anchor="middle" font-family="Inter, sans-serif" font-size="22" font-weight="600" fill="#57534E">${safeLabel}</text>
-    </svg>`;
-    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
-  };
-
   const canLookUp = Boolean(purchaseUrl.trim() || (isUniqlo(brand) && /^\d{6}$/.test(productCode.trim())));
 
   /** Fills the photo and any empty details from the product link, or for Uniqlo from the product ID and colour code. */
@@ -369,7 +360,7 @@ export function AddItemModal({
 
     const finalImage =
       imageDataUrl ||
-      buildFallbackSwatch(
+      swatchImage(
         brand.trim() || subcategory,
         colors[0] ? getColorHexByName(colors[0]) : primaryHex
       );

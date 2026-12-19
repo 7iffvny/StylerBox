@@ -105,7 +105,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openaiApiKey: '',
   geminiModel: 'gemini-2.0-flash',
   openaiModel: 'gpt-4o-mini',
-  serperApiKey: '',
   duplicateThreshold: 68,
 };
 
