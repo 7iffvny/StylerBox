@@ -16,6 +16,7 @@ import {
 } from '../lib/constants';
 import { getColorHexByName } from '../lib/vision';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { formatProductCodes } from '../lib/productCodes';
 
 interface ItemDetailModalProps {
   item: WardrobeItem;
@@ -199,6 +200,12 @@ export function ItemDetailModal({
                   }}
                 >
                   {item.notes}
+                </div>
+              )}
+
+              {formatProductCodes(item) && (
+                <div className="text-sm secondary" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {formatProductCodes(item)}
                 </div>
               )}
 

@@ -59,7 +59,7 @@ export function WardrobeView({
         }
         if (season !== 'all' && !item.seasons.includes(season)) return false;
         if (q) {
-          const hay = `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${item.notes || ''}`.toLowerCase();
+          const hay = `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${item.notes || ''} ${item.productCode || ''} ${item.colorCode || ''} ${item.sku || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -119,7 +119,7 @@ export function WardrobeView({
           <Search size={16} />
           <input
             className="search-input"
-            placeholder="Search by item, color, brand, pattern…"
+            placeholder="Search by item, color, brand, product ID…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

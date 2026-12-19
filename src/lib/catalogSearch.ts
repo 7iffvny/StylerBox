@@ -1,5 +1,6 @@
 import type { AppSettings, Category, OnlineProductResult } from '../types';
 import { NAMED_COLORS } from './constants';
+import { productCodeFrom, toVariants } from './shopSearch';
 
 export interface BrandEntry {
   name: string;
@@ -283,6 +284,7 @@ export async function tryFetchShopifyProduct(
     const guessed = guessCategoryAndSub(`${p.title} ${p.product_type || ''}`);
     const firstImg = p.image?.src || p.images?.[0]?.src;
     const variantPrice = parsePrice(p.variants?.[0]?.price);
+    const variants = toVariants(Array.isArray(p.variants) ? p.variants : []);
     return {
       id: `shopify_${p.id || Date.now()}`,
       title: String(p.title),
@@ -294,6 +296,8 @@ export async function tryFetchShopifyProduct(
       subcategory: guessed.subcategory,
       colors: extractColorsFromText(`${p.title} ${p.variants?.[0]?.option1 || ''}`),
       source: url.hostname.replace(/^www\./, ''),
+      productCode: productCodeFrom(variants, p.id),
+      variants,
     };
   } catch {
     return null;

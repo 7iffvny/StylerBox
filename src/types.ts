@@ -50,6 +50,12 @@ export interface WardrobeItem {
   notes?: string;
   price?: number;
   purchaseUrl?: string;
+  /** The brand's product or style number, e.g. Uniqlo "E485162-000". */
+  productCode?: string;
+  /** The brand's colour code, e.g. Uniqlo "57" for 57 OLIVE. */
+  colorCode?: string;
+  /** The store's stock-keeping unit for this exact colour and size. */
+  sku?: string;
   imageDataUrl: string;
   thumbnailDataUrl: string;
   fingerprint: VisualFingerprint;
@@ -127,6 +133,18 @@ export interface OnlineProductResult {
   subcategory?: string;
   colors?: string[];
   source: string;
+  /** The brand's product or style number, when the store gives one. */
+  productCode?: string;
+  /** The brand's colour code, when the store gives one. */
+  colorCode?: string;
+  /** Size (or colour/size) options with their SKUs, so picking a size fills in the SKU. */
+  variants?: ProductVariant[];
+}
+
+export interface ProductVariant {
+  /** e.g. "M" or "Black / M" */
+  label: string;
+  sku: string;
 }
 
 export interface DiaryEntry {

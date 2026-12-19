@@ -1,4 +1,4 @@
-import type { OnlineProductResult } from '../types';
+import type { OnlineProductResult, ProductVariant } from '../types';
 import { extractColorsFromText, guessCategoryAndSub, parsePrice, POPULAR_BRANDS } from './catalogSearch';
 import { NAMED_COLORS } from './constants';
 
@@ -63,6 +63,7 @@ const PRODUCT_FIELDS = `
   featuredImage { url altText }
   priceRange { minVariantPrice { amount currencyCode } }
   options { name optionValues { name } }
+  variants(first: 50) { nodes { sku title } }
 `;
 
 export function buildProductsQuery(query: string, first: number, sort: ShopSort): {
@@ -88,6 +89,7 @@ interface StorefrontProduct {
   featuredImage?: { url?: string; altText?: string | null } | null;
   priceRange?: { minVariantPrice?: { amount?: string; currencyCode?: string } };
   options?: Array<{ name?: string; optionValues?: Array<{ name?: string }> }>;
+  variants?: { nodes?: Array<{ sku?: string | null; title?: string | null }> };
 }
 
 /** Shopify's CDN resizes on the fly; a 600px image is plenty for a card and for the wardrobe photo. */
@@ -115,10 +117,37 @@ export function productColors(product: StorefrontProduct): string[] {
   return unique.length > 0 ? unique : extractColorsFromText(product.title ?? '');
 }
 
+/** Variants that carry a SKU, labelled by their size/colour title ("Default Title" becomes ""). */
+export function toVariants(list: Array<{ sku?: string | null; title?: string | null }> | undefined): ProductVariant[] {
+  return (list ?? [])
+    .filter((v) => v.sku && v.sku.trim())
+    .map((v) => ({
+      label: v.title && v.title !== 'Default Title' ? v.title.trim() : '',
+      sku: String(v.sku).trim(),
+    }));
+}
+
+/**
+ * A product's style number. Many stores build SKUs as "<style>-<size>", e.g. "139696-1277719",
+ * so a shared prefix ending at a dash is the style. Otherwise falls back to the store's product id.
+ */
+export function productCodeFrom(variants: ProductVariant[], fallbackId?: string | number | null): string | undefined {
+  const skus = variants.map((v) => v.sku);
+  if (skus.length > 0) {
+    const first = skus[0];
+    const shared = skus.every((s) => s.includes('-')) ? first.slice(0, first.lastIndexOf('-')) : '';
+    if (shared.length >= 4 && skus.every((s) => s.startsWith(`${shared}-`))) return shared;
+    if (skus.length === 1) return first;
+  }
+  const id = fallbackId == null ? '' : String(fallbackId).replace(/^gid:\/\/shopify\/Product\//, '');
+  return id || undefined;
+}
+
 export function toOnlineProduct(product: StorefrontProduct, store: ShopStore): OnlineProductResult | null {
   const title = product.title?.trim();
   if (!title) return null;
   const guessed = guessCategoryAndSub(`${title} ${product.productType ?? ''}`);
+  const variants = toVariants(product.variants?.nodes);
   const productUrl =
     product.onlineStoreUrl || (product.handle ? `https://${store.domain}/products/${product.handle}` : undefined);
   return {
@@ -132,6 +161,8 @@ export function toOnlineProduct(product: StorefrontProduct, store: ShopStore): O
     subcategory: guessed.subcategory,
     colors: productColors(product),
     source: store.name,
+    productCode: productCodeFrom(variants, product.id),
+    variants,
   };
 }
 
