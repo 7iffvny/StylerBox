@@ -11,7 +11,7 @@ import type {
   WardrobeItem,
 } from '../types';
 import { getColorHexByName } from './vision';
-import { GEMINI_FREE_MODELS } from './constants';
+import { GEMINI_FREE_MODELS, NAMED_COLORS } from './constants';
 
 /** Thrown when the free daily or per-minute AI limit is used up. */
 export class AILimitError extends Error {
@@ -45,9 +45,63 @@ const VALID_PATTERNS: Pattern[] = [
   'textured',
   'knit',
   'denim',
+  'animal',
 ];
 const VALID_SEASONS: Season[] = ['spring', 'summer', 'fall', 'winter'];
 const VALID_OCCASIONS: Occasion[] = ['casual', 'work', 'evening', 'athletic', 'weekend'];
+
+const COLOR_NAMES = NAMED_COLORS.map((c) => c.name);
+const COLOR_SYNONYMS: Record<string, string> = {
+  turquoise: 'Light Blue',
+  aqua: 'Light Blue',
+  cyan: 'Light Blue',
+  'sky blue': 'Light Blue',
+  'baby blue': 'Light Blue',
+  'royal blue': 'Blue',
+  cobalt: 'Blue',
+  grey: 'Gray',
+  ivory: 'Cream',
+  'off-white': 'Cream',
+  khaki: 'Tan',
+  camel: 'Tan',
+  maroon: 'Burgundy',
+  wine: 'Burgundy',
+  orange: 'Terracotta',
+  purple: 'Lavender',
+  lilac: 'Lavender',
+  'hot pink': 'Pink',
+  blush: 'Pink',
+  gold: 'Mustard',
+  'forest green': 'Green',
+  'army green': 'Olive',
+  chocolate: 'Espresso',
+};
+
+/** Maps a colour name from the AI onto the app's own colour list, so swatches and matching work. */
+export function toAppColor(raw: string): string | null {
+  const name = raw.trim().toLowerCase();
+  if (!name) return null;
+  const exact = COLOR_NAMES.find((c) => c.toLowerCase() === name);
+  if (exact) return exact;
+  if (COLOR_SYNONYMS[name]) return COLOR_SYNONYMS[name];
+  // "Dark Navy" → Navy, "Light Gray" → Gray. Longest name first so "Light Blue" beats "Blue".
+  const contained = [...COLOR_NAMES]
+    .sort((a, b) => b.length - a.length)
+    .find((c) => name.includes(c.toLowerCase()));
+  if (contained) return contained;
+  const synonym = Object.keys(COLOR_SYNONYMS).find((k) => name.includes(k));
+  return synonym ? COLOR_SYNONYMS[synonym] : null;
+}
+
+function appColors(value: unknown, max: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const v of value) {
+    const c = toAppColor(String(v));
+    if (c && !out.includes(c)) out.push(c);
+  }
+  return out.slice(0, max);
+}
 
 export function isAIConfigured(settings: AppSettings): boolean {
   if (settings.aiProvider === 'gemini' && settings.geminiApiKey.trim().length > 8) {
@@ -91,14 +145,24 @@ async function callGemini(
     const { mimeType, base64 } = parseDataUrl(dataUrl);
     parts.push({ inline_data: { mime_type: mimeType, data: base64 } });
   }
-  const body = JSON.stringify({
+  return geminiGenerate(settings, {
     contents: [{ parts }],
     generationConfig: {
       temperature: 0.2,
       responseMimeType: 'application/json',
     },
   });
+}
 
+/**
+ * Sends one request to Gemini, trying the next free model when one is used up,
+ * retired, busy or hanging. Returns the answer's text.
+ */
+export async function geminiGenerate(
+  settings: AppSettings,
+  request: Record<string, unknown>
+): Promise<string> {
+  const body = JSON.stringify(request);
   let sawLimit = false;
   for (const model of geminiModelsToTry(settings.geminiModel)) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -131,9 +195,11 @@ async function callGemini(
       throw new Error(`Gemini error (${res.status}): ${errText.slice(0, 180)}`);
     }
     const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error('Gemini returned an empty response.');
-    return String(text);
+    // Search-grounded answers can come back split over several parts.
+    const parts: Array<{ text?: string }> = json?.candidates?.[0]?.content?.parts ?? [];
+    const text = parts.map((part) => part.text ?? '').join('');
+    if (!text.trim()) throw new Error('Gemini returned an empty response.');
+    return text;
   }
   if (sawLimit) {
     throw new AILimitError(
@@ -198,16 +264,23 @@ async function callVisionAI(
 
 export async function analyzeGarmentWithAI(
   imageDataUrl: string,
-  settings: AppSettings
+  settings: AppSettings,
+  /** What the item is, when the store or the user already said (e.g. "Cargo Shorts, color 57 OLIVE"). */
+  knownPiece = ''
 ): Promise<DetectedAttributes> {
+  const piece = knownPiece.trim().slice(0, 120);
+  const focus = piece
+    ? `The item being added is: "${piece}". If the photo shows more than one garment (for example a whole outfit on a model), describe ONLY that item and ignore everything else.`
+    : 'If the photo shows a whole outfit on a model, describe only the one piece the photo is mainly showing (usually the one in the center or in focus), not the whole outfit.';
   const prompt = `Analyze this clothing or fashion item photo for a personal wardrobe app.
+${focus}
 Return ONLY a JSON object with these fields:
 {
   "name": "Short descriptive title (3-5 words, e.g. Navy Striped Knit Sweater)",
   "category": one of ${JSON.stringify(VALID_CATEGORIES)},
   "subcategory": "Specific type (e.g. T-Shirt, Button-Down, Jeans, Blazer, Sneakers)",
-  "colors": ["1 to 2 simple color names like White, Black, Navy, Olive, Cream"],
-  "pattern": one of ${JSON.stringify(VALID_PATTERNS)},
+  "colors": ["1 to 2 color names of this item, main first, each the closest match from ${JSON.stringify(COLOR_NAMES)}"],
+  "pattern": one of ${JSON.stringify(VALID_PATTERNS)} (use "animal" for leopard, zebra, snake or cow print),
   "seasons": subset of ${JSON.stringify(VALID_SEASONS)} - only the seasons it is realistically worn in, judged from its fabric weight, coverage and type (e.g. shorts and linen = spring/summer, wool coats and boots = fall/winter, basic tees and jeans = all four),
   "occasions": subset of ${JSON.stringify(VALID_OCCASIONS)},
   "brand": "Brand name only if clearly visible on label/logo, otherwise empty string",
@@ -223,9 +296,7 @@ Return ONLY a JSON object with these fields:
   const pattern = VALID_PATTERNS.includes(parsed.pattern as Pattern)
     ? (parsed.pattern as Pattern)
     : 'solid';
-  const colors = Array.isArray(parsed.colors)
-    ? parsed.colors.map((c) => String(c).trim()).filter(Boolean).slice(0, 3)
-    : [];
+  const colors = appColors(parsed.colors, 3);
   const seasons = Array.isArray(parsed.seasons)
     ? (parsed.seasons.filter((s) => VALID_SEASONS.includes(s as Season)) as Season[])
     : [];
@@ -396,8 +467,8 @@ export async function analyzeStyleWithAI(
 Describe only the clothes and accessories, not the person or the background.
 Return ONLY a JSON object:
 {
-  "colors": ["2 to 5 simple color names of the clothes, main first, like Cream, Black, Olive, Navy, Denim"],
-  "patterns": subset of ${JSON.stringify(VALID_PATTERNS)},
+  "colors": ["2 to 4 colors of the main garments only (tops, bottoms, dresses, outerwear, shoes), main first, each the closest match from ${JSON.stringify(COLOR_NAMES)}. Skip bags, sunglasses and jewelry."],
+  "patterns": subset of ${JSON.stringify(VALID_PATTERNS)} (use "animal" for leopard, zebra, snake or cow print; leave out "solid" if any garment has a print),
   "silhouettes": ["1 to 4 short shape or fit words, like oversized, wide-leg, cropped, tailored, flowy"],
   "vibes": ["1 to 3 short style words, like minimal, streetwear, preppy, cozy, y2k, classic"],
   "keyPieces": ["2 to 5 garment types in the look, like blazer, baggy jeans, loafers, mini skirt"]
@@ -405,7 +476,7 @@ Return ONLY a JSON object:
   const raw = await callVisionAI(settings, prompt, [imageDataUrl]);
   const parsed = extractJsonObject<Record<string, unknown>>(raw);
   return {
-    colors: cleanList(parsed.colors, 5),
+    colors: appColors(parsed.colors, 4),
     patterns: Array.isArray(parsed.patterns)
       ? (parsed.patterns.filter((p) => VALID_PATTERNS.includes(p as Pattern)) as Pattern[])
       : [],
@@ -431,7 +502,8 @@ export async function styleTipsWithAI(
 ${JSON.stringify(pieces)}
 ${styleWords.length ? `Their style leans: ${styleWords.slice(0, 8).join(', ')}.` : ''}
 Give 2 or 3 short, specific styling tips for wearing THIS outfit well (how to tuck, roll, layer, proportion, or finish it).
-Each tip under 14 words, plain and casual, no emojis, no buying advice.
+Only talk about the pieces listed. Do not suggest adding, swapping or buying any other piece.
+Each tip under 14 words, plain and casual, no emojis.
 Return ONLY a JSON object: { "tips": ["tip 1", "tip 2"] }`;
   const raw = await callVisionAI(settings, prompt, []);
   const parsed = extractJsonObject<{ tips?: unknown }>(raw);

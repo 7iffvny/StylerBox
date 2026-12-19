@@ -31,6 +31,25 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- AI Auto-Tag now tags the piece you're adding, not the whole outfit in the
+  photo. Store photos often show a full look (a shirt over the shorts you
+  bought), so the AI is told the piece's name, category, type and color code,
+  and it no longer renames it, changes its category or brand, or replaces your
+  notes.
+- Opening a piece still on the old Spring + Fall default now shows the season
+  guess (shorts: Spring + Summer) instead of the old default.
+- New "Animal print" pattern, so leopard or zebra prints aren't read as solid.
+- AI colors now come from the app's own color list (turquoise becomes Light
+  Blue), so swatches and color matching work. My Style reads garment colors
+  only, not bags or sunglasses.
+- Styling tips only talk about the pieces in the outfit.
+- Gemini switched to models new free keys can use: Google closed 2.5 Flash and
+  2.5 Flash-Lite to new keys, so 3.5 Flash-Lite is the default. A busy or hanging
+  model now moves on to the next free one, and the key is sent in a header
+  instead of the web address.
+- Removed the Gemini "Search all shops" button: Google Search grounding is no
+  longer on Gemini's free tier, so it always hit a limit. The built-in store
+  search and paste-a-link import are unchanged.
 - Gemini model in Settings is now a dropdown of free models (2.5 Flash by
   default). The old default, Gemini 2.0 Flash, was retired by Google, so saved
   settings move to the new default. When a model hits its free daily limit, the

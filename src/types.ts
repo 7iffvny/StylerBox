@@ -20,7 +20,8 @@ export type Pattern =
   | 'graphic'
   | 'textured'
   | 'knit'
-  | 'denim';
+  | 'denim'
+  | 'animal';
 
 export interface DominantColor {
   hex: string;

@@ -513,7 +513,6 @@ export default function App() {
 
       {showFindModal && (
         <FindOnlineModal
-          settings={settings}
           onSelectProduct={handleSelectOnlineProduct}
           onClose={() => setShowFindModal(false)}
         />

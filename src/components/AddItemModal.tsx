@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import {
   CATEGORIES,
+  CATEGORY_LABEL,
   NAMED_COLORS,
   OCCASIONS,
   PATTERNS,
@@ -91,6 +92,10 @@ export function AddItemModal({
   const [name, setName] = useState(
     editItem?.name || initialProduct?.title || initialName || ''
   );
+  /** The piece's name from the store or typed by the user (never a guessed one). Guides AI Auto-Tag. */
+  const knownPieceRef = useRef(editItem?.name || initialProduct?.title || initialName || '');
+  /** True when the category and type came from the saved piece, the store or her own pick. */
+  const categoryKnownRef = useRef(Boolean(editItem || initialProduct?.category));
   const [category, setCategory] = useState<Category>(
     editItem?.category || initialProduct?.category || 'tops'
   );
@@ -122,7 +127,7 @@ export function AddItemModal({
   const [pattern, setPattern] = useState<Pattern>(editItem?.pattern || 'solid');
   const [seasons, setSeasons] = useState<Season[]>(
     () =>
-      editItem?.seasons ||
+      (editItem && (canReguessSeasons(editItem) ? guessSeasons(editItem) : editItem.seasons)) ||
       guessSeasons({
         category: initialProduct?.category || 'tops',
         subcategory: initialProduct?.subcategory,
@@ -143,6 +148,8 @@ export function AddItemModal({
   );
   const [productCode, setProductCode] = useState(editItem?.productCode || initialProduct?.productCode || '');
   const [colorCode, setColorCode] = useState(editItem?.colorCode || initialProduct?.colorCode || '');
+  const colorCodeRef = useRef(colorCode);
+  colorCodeRef.current = colorCode;
   const [sku, setSku] = useState(editItem?.sku || '');
   const variants = initialProduct?.variants ?? [];
   const [lookingUp, setLookingUp] = useState(false);
@@ -194,6 +201,7 @@ export function AddItemModal({
 
   // Update default subcategory when switching category
   const handleCategoryChange = (cat: Category) => {
+    categoryKnownRef.current = true;
     setCategory(cat);
     if (!SUBCATEGORIES[cat].includes(subcategory)) {
       setSubcategory(SUBCATEGORIES[cat][0]);
@@ -211,13 +219,29 @@ export function AddItemModal({
 
   const runAIAnalysis = async (imgUrl: string) => {
     if (!aiReady) return;
+    // When the store or the user already named the piece, the AI describes that piece only
+    // (store photos often show a whole outfit) and keeps what she or the store already set.
+    const known = knownPieceRef.current.trim();
+    const code = colorCodeRef.current.trim();
+    const keepType = categoryKnownRef.current;
+    const hint = known
+      ? [
+          known,
+          keepType ? `${CATEGORY_LABEL[category]} > ${subcategory}` : '',
+          code ? `color ${code}` : '',
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : '';
     setAnalyzingAI(true);
     setAiError(null);
     setAiMessage(null);
     try {
-      const detected = await analyzeGarmentWithAI(imgUrl, settings);
-      if (detected.name) setName(detected.name);
-      if (detected.category) {
+      const detected = await analyzeGarmentWithAI(imgUrl, settings, hint);
+      if (detected.name && !known) setName(detected.name);
+      if (keepType) {
+        // Category and type came from the piece itself or from her: leave them.
+      } else if (detected.category) {
         setCategory(detected.category);
         if (detected.subcategory) {
           setSubcategory(detected.subcategory);
@@ -237,8 +261,8 @@ export function AddItemModal({
         setSeasonsSource('ai');
       }
       if (detected.occasions?.length) setOccasions(detected.occasions);
-      if (detected.brand) setBrand(detected.brand);
-      if (detected.notes) setNotes(detected.notes);
+      if (detected.brand) setBrand((prev) => (prev.trim() ? prev : detected.brand!));
+      if (detected.notes) setNotes((prev) => (prev.trim() ? prev : detected.notes!));
       setAiMessage('Details auto-filled by AI — review and adjust anything below.');
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'AI auto-tag failed.');
@@ -351,9 +375,13 @@ export function AddItemModal({
           ? await fetchImageAsDataUrl(uniqloImageUrl({ productCode: code, colorCode: colorCode.trim() }))
           : null;
       const photo = exact || found;
-      if (photo) await handleProcessedDataUrl(photo);
       const fromPage = product.title && !product.title.endsWith(' Item');
-      if (!name.trim() && fromPage) setName(product.title);
+      if (!knownPieceRef.current.trim() && fromPage) {
+        setName(product.title);
+        knownPieceRef.current = product.title;
+      }
+      if (!colorCode.trim() && product.colorCode) colorCodeRef.current = product.colorCode;
+      if (photo) await handleProcessedDataUrl(photo);
       if (!brand.trim() && product.brand) setBrand(product.brand);
       if (!price.trim() && product.price) setPrice(String(product.price));
       if (!productCode.trim() && product.productCode) setProductCode(product.productCode);
@@ -626,7 +654,10 @@ export function AddItemModal({
                   className="input"
                   placeholder="e.g. Cream Knit Cardigan"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    knownPieceRef.current = e.target.value;
+                  }}
                 />
               </label>
 
@@ -656,7 +687,10 @@ export function AddItemModal({
                         : '__custom__'
                     }
                     onChange={(e) => {
-                      if (e.target.value !== '__custom__') setSubcategory(e.target.value);
+                      if (e.target.value !== '__custom__') {
+                        categoryKnownRef.current = true;
+                        setSubcategory(e.target.value);
+                      }
                     }}
                   >
                     {SUBCATEGORIES[category].map((sub) => (

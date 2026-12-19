@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AILimitError, analyzeGarmentWithAI, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured } from './ai';
+import { AILimitError, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured } from './ai';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { makeItem } from '../test/factories';
 
@@ -125,6 +125,58 @@ describe('analyzeStyleWithAI', () => {
       vibes: ['minimal'],
       keyPieces: ['blazer', 'loafers'],
     });
+  });
+});
+
+describe('toAppColor', () => {
+  it('maps AI colour words onto the app colour list', () => {
+    expect(toAppColor('navy')).toBe('Navy');
+    expect(toAppColor('Turquoise')).toBe('Light Blue');
+    expect(toAppColor('Dark Olive')).toBe('Olive');
+    expect(toAppColor('light blue')).toBe('Light Blue');
+    expect(toAppColor('Heather Grey')).toBe('Gray');
+    expect(toAppColor('sparkle')).toBeNull();
+  });
+});
+
+describe('AI reads of real photos', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const settings = { ...DEFAULT_SETTINGS, aiProvider: 'gemini' as const, geminiApiKey: 'key-123456789' };
+  const reply = (text: string) =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+
+  it('tells the AI which piece to describe when the store already named it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply('{"name":"Cargo Shorts","category":"bottoms","colors":["Khaki"]}'));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await analyzeGarmentWithAI('data:image/jpeg;base64,AAAA', settings, 'Cargo Shorts, color 57 OLIVE');
+    const prompt = JSON.parse(String(fetchMock.mock.calls[0][1].body)).contents[0].parts[0].text;
+    expect(prompt).toContain('"Cargo Shorts, color 57 OLIVE"');
+    expect(prompt).toContain('describe ONLY that item');
+    expect(result.colors).toEqual(['Tan']);
+  });
+
+  it('keeps animal print and drops bag colours it cannot place', async () => {
+    const text = JSON.stringify({
+      colors: ['Turquoise', 'Leopard', 'Brown'],
+      patterns: ['animal', 'solid'],
+      silhouettes: [],
+      vibes: [],
+      keyPieces: [],
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(text)));
+    const cues = await analyzeStyleWithAI('data:image/jpeg;base64,AAAA', settings);
+    expect(cues.colors).toEqual(['Light Blue', 'Brown']);
+    expect(cues.patterns).toEqual(['animal', 'solid']);
+  });
+
+  it('joins search answers that come back in several parts', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '[{"a"' }, { text: ':1}]' }] } }] }))
+      )
+    );
+    expect(await geminiGenerate(settings, { contents: [] })).toBe('[{"a":1}]');
   });
 });
 

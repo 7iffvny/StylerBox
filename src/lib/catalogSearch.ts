@@ -1,5 +1,5 @@
-import type { AppSettings, Category, OnlineProductResult } from '../types';
-import { GEMINI_FREE_MODELS, NAMED_COLORS } from './constants';
+import type { Category, OnlineProductResult } from '../types';
+import { NAMED_COLORS } from './constants';
 import { productCodeFrom, toVariants } from './shopSearch';
 
 export interface BrandEntry {
@@ -167,69 +167,6 @@ export function buildSearchLinks(brand: string, query: string): Array<{
     });
   }
   return links;
-}
-
-export async function searchWithGeminiGrounding(
-  brand: string,
-  query: string,
-  settings: AppSettings
-): Promise<OnlineProductResult[]> {
-  const q = [brand.trim(), query.trim()].filter(Boolean).join(' ');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    settings.geminiModel || GEMINI_FREE_MODELS[0].id
-  )}:generateContent`;
-
-  const prompt = `Search for real current clothing products matching: "${q}".
-Return up to 8 matching items as ONLY a JSON array (no markdown fences):
-[
-  {
-    "title": "Exact product name",
-    "brand": "Brand name",
-    "price": 98,
-    "productUrl": "Direct official store or retailer link if found",
-    "imageUrl": "Direct product image URL only if you are certain, otherwise empty string",
-    "source": "Retailer name"
-  }
-]`;
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiApiKey.trim() },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { temperature: 0.2 },
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`Gemini search error (${res.status}).`);
-  }
-  const json = await res.json();
-  const text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '');
-  const start = text.indexOf('[');
-  const end = text.lastIndexOf(']');
-  if (start === -1 || end === -1) return [];
-  const parsed = JSON.parse(text.slice(start, end + 1)) as Array<Record<string, unknown>>;
-  return parsed.slice(0, 8).map((item, idx) => {
-    const title = String(item.title || q);
-    const guessed = guessCategoryAndSub(title);
-    const img = typeof item.imageUrl === 'string' && item.imageUrl.startsWith('http') ? item.imageUrl : undefined;
-    return {
-      id: `gem_${idx}_${Date.now()}`,
-      title,
-      brand: typeof item.brand === 'string' && item.brand ? item.brand : brand.trim() || undefined,
-      price: parsePrice(item.price),
-      imageUrl: img,
-      productUrl:
-        typeof item.productUrl === 'string' && item.productUrl.startsWith('http')
-          ? item.productUrl
-          : undefined,
-      category: guessed.category,
-      subcategory: guessed.subcategory,
-      colors: extractColorsFromText(title),
-      source: typeof item.source === 'string' ? item.source : 'Web Search',
-    };
-  });
 }
 
 export async function tryFetchShopifyProduct(

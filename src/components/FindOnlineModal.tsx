@@ -10,12 +10,11 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import type { AppSettings, OnlineProductResult } from '../types';
+import type { OnlineProductResult } from '../types';
 import {
   buildSearchLinks,
   extractColorsFromText,
   guessCategoryAndSub,
-  searchWithGeminiGrounding,
 } from '../lib/catalogSearch';
 import { fetchImageAsDataUrl, importProductLink } from '../lib/linkImport';
 import { MIN_QUERY_LENGTH, SHOP_STORES } from '../lib/shopSearch';
@@ -36,7 +35,6 @@ import { useModalBehavior } from '../hooks/useModalBehavior';
 import { useShopSearch } from '../hooks/useShopSearch';
 
 interface FindOnlineModalProps {
-  settings: AppSettings;
   onSelectProduct: (product: OnlineProductResult, imageDataUrl: string | null) => void;
   onClose: () => void;
 }
@@ -109,7 +107,7 @@ function SkeletonGrid({ count = 8 }: { count?: number }) {
   );
 }
 
-export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnlineModalProps) {
+export function FindOnlineModal({ onSelectProduct, onClose }: FindOnlineModalProps) {
   useModalBehavior(onClose);
   const [query, setQuery] = useState('');
   const [storeName, setStoreName] = useState<string | null>(null);
@@ -118,16 +116,12 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
   const [productUrl, setProductUrl] = useState('');
   const [urlLoading, setUrlLoading] = useState(false);
   const [pickingId, setPickingId] = useState<string | null>(null);
-  const [webResults, setWebResults] = useState<OnlineProductResult[]>([]);
-  const [webLoading, setWebLoading] = useState(false);
-  const [webSearchedFor, setWebSearchedFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const search = useShopSearch(query, storeName);
   const trimmed = query.trim();
   const searching = trimmed.length >= MIN_QUERY_LENGTH;
 
-  const hasWebSearch = settings.aiProvider === 'gemini' && settings.geminiApiKey.trim().length > 8;
 
   const facets = useMemo(() => buildShopFilterFacets(search.products, CATEGORY_ORDER), [search.products]);
   const shown = useMemo(() => filterProducts(search.products, filters), [search.products, filters]);
@@ -144,14 +138,6 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
     setFilters((prev) => pruneShopFilters(prev, facets));
   }, [facets, search.hasSearched]);
 
-  // A new query makes old "whole web" results stale.
-  useEffect(() => {
-    if (webSearchedFor !== null && webSearchedFor !== trimmed) {
-      setWebResults([]);
-      setWebSearchedFor(null);
-    }
-  }, [trimmed, webSearchedFor]);
-
   const linkBrand = search.otherBrand ?? storeName ?? search.plannedStore ?? '';
   const linkQuery = search.otherBrand || search.plannedStore ? search.searchedFor : trimmed;
   const searchLinks = useMemo(
@@ -165,21 +151,6 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
     const dataUrl = product.imageUrl ? await fetchImageAsDataUrl(product.imageUrl) : null;
     setPickingId(null);
     onSelectProduct(product, dataUrl);
-  };
-
-  const handleWebSearch = async () => {
-    if (!trimmed) return;
-    setError(null);
-    setWebLoading(true);
-    try {
-      const found = await searchWithGeminiGrounding(storeName ?? '', trimmed, settings);
-      setWebResults(found);
-      setWebSearchedFor(trimmed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Web search failed.');
-    } finally {
-      setWebLoading(false);
-    }
   };
 
   const handleImportUrl = async (e: React.FormEvent) => {
@@ -450,17 +421,6 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
                 <span className="fw-600 text-sm">Not seeing it? Look everywhere</span>
               </div>
               <div className="row-wrap">
-                {hasWebSearch && (
-                  <button
-                    type="button"
-                    className="btn btn-accent btn-sm"
-                    onClick={handleWebSearch}
-                    disabled={webLoading}
-                  >
-                    {webLoading ? <Loader2 size={13} className="spin" /> : <Search size={13} />}
-                    Search all shops
-                  </button>
-                )}
                 {searchLinks.map((lnk) => (
                   <a
                     key={lnk.label}
@@ -474,27 +434,9 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
                   </a>
                 ))}
               </div>
-              {!hasWebSearch && (
-                <span className="text-xs muted">
-                  Add a Gemini key in Settings to search every shop right here. Or open a store, copy the
-                  product link and paste it below.
-                </span>
-              )}
-              {webSearchedFor && webResults.length === 0 && !webLoading && (
-                <span className="text-xs muted">No extra results from the web search.</span>
-              )}
-              {webResults.length > 0 && (
-                <div className="shop-grid">
-                  {webResults.map((p) => (
-                    <ProductCard
-                      key={p.id}
-                      product={p}
-                      picking={pickingId === p.id}
-                      onPick={() => handlePickProduct(p)}
-                    />
-                  ))}
-                </div>
-              )}
+              <span className="text-xs muted">
+                Open a store, copy the product link and paste it below.
+              </span>
             </div>
           )}
 
