@@ -9,33 +9,51 @@ function isNeutral(colorName: string): boolean {
   return NEUTRAL_NAMES.has(colorName.toLowerCase());
 }
 
-function colorHarmonyScore(a: WardrobeItem, b: WardrobeItem): number {
-  const aColors = a.colors.map((c) => c.toLowerCase());
-  const bColors = b.colors.map((c) => c.toLowerCase());
+/**
+ * Complementary fashion pairs, all lowercase names from NAMED_COLORS.
+ * The first group uses only colors shown in the Add Item color picker,
+ * so items added by hand can match. The rest cover colors that photo,
+ * shop and order import can set.
+ */
+export const COMPLEMENTARY_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['navy', 'yellow'],
+  ['navy', 'sage'],
+  ['blue', 'yellow'],
+  ['blue', 'tan'],
+  ['light blue', 'brown'],
+  ['light blue', 'olive'],
+  ['denim', 'yellow'],
+  ['teal', 'tan'],
+  ['teal', 'cream'],
+  ['green', 'beige'],
+  ['navy', 'terracotta'],
+  ['blue', 'mustard'],
+  ['green', 'pink'],
+  ['burgundy', 'sage'],
+  ['red', 'blue'],
+  ['lavender', 'yellow'],
+  ['teal', 'rust'],
+];
+
+export function colorHarmonyScore(a: WardrobeItem, b: WardrobeItem): number {
+  const aColors = a.colors.map((c) => c.trim().toLowerCase());
+  const bColors = b.colors.map((c) => c.trim().toLowerCase());
+  // Complementary pairs come first: several use neutrals (navy, sage, tan),
+  // and the neutral rule below would otherwise always win.
+  for (const [x, y] of COMPLEMENTARY_PAIRS) {
+    if (
+      (aColors.includes(x) && bColors.includes(y)) ||
+      (aColors.includes(y) && bColors.includes(x))
+    ) {
+      return 0.92;
+    }
+  }
   const aNeutral = aColors.some(isNeutral);
   const bNeutral = bColors.some(isNeutral);
   if (aNeutral && bNeutral) return 0.9;
   if (aNeutral || bNeutral) return 0.85;
   // Same color family (monochrome)
   if (aColors.some((c) => bColors.includes(c))) return 0.82;
-  // Complementary fashion pairs
-  const pairs: Array<[string, string]> = [
-    ['navy', 'terracotta'],
-    ['blue', 'mustard'],
-    ['green', 'pink'],
-    ['burgundy', 'sage'],
-    ['red', 'blue'],
-    ['lavender', 'yellow'],
-    ['teal', 'rust'],
-  ];
-  for (const [x, y] of pairs) {
-    if (
-      (aColors.includes(x) && bColors.includes(y)) ||
-      (aColors.includes(y) && bColors.includes(x))
-    ) {
-      return 0.86;
-    }
-  }
   return 0.55;
 }
 

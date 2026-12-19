@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateOutfitSuggestions } from './outfits';
+import { COMPLEMENTARY_PAIRS, colorHarmonyScore, generateOutfitSuggestions } from './outfits';
+import { NAMED_COLORS } from './constants';
 import { makeItem } from '../test/factories';
 
 describe('generateOutfitSuggestions', () => {
@@ -68,5 +69,43 @@ describe('generateOutfitSuggestions', () => {
     const scores = generateOutfitSuggestions(items).map((s) => s.score);
 
     expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  });
+});
+
+describe('colorHarmonyScore', () => {
+  const pickerColors = new Set(NAMED_COLORS.map((c) => c.name.toLowerCase()));
+
+  it('only uses colors that exist in NAMED_COLORS', () => {
+    for (const [x, y] of COMPLEMENTARY_PAIRS) {
+      expect(pickerColors.has(x), x).toBe(true);
+      expect(pickerColors.has(y), y).toBe(true);
+    }
+  });
+
+  it('has pairs made only of colors in the Add Item picker', () => {
+    const shown = new Set(NAMED_COLORS.slice(0, 18).map((c) => c.name.toLowerCase()));
+    const reachable = COMPLEMENTARY_PAIRS.filter(([x, y]) => shown.has(x) && shown.has(y));
+    expect(reachable.length).toBeGreaterThan(0);
+  });
+
+  it('scores a complementary pair above a plain neutral match, ignoring case', () => {
+    const navy = makeItem({ colors: ['NAVY'] });
+    const yellow = makeItem({ colors: ['yellow '] });
+    const white = makeItem({ colors: ['White'] });
+    expect(colorHarmonyScore(navy, yellow)).toBeGreaterThan(colorHarmonyScore(navy, white));
+    expect(colorHarmonyScore(yellow, navy)).toBe(colorHarmonyScore(navy, yellow));
+  });
+
+  it('matches pairs where both colors are neutrals', () => {
+    const navy = makeItem({ colors: ['Navy'] });
+    const sage = makeItem({ colors: ['Sage'] });
+    const black = makeItem({ colors: ['Black'] });
+    expect(colorHarmonyScore(navy, sage)).toBeGreaterThan(colorHarmonyScore(navy, black));
+  });
+
+  it('gives a low score to unrelated bright colors', () => {
+    const teal = makeItem({ colors: ['Teal'] });
+    const yellow = makeItem({ colors: ['Yellow'] });
+    expect(colorHarmonyScore(teal, yellow)).toBeLessThan(0.8);
   });
 });
