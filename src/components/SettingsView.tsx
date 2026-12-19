@@ -183,13 +183,13 @@ export function SettingsView({
         <div className="row-between">
           <div className="row">
             <Search size={19} style={{ color: 'var(--accent)' }} />
-            <h2 className="section-title">Live Brand Product Search</h2>
+            <h2 className="section-title">Search All Shops</h2>
           </div>
           <span className="text-xs muted">Optional</span>
         </div>
         <p className="text-sm secondary" style={{ margin: 0 }}>
-          Want to type a brand &amp; item and see real product photos right inside{' '}
-          <strong>Find by Brand</strong>? Add a free{' '}
+          <strong>Find Clothes</strong> already searches popular brand stores with no key. To also
+          search every other shop on the web from there, add a free{' '}
           <a
             href="https://serper.dev"
             target="_blank"

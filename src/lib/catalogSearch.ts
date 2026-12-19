@@ -26,7 +26,7 @@ export const POPULAR_BRANDS: BrandEntry[] = [
   { name: 'Everlane', domain: 'everlane.com' },
   { name: 'Free People', domain: 'freepeople.com' },
   { name: 'Gap', domain: 'gap.com' },
-  { name: 'Gymshark', domain: 'gymshark.com', shopify: true },
+  { name: 'Gymshark', domain: 'gymshark.com' },
   { name: 'H&M', domain: 'www2.hm.com' },
   { name: 'J.Crew', domain: 'jcrew.com' },
   { name: 'Kith', domain: 'kith.com', shopify: true },
@@ -45,7 +45,7 @@ export const POPULAR_BRANDS: BrandEntry[] = [
   { name: 'Ralph Lauren', domain: 'ralphlauren.com' },
   { name: 'Reformation', domain: 'thereformation.com' },
   { name: 'Sam Edelman', domain: 'samedelman.com' },
-  { name: 'SKIMS', domain: 'skims.com', shopify: true },
+  { name: 'SKIMS', domain: 'skims.com' },
   { name: 'Stüssy', domain: 'stussy.com', shopify: true },
   { name: 'The North Face', domain: 'thenorthface.com' },
   { name: 'Uniqlo', domain: 'uniqlo.com' },
@@ -84,10 +84,12 @@ export function guessCategoryAndSub(text: string): {
     if (/coat/.test(s)) return { category: 'outerwear', subcategory: 'Coat' };
     return { category: 'outerwear', subcategory: 'Jacket' };
   }
-  if (/(jean|denim|trouser|pant|chino|short|skirt|legging|jogger|sweatpant)/.test(s)) {
+  // "Short Sleeve Tee" is a top, not shorts
+  const noSleeves = s.replace(/short[\s-]?sleeve[sd]?/g, ' ');
+  if (/(jean|denim|trouser|pant|chino|short|skirt|legging|jogger|sweatpant)/.test(noSleeves)) {
     if (/jean/.test(s)) return { category: 'bottoms', subcategory: 'Jeans' };
     if (/chino/.test(s)) return { category: 'bottoms', subcategory: 'Chinos' };
-    if (/short/.test(s)) return { category: 'bottoms', subcategory: 'Shorts' };
+    if (/short/.test(noSleeves)) return { category: 'bottoms', subcategory: 'Shorts' };
     if (/skirt/.test(s)) return { category: 'bottoms', subcategory: 'Skirt' };
     if (/legging/.test(s)) return { category: 'bottoms', subcategory: 'Leggings' };
     if (/sweatpant|jogger/.test(s)) return { category: 'bottoms', subcategory: 'Sweatpants' };
@@ -102,9 +104,9 @@ export function guessCategoryAndSub(text: string): {
     if (/necklace|bracelet|earring|ring/.test(s)) return { category: 'accessories', subcategory: 'Jewelry' };
     return { category: 'accessories', subcategory: 'Bag' };
   }
+  if (/(hoodie|hoody|sweatshirt|zip-up|zip up)/.test(s)) return { category: 'tops', subcategory: 'Hoodie' };
   if (/(sweater|knit|pullover|crewneck)/.test(s)) return { category: 'tops', subcategory: 'Sweater' };
   if (/(cardigan)/.test(s)) return { category: 'tops', subcategory: 'Cardigan' };
-  if (/(hoodie|sweatshirt)/.test(s)) return { category: 'tops', subcategory: 'Hoodie' };
   if (/(blouse)/.test(s)) return { category: 'tops', subcategory: 'Blouse' };
   if (/(oxford|button-down|button down|poplin|flannel)/.test(s)) return { category: 'tops', subcategory: 'Button-Down' };
   if (/(polo)/.test(s)) return { category: 'tops', subcategory: 'Polo' };
