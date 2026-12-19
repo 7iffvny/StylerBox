@@ -42,6 +42,7 @@ import { OutfitsView } from './components/OutfitsView';
 import { DiaryView } from './components/DiaryView';
 import { SettingsView } from './components/SettingsView';
 import { AddItemModal } from './components/AddItemModal';
+import { ImportOrderModal } from './components/ImportOrderModal';
 import { FindOnlineModal } from './components/FindOnlineModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 
@@ -72,6 +73,7 @@ export default function App() {
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showFindModal, setShowFindModal] = useState(false);
+  const [showImportOrder, setShowImportOrder] = useState(false);
   const [editItem, setEditItem] = useState<WardrobeItem | null>(null);
   const [prefillImage, setPrefillImage] = useState<string | null>(null);
   const [prefillName, setPrefillName] = useState('');
@@ -146,6 +148,13 @@ export default function App() {
     setPrefillProduct(null);
     setSelectedItem((curr) => (curr?.id === item.id ? item : curr));
     notify(editItem ? 'Piece updated' : `Added "${item.name}"`);
+  };
+
+  const handleImportOrder = async (newItems: WardrobeItem[]) => {
+    for (const item of newItems) await dbSaveItem(item);
+    await refreshAll();
+    setShowImportOrder(false);
+    notify(newItems.length === 1 ? `Added "${newItems[0].name}"` : `Added ${newItems.length} pieces from your order`);
   };
 
   const handleDeleteItem = async (id: string) => {
@@ -374,6 +383,7 @@ export default function App() {
             outfitCount={outfits.length}
             onAddClick={() => openAddNew()}
             onFindOnlineClick={() => setShowFindModal(true)}
+            onImportOrderClick={() => setShowImportOrder(true)}
             onSelectItem={setSelectedItem}
             onToggleFavorite={handleToggleFavorite}
           />
@@ -435,6 +445,14 @@ export default function App() {
           settings={settings}
           onSelectProduct={handleSelectOnlineProduct}
           onClose={() => setShowFindModal(false)}
+        />
+      )}
+
+      {showImportOrder && (
+        <ImportOrderModal
+          existingItems={items}
+          onSave={handleImportOrder}
+          onClose={() => setShowImportOrder(false)}
         />
       )}
 

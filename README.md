@@ -9,6 +9,7 @@ A personal wardrobe and outfit studio: photograph what you own, build outfits, l
 ## What you can do
 
 - **Wardrobe:** add pieces from a photo, the camera, or a product link, with category, colours, pattern, seasons and occasions.
+- **Import Order:** drop a screenshot of an online order (e.g. a Uniqlo order email) to add every piece in it at once. Text is read on your device with Tesseract.js; no key or paid service.
 - **Check before you buy:** snap or upload a photo and StylerBox compares it against your closet to tell you if you already own something similar. Works on the device; AI (Gemini or OpenAI, your own key) is optional.
 - **Outfits:** get suggested outfits by occasion and season, shuffle them, build your own, and save favourites.
 - **Diary:** a calendar of what you wore each day.

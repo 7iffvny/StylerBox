@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import {
+  cleanName,
+  detectStore,
+  findTextColumnLeft,
+  parseOrderLines,
+  photoRegions,
+  readField,
+  splitColor,
+  type OcrLine,
+} from './orderParse';
+
+const L = (text: string, x0: number, y0: number, x1 = x0 + 200, y1 = y0 + 24, confidence = 96): OcrLine => ({
+  text,
+  bbox: { x0, y0, x1, y1 },
+  confidence,
+});
+
+// What the reader returns for the text column of Tiffany's Uniqlo order screenshot.
+const uniqloOrder: OcrLine[] = [
+  L('Cargo Shorts | 10.5"', 386, 61, 690, 95),
+  L('Product ID: 482942', 387, 121),
+  L('Color: 69 NAVY', 386, 161),
+  L('Size: MEN M', 386, 203),
+  L('$19.90', 386, 243),
+  L('Quantity: 1', 386, 286),
+  L('Subtotal: $19.90', 386, 345),
+  L('Stretch Easy Shorts | 8"', 386, 628, 742, 662),
+  L('Product ID: 481582', 387, 688),
+  L('Color: 57 OLIVE', 386, 729),
+  L('Size: MEN S', 386, 770),
+  L('$19.90', 386, 810),
+  L('Quantity: 1', 386, 853),
+  L('Subtotal: $19.90', 386, 912),
+  L('Cargo Pants', 386, 1197, 573, 1229),
+  L('Product ID: 482936', 387, 1255),
+  L('Color: 56 OLIVE', 386, 1296),
+  L('Size: MEN S', 386, 1338),
+  L('$39.90', 386, 1377),
+  L('Quantity: 1', 386, 1421),
+  L('Subtotal: $39.90', 386, 1479),
+];
+
+// The first, full-width read, where the photos leak stray marks into the words.
+const noisyRead: OcrLine[] = [
+  L('a Cargo Shorts | 10.5"', 61, 61, 690, 95, 83),
+  L('Product ID: 482942', 387, 121),
+  L('Color: 69 NAVY', 386, 161),
+  L('Size: MEN M', 386, 203),
+  L('$19.90', 386, 243),
+  L('Quantity: 1', 386, 286),
+  L('Subtotal: $19.90', 386, 345),
+  L('wy | Sam "Sem', 160, 410, 342, 458, 30),
+  L('Stretch Easy Shorts | 8"', 386, 628, 742, 662),
+  L('Product ID: 481582', 387, 688),
+  L('| Color: 57 OLIVE', 165, 721, 585, 795, 75),
+  L('] Size: MEN S', 208, 770, 540, 792, 71),
+  L('j $19.90', 163, 806, 470, 836, 72),
+  L('Quantity: 1', 386, 853),
+];
+
+describe('readField', () => {
+  it('reads labelled details', () => {
+    expect(readField('Product ID: 482942')).toEqual({ field: 'productCode', value: '482942' });
+    expect(readField('Color: 69 NAVY')).toEqual({ field: 'color', value: '69 NAVY' });
+    expect(readField('Size: MEN M')).toEqual({ field: 'size', value: 'MEN M' });
+    expect(readField('Quantity: 1')).toEqual({ field: 'quantity', value: '1' });
+    expect(readField('$19.90')).toEqual({ field: 'price', value: '19.9' });
+    expect(readField('Subtotal: $19.90')).toEqual({ field: 'total', value: '19.9' });
+    expect(readField('SKU: 139696-1277719')).toEqual({ field: 'sku', value: '139696-1277719' });
+    expect(readField('Qty 2')).toEqual({ field: 'quantity', value: '2' });
+    expect(readField('Style # AB1234')).toEqual({ field: 'productCode', value: 'AB1234' });
+  });
+
+  it('takes the sale price when two prices are shown', () => {
+    expect(readField('$29.90 $19.90')).toEqual({ field: 'price', value: '19.9' });
+  });
+
+  it("doesn't mistake names for details", () => {
+    expect(readField('Cargo Shorts | 10.5"')).toBeNull();
+    expect(readField('Color Block Tee')).toBeNull();
+    expect(readField('Plus Size Relaxed Jeans')).toBeNull();
+    expect(readField('Style Relaxed Fit Shirt')).toBeNull();
+  });
+});
+
+describe('splitColor', () => {
+  it('splits a colour code from its name', () => {
+    expect(splitColor('69 NAVY')).toEqual({ colorCode: '69', colorName: 'NAVY' });
+    expect(splitColor('Heather Grey')).toEqual({ colorName: 'Heather Grey' });
+  });
+});
+
+describe('cleanName', () => {
+  it('drops stray marks before a name', () => {
+    expect(cleanName('a Cargo Shorts | 10.5"')).toBe('Cargo Shorts | 10.5"');
+    expect(cleanName('| ® Cargo Pants')).toBe('Cargo Pants');
+  });
+});
+
+describe('parseOrderLines', () => {
+  it('splits a Uniqlo order into its three pieces with every detail', () => {
+    const items = parseOrderLines(uniqloOrder);
+    expect(items).toHaveLength(3);
+    expect(items[0]).toMatchObject({
+      name: 'Cargo Shorts | 10.5"',
+      productCode: '482942',
+      colorCode: '69',
+      colorName: 'NAVY',
+      colors: ['Navy'],
+      size: 'MEN M',
+      price: 19.9,
+      quantity: 1,
+      category: 'bottoms',
+      subcategory: 'Shorts',
+    });
+    expect(items[1]).toMatchObject({ name: 'Stretch Easy Shorts | 8"', productCode: '481582', colorCode: '57', colors: ['Olive'], size: 'MEN S' });
+    expect(items[2]).toMatchObject({ name: 'Cargo Pants', productCode: '482936', colorCode: '56', price: 39.9, subcategory: 'Trousers' });
+  });
+
+  it('copes with the noisy full-width read', () => {
+    const items = parseOrderLines(noisyRead);
+    expect(items.map((i) => [i.name, i.productCode, i.colorCode, i.size, i.price])).toEqual([
+      ['Cargo Shorts | 10.5"', '482942', '69', 'MEN M', 19.9],
+      ['Stretch Easy Shorts | 8"', '481582', '57', 'MEN S', 19.9],
+    ]);
+  });
+
+  it('reads a single-piece screenshot', () => {
+    const items = parseOrderLines(uniqloOrder.slice(0, 7));
+    expect(items).toHaveLength(1);
+    expect(items[0].colorCode).toBe('69');
+  });
+
+  it('works for stores that list pieces without a product ID', () => {
+    const items = parseOrderLines([
+      L('Order summary', 20, 0),
+      L('Relaxed Linen Shirt', 20, 40),
+      L('Colour: Heather Grey', 20, 70),
+      L('Size: M', 20, 100),
+      L('$58.00', 20, 130),
+      L('Wide Leg Jeans', 20, 200),
+      L('Color: Black', 20, 230),
+      L('Size: 28', 20, 260),
+      L('Qty: 1', 20, 290),
+      L('$98.00', 20, 320),
+      L('Shipping $0.00', 20, 400),
+      L('Total $156.00', 20, 430),
+    ]);
+    expect(items.map((i) => [i.name, i.colors, i.size, i.price, i.category])).toEqual([
+      ['Relaxed Linen Shirt', ['Gray'], 'M', 58, 'tops'],
+      ['Wide Leg Jeans', ['Black'], '28', 98, 'bottoms'],
+    ]);
+  });
+
+  it('ignores text that isn\'t a piece', () => {
+    expect(parseOrderLines([L('Thanks for your order!', 0, 0), L('Order number: 1234567', 0, 30)])).toEqual([]);
+  });
+});
+
+describe('photo areas', () => {
+  it('finds the text column to the right of the photos', () => {
+    expect(findTextColumnLeft(uniqloOrder, 842)).toBe(386);
+    expect(findTextColumnLeft(uniqloOrder.map((l) => ({ ...l, bbox: { ...l.bbox, x0: 20 } })), 842)).toBeNull();
+  });
+
+  it('gives each piece the area left of its text, down to the next piece', () => {
+    const items = parseOrderLines(uniqloOrder);
+    const regions = photoRegions(items, 386, 1660);
+    expect(regions[0]).toEqual({ x0: 0, y0: 21, x1: 378, y1: 588 });
+    expect(regions[1].y1).toBe(1157);
+    expect(regions[2].y1).toBeLessThanOrEqual(1660);
+  });
+});
+
+describe('detectStore', () => {
+  it('names the store from the text or from Uniqlo-style codes', () => {
+    expect(detectStore('Your UNIQLO order', [])).toBe('Uniqlo');
+    expect(detectStore('', parseOrderLines(uniqloOrder))).toBe('Uniqlo');
+    expect(detectStore('Thanks for shopping', [])).toBeUndefined();
+  });
+});
