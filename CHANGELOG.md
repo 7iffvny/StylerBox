@@ -7,6 +7,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Find Clothes: search real products from 12 brand stores as you type, with no
+  API key. Pick a store, filter by category and price, and add any piece to your
+  wardrobe with its photo. Shows popular pieces before you type.
 - Automatic checks: lint (oxlint) and tests (Vitest) for outfit suggestions,
   photo matching, product parsing, AI settings, and backup import and export.
 - A CI workflow that runs lint, tests and a build on every pull request.
@@ -15,9 +18,16 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
+- "Find by Brand" is now "Find Clothes". A Serper or Gemini key is optional and
+  adds a "Search all shops" button.
 - Deploys to GitHub Pages now run lint and tests first, and a failure stops the
   deploy.
 - Node 22 for builds (Node 20 is no longer supported); Vite 8.
+
+### Fixed
+
+- "Short Sleeve Tee" style items are filed as tops, not shorts, and zip hoodies
+  as hoodies, not sweaters.
 
 ### Removed
 
