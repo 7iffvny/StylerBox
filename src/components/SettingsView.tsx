@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import {
   Check,
   Download,
-  Search,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -176,41 +175,6 @@ export function SettingsView({
             directly to Gemini/OpenAI — never to any third-party server.
           </div>
         </div>
-      </section>
-
-      {/* Live Product Search */}
-      <section className="card card-pad stack-sm">
-        <div className="row-between">
-          <div className="row">
-            <Search size={19} style={{ color: 'var(--accent)' }} />
-            <h2 className="section-title">Search All Shops</h2>
-          </div>
-          <span className="text-xs muted">Optional</span>
-        </div>
-        <p className="text-sm secondary" style={{ margin: 0 }}>
-          <strong>Find Clothes</strong> already searches popular brand stores with no key. To also
-          search every other shop on the web from there, add a free{' '}
-          <a
-            href="https://serper.dev"
-            target="_blank"
-            rel="noreferrer"
-            style={{ color: 'var(--accent)' }}
-          >
-            Serper.dev
-          </a>{' '}
-          API key (2,500 free searches) — or use a Gemini API key above for web-grounded
-          product search.
-        </p>
-        <label className="field" style={{ marginTop: 4 }}>
-          <span className="field-label">Serper API Key</span>
-          <input
-            className="input"
-            type="password"
-            placeholder="Paste your Serper.dev key…"
-            value={settings.serperApiKey}
-            onChange={(e) => patch({ serperApiKey: e.target.value })}
-          />
-        </label>
       </section>
 
       {/* Duplicate Sensitivity */}

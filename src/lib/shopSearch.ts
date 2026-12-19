@@ -47,11 +47,6 @@ export const MIN_QUERY_LENGTH = 2;
 
 export type ShopSort = 'RELEVANCE' | 'BEST_SELLING';
 
-export function findStore(name: string): ShopStore | undefined {
-  const wanted = name.trim().toLowerCase();
-  return SHOP_STORES.find((s) => s.name.toLowerCase() === wanted);
-}
-
 const PRODUCT_FIELDS = `
   id
   title

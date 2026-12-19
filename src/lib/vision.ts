@@ -95,18 +95,32 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read that file.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** A plain colour swatch with a label, used as the photo when a piece has none. */
+export function swatchImage(label: string, hex: string): string {
+  const safe = (label || 'Item').replace(/[<>&"]/g, '').slice(0, 26);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+    <rect width="400" height="400" fill="#F2EFEA"/>
+    <circle cx="200" cy="176" r="70" fill="${hex}" stroke="rgba(28,25,23,0.14)" stroke-width="4"/>
+    <text x="200" y="302" text-anchor="middle" font-family="Inter, sans-serif" font-size="22" font-weight="600" fill="#57534E">${safe}</text>
+  </svg>`;
+  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+}
+
 export async function fileToCompressedImages(file: File | Blob): Promise<{
   imageDataUrl: string;
   thumbnailDataUrl: string;
   fingerprint: VisualFingerprint;
 }> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
-  return dataUrlToProcessedImages(dataUrl);
+  return dataUrlToProcessedImages(await blobToDataUrl(file));
 }
 
 export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
@@ -137,11 +151,6 @@ export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
   const fingerprint = computeFingerprintFromImage(img);
 
   return { imageDataUrl, thumbnailDataUrl, fingerprint };
-}
-
-export async function computeFingerprintFromDataUrl(dataUrl: string): Promise<VisualFingerprint> {
-  const img = await loadImageElement(dataUrl);
-  return computeFingerprintFromImage(img);
 }
 
 export function computeFingerprintFromImage(img: HTMLImageElement): VisualFingerprint {

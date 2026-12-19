@@ -15,7 +15,6 @@ import {
   buildSearchLinks,
   extractColorsFromText,
   guessCategoryAndSub,
-  searchSerperShopping,
   searchWithGeminiGrounding,
 } from '../lib/catalogSearch';
 import { fetchImageAsDataUrl, importProductLink } from '../lib/linkImport';
@@ -128,9 +127,7 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
   const trimmed = query.trim();
   const searching = trimmed.length >= MIN_QUERY_LENGTH;
 
-  const hasSerper = settings.serperApiKey.trim().length > 8;
-  const hasGemini = settings.aiProvider === 'gemini' && settings.geminiApiKey.trim().length > 8;
-  const hasWebSearch = hasSerper || hasGemini;
+  const hasWebSearch = settings.aiProvider === 'gemini' && settings.geminiApiKey.trim().length > 8;
 
   const facets = useMemo(() => buildShopFilterFacets(search.products, CATEGORY_ORDER), [search.products]);
   const shown = useMemo(() => filterProducts(search.products, filters), [search.products, filters]);
@@ -175,9 +172,7 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
     setError(null);
     setWebLoading(true);
     try {
-      const found = hasSerper
-        ? await searchSerperShopping(storeName ?? '', trimmed, settings.serperApiKey)
-        : await searchWithGeminiGrounding(storeName ?? '', trimmed, settings);
+      const found = await searchWithGeminiGrounding(storeName ?? '', trimmed, settings);
       setWebResults(found);
       setWebSearchedFor(trimmed);
     } catch (err) {
@@ -481,7 +476,7 @@ export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnli
               </div>
               {!hasWebSearch && (
                 <span className="text-xs muted">
-                  Add a Serper or Gemini key in Settings to search every shop right here. Or open a store, copy the
+                  Add a Gemini key in Settings to search every shop right here. Or open a store, copy the
                   product link and paste it below.
                 </span>
               )}

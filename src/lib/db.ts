@@ -120,7 +120,9 @@ export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    // serperApiKey: an old web-search key setting that was removed; dropped on the next save.
+    const { serperApiKey: _removed, ...saved } = JSON.parse(raw);
+    return { ...DEFAULT_SETTINGS, ...saved };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -128,10 +130,6 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(settings: AppSettings): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-}
-
-export function hasSeeded(): boolean {
-  return localStorage.getItem(SEEDED_KEY) === '1';
 }
 
 export function markSeeded(): void {

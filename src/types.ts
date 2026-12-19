@@ -86,7 +86,6 @@ export interface AppSettings {
   openaiApiKey: string;
   geminiModel: string;
   openaiModel: string;
-  serperApiKey: string;
   duplicateThreshold: number;
 }
 
