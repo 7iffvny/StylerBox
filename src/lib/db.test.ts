@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   clearAllDiaryEntries,
+  clearAllInspiration,
   clearAllItems,
+  clearAllStyleFeedback,
+  getAllInspiration,
+  getAllStyleFeedback,
+  saveInspiration,
+  saveStyleFeedback,
   clearAllOutfits,
   exportBackup,
   getAllItems,
@@ -14,11 +20,17 @@ import {
   type BackupPayload,
 } from './db';
 import { DEFAULT_SETTINGS } from './constants';
-import { makeItem } from '../test/factories';
+import { makeFingerprint, makeItem } from '../test/factories';
 
 beforeEach(async () => {
   localStorage.clear();
-  await Promise.all([clearAllItems(), clearAllOutfits(), clearAllDiaryEntries()]);
+  await Promise.all([
+    clearAllItems(),
+    clearAllOutfits(),
+    clearAllDiaryEntries(),
+    clearAllInspiration(),
+    clearAllStyleFeedback(),
+  ]);
 });
 
 describe('items', () => {
@@ -72,6 +84,57 @@ describe('backup', () => {
     await importBackup({ version: 2, exportedAt: '', items: [incoming], outfits: [] }, true);
 
     expect((await getAllItems()).map((i) => i.id)).toEqual([incoming.id]);
+  });
+});
+
+describe('style board backup', () => {
+  const photo = {
+    id: 'inspo_1',
+    imageDataUrl: 'data:image/jpeg;base64,AAAA',
+    thumbnailDataUrl: '',
+    fingerprint: makeFingerprint(),
+    colors: ['Cream', 'Olive'],
+    createdAt: '2026-12-19T00:00:00.000Z',
+  };
+  const feedback = {
+    id: 'a|b',
+    verdict: 'skipped' as const,
+    colors: ['Red', 'Green'],
+    patterns: [],
+    createdAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  it('includes style photos and saves or skips in backups', async () => {
+    await saveInspiration(photo);
+    await saveStyleFeedback(feedback);
+    const backup = await exportBackup();
+    expect(backup.version).toBe(3);
+    await Promise.all([clearAllInspiration(), clearAllStyleFeedback()]);
+
+    const counts = await importBackup(backup);
+
+    expect(counts.inspirationCount).toBe(1);
+    expect(await getAllInspiration()).toEqual([photo]);
+    expect(await getAllStyleFeedback()).toEqual([feedback]);
+  });
+
+  it('still imports an older backup with no style board', async () => {
+    const item = makeItem();
+    const counts = await importBackup({ version: 2, exportedAt: '', items: [item], outfits: [], diary: [] });
+    expect(counts.inspirationCount).toBe(0);
+    expect((await getAllItems()).map((i) => i.id)).toEqual([item.id]);
+    expect(await getAllInspiration()).toEqual([]);
+  });
+
+  it('skips broken style photos', async () => {
+    await importBackup({
+      version: 3,
+      exportedAt: '',
+      items: [],
+      outfits: [],
+      inspiration: [{ id: 'no-image' } as never, photo],
+    });
+    expect((await getAllInspiration()).map((p) => p.id)).toEqual([photo.id]);
   });
 });
 

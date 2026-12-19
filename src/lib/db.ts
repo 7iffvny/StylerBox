@@ -1,11 +1,20 @@
-import type { AppSettings, DiaryEntry, Outfit, WardrobeItem } from '../types';
+import type {
+  AppSettings,
+  DiaryEntry,
+  InspirationPhoto,
+  Outfit,
+  StyleFeedback,
+  WardrobeItem,
+} from '../types';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 
 const DB_NAME = 'stylerbox_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_ITEMS = 'items';
 const STORE_OUTFITS = 'outfits';
 const STORE_DIARY = 'diary';
+const STORE_INSPIRATION = 'inspiration';
+const STORE_FEEDBACK = 'styleFeedback';
 const SETTINGS_KEY = 'stylerbox_settings_v1';
 const SEEDED_KEY = 'stylerbox_seeded_v1';
 
@@ -29,6 +38,13 @@ function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_DIARY)) {
         const store = db.createObjectStore(STORE_DIARY, { keyPath: 'id' });
         store.createIndex('date', 'date', { unique: false });
+      }
+      // Version 3: the style board. Older stores are left as they are.
+      if (!db.objectStoreNames.contains(STORE_INSPIRATION)) {
+        db.createObjectStore(STORE_INSPIRATION, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_FEEDBACK)) {
+        db.createObjectStore(STORE_FEEDBACK, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -109,6 +125,40 @@ export async function clearAllDiaryEntries(): Promise<void> {
   await txPromise(STORE_DIARY, 'readwrite', (s) => s.clear());
 }
 
+export async function getAllInspiration(): Promise<InspirationPhoto[]> {
+  const photos = await txPromise<InspirationPhoto[]>(STORE_INSPIRATION, 'readonly', (s) =>
+    s.getAll()
+  );
+  return photos.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveInspiration(photo: InspirationPhoto): Promise<void> {
+  await txPromise(STORE_INSPIRATION, 'readwrite', (s) => s.put(photo));
+}
+
+export async function deleteInspiration(id: string): Promise<void> {
+  await txPromise(STORE_INSPIRATION, 'readwrite', (s) => s.delete(id));
+}
+
+export async function clearAllInspiration(): Promise<void> {
+  await txPromise(STORE_INSPIRATION, 'readwrite', (s) => s.clear());
+}
+
+export async function getAllStyleFeedback(): Promise<StyleFeedback[]> {
+  const entries = await txPromise<StyleFeedback[]>(STORE_FEEDBACK, 'readonly', (s) =>
+    s.getAll()
+  );
+  return entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveStyleFeedback(entry: StyleFeedback): Promise<void> {
+  await txPromise(STORE_FEEDBACK, 'readwrite', (s) => s.put(entry));
+}
+
+export async function clearAllStyleFeedback(): Promise<void> {
+  await txPromise(STORE_FEEDBACK, 'readwrite', (s) => s.clear());
+}
+
 export function toLocalDateKey(date: Date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -146,25 +196,32 @@ export function generateId(prefix = 'item'): string {
 }
 
 export interface BackupPayload {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   exportedAt: string;
   items: WardrobeItem[];
   outfits: Outfit[];
   diary?: DiaryEntry[];
+  /** Added in version 3. Older backups don't have these. */
+  inspiration?: InspirationPhoto[];
+  styleFeedback?: StyleFeedback[];
 }
 
 export async function exportBackup(): Promise<BackupPayload> {
-  const [items, outfits, diary] = await Promise.all([
+  const [items, outfits, diary, inspiration, styleFeedback] = await Promise.all([
     getAllItems(),
     getAllOutfits(),
     getAllDiaryEntries(),
+    getAllInspiration(),
+    getAllStyleFeedback(),
   ]);
   return {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     items,
     outfits,
     diary,
+    inspiration,
+    styleFeedback,
   };
 }
 
@@ -172,12 +229,19 @@ export async function importBackup(payload: BackupPayload, replace = false): Pro
   itemsCount: number;
   outfitsCount: number;
   diaryCount: number;
+  inspirationCount: number;
 }> {
   if (!payload || !Array.isArray(payload.items)) {
     throw new Error('Invalid backup file format.');
   }
   if (replace) {
-    await Promise.all([clearAllItems(), clearAllOutfits(), clearAllDiaryEntries()]);
+    await Promise.all([
+      clearAllItems(),
+      clearAllOutfits(),
+      clearAllDiaryEntries(),
+      clearAllInspiration(),
+      clearAllStyleFeedback(),
+    ]);
   }
   for (const item of payload.items) {
     if (item && item.id && item.name) {
@@ -196,9 +260,26 @@ export async function importBackup(payload: BackupPayload, replace = false): Pro
       await saveDiaryEntry(entry);
     }
   }
+  const inspiration = Array.isArray(payload.inspiration) ? payload.inspiration : [];
+  for (const photo of inspiration) {
+    if (photo && photo.id && photo.imageDataUrl && Array.isArray(photo.colors)) {
+      await saveInspiration(photo);
+    }
+  }
+  const feedback = Array.isArray(payload.styleFeedback) ? payload.styleFeedback : [];
+  for (const entry of feedback) {
+    if (entry && entry.id && (entry.verdict === 'saved' || entry.verdict === 'skipped')) {
+      await saveStyleFeedback({
+        ...entry,
+        colors: Array.isArray(entry.colors) ? entry.colors : [],
+        patterns: Array.isArray(entry.patterns) ? entry.patterns : [],
+      });
+    }
+  }
   return {
     itemsCount: payload.items.length,
     outfitsCount: outfits.length,
     diaryCount: diary.length,
+    inspirationCount: inspiration.length,
   };
 }

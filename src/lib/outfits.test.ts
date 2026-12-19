@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { COMPLEMENTARY_PAIRS, colorHarmonyScore, generateOutfitSuggestions } from './outfits';
 import { NAMED_COLORS } from './constants';
 import { makeItem } from '../test/factories';
+import { buildStyleProfile, feedbackFromOutfit, outfitKey } from './styleProfile';
+import type { InspirationPhoto } from '../types';
+import { makeFingerprint } from '../test/factories';
 
 describe('generateOutfitSuggestions', () => {
   it('returns nothing for an empty wardrobe', () => {
@@ -107,5 +110,53 @@ describe('colorHarmonyScore', () => {
     const teal = makeItem({ colors: ['Teal'] });
     const yellow = makeItem({ colors: ['Yellow'] });
     expect(colorHarmonyScore(teal, yellow)).toBeLessThan(0.8);
+  });
+});
+
+describe('generateOutfitSuggestions with a style profile', () => {
+  const photo = (colors: string[], id: string): InspirationPhoto => ({
+    id,
+    imageDataUrl: 'x',
+    thumbnailDataUrl: '',
+    fingerprint: makeFingerprint(),
+    colors,
+    createdAt: '2026-12-01T00:00:00.000Z',
+  });
+
+  it('ranks outfits in her favorite colors first', () => {
+    const creamTop = makeItem({ colors: ['Cream'], primaryHex: '#ECE4D3' });
+    const redTop = makeItem({ colors: ['Red'], primaryHex: '#A93232' });
+    const olive = makeItem({ category: 'bottoms', colors: ['Olive'], primaryHex: '#6B6B3A' });
+    const items = [redTop, creamTop, olive];
+    const profile = buildStyleProfile(
+      [photo(['Cream', 'Olive'], 'a'), photo(['Cream', 'Olive'], 'b'), photo(['Olive', 'Cream'], 'c')],
+      []
+    );
+
+    const [first] = generateOutfitSuggestions(items, { profile });
+
+    expect(first.items.map((i) => i.id)).toContain(creamTop.id);
+    expect(first.fitsStyle).toBe(true);
+    expect(first.note).toMatch(/^Your style/);
+  });
+
+  it('does not suggest an outfit again after it was skipped', () => {
+    const top = makeItem();
+    const bottoms = [makeItem({ category: 'bottoms' }), makeItem({ category: 'bottoms' })];
+    const items = [top, ...bottoms];
+    const skippedKey = outfitKey([top, bottoms[0]]);
+    const profile = buildStyleProfile([], [feedbackFromOutfit([top, bottoms[0]], 'skipped')]);
+
+    const keys = generateOutfitSuggestions(items, { profile }).map((s) => s.key);
+
+    expect(keys).not.toContain(skippedKey);
+    expect(keys).toContain(outfitKey([top, bottoms[1]]));
+  });
+
+  it('scores the same as before with no profile', () => {
+    const items = [makeItem(), makeItem({ category: 'bottoms', colors: ['Navy'] })];
+    expect(generateOutfitSuggestions(items, { profile: buildStyleProfile([], []) })).toEqual(
+      generateOutfitSuggestions(items).map((s) => ({ ...s, fitsStyle: false }))
+    );
   });
 });

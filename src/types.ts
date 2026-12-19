@@ -158,3 +158,39 @@ export interface DiaryEntry {
 }
 
 export type AppTab = 'wardrobe' | 'check' | 'outfits' | 'diary' | 'settings';
+
+/** Style cues an optional AI key can read from an inspiration photo. */
+export interface StyleCues {
+  /** Simple colour names, e.g. "Cream", "Olive". */
+  colors: string[];
+  patterns: Pattern[];
+  /** Shapes and fits, e.g. "wide-leg", "oversized", "cropped". */
+  silhouettes: string[];
+  /** The overall feel, e.g. "minimal", "streetwear", "preppy". */
+  vibes: string[];
+  /** Pieces that make the look, e.g. "blazer", "loafers". */
+  keyPieces: string[];
+}
+
+/** A photo of an outfit Tiffany likes, pasted into the style board. */
+export interface InspirationPhoto {
+  id: string;
+  imageDataUrl: string;
+  thumbnailDataUrl: string;
+  fingerprint: VisualFingerprint;
+  /** Colour names read on the device; can be edited when a read is off. */
+  colors: string[];
+  /** Filled in only when an AI key is set up. */
+  cues?: StyleCues;
+  createdAt: string;
+}
+
+/** A saved or skipped outfit idea, so suggestions learn from it. */
+export interface StyleFeedback {
+  /** The outfit's item ids, sorted and joined with "|". */
+  id: string;
+  verdict: 'saved' | 'skipped';
+  colors: string[];
+  patterns: Pattern[];
+  createdAt: string;
+}

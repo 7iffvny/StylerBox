@@ -7,6 +7,7 @@ import type {
   Occasion,
   Pattern,
   Season,
+  StyleCues,
   WardrobeItem,
 } from '../types';
 import { getColorHexByName } from './vision';
@@ -361,5 +362,41 @@ Return ONLY a JSON object:
         : 'Compared visually and by tags against your saved wardrobe.',
     source: 'ai',
     matches: aiMatched,
+  };
+}
+
+function cleanList(value: unknown, max: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v) => String(v).trim())
+    .filter((v) => v.length > 0 && v.length < 40)
+    .slice(0, max);
+}
+
+/** Reads the style of an outfit photo: colours, patterns, shapes, vibe and key pieces. */
+export async function analyzeStyleWithAI(
+  imageDataUrl: string,
+  settings: AppSettings
+): Promise<StyleCues> {
+  const prompt = `This is a photo of an outfit someone likes, saved as style inspiration.
+Describe only the clothes and accessories, not the person or the background.
+Return ONLY a JSON object:
+{
+  "colors": ["2 to 5 simple color names of the clothes, main first, like Cream, Black, Olive, Navy, Denim"],
+  "patterns": subset of ${JSON.stringify(VALID_PATTERNS)},
+  "silhouettes": ["1 to 4 short shape or fit words, like oversized, wide-leg, cropped, tailored, flowy"],
+  "vibes": ["1 to 3 short style words, like minimal, streetwear, preppy, cozy, y2k, classic"],
+  "keyPieces": ["2 to 5 garment types in the look, like blazer, baggy jeans, loafers, mini skirt"]
+}`;
+  const raw = await callVisionAI(settings, prompt, [imageDataUrl]);
+  const parsed = extractJsonObject<Record<string, unknown>>(raw);
+  return {
+    colors: cleanList(parsed.colors, 5),
+    patterns: Array.isArray(parsed.patterns)
+      ? (parsed.patterns.filter((p) => VALID_PATTERNS.includes(p as Pattern)) as Pattern[])
+      : [],
+    silhouettes: cleanList(parsed.silhouettes, 4).map((w) => w.toLowerCase()),
+    vibes: cleanList(parsed.vibes, 3).map((w) => w.toLowerCase()),
+    keyPieces: cleanList(parsed.keyPieces, 5).map((w) => w.toLowerCase()),
   };
 }

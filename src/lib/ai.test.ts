@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AILimitError, analyzeGarmentWithAI, geminiModelsToTry, isAIConfigured } from './ai';
+import { AILimitError, analyzeGarmentWithAI, analyzeStyleWithAI, geminiModelsToTry, isAIConfigured } from './ai';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 
 describe('isAIConfigured', () => {
@@ -58,5 +58,37 @@ describe('Gemini calls', () => {
     await expect(analyzeGarmentWithAI('data:image/jpeg;base64,AAAA', settings)).rejects.toBeInstanceOf(
       AILimitError
     );
+  });
+});
+
+describe('analyzeStyleWithAI', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps only valid style cues from the answer', async () => {
+    const text = JSON.stringify({
+      colors: ['Cream', 'Olive'],
+      patterns: ['striped', 'sparkly'],
+      silhouettes: ['Wide-Leg'],
+      vibes: ['Minimal'],
+      keyPieces: ['Blazer', 'Loafers'],
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }))
+      )
+    );
+    const cues = await analyzeStyleWithAI('data:image/jpeg;base64,AAAA', {
+      ...DEFAULT_SETTINGS,
+      aiProvider: 'gemini',
+      geminiApiKey: 'key-123456789',
+    });
+    expect(cues).toEqual({
+      colors: ['Cream', 'Olive'],
+      patterns: ['striped'],
+      silhouettes: ['wide-leg'],
+      vibes: ['minimal'],
+      keyPieces: ['blazer', 'loafers'],
+    });
   });
 });
