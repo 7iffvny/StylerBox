@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ExternalLink,
+  Globe,
   Link2,
   Loader2,
   Plus,
   Search,
-  Sparkles,
+  SlidersHorizontal,
   Store,
   X,
 } from 'lucide-react';
@@ -20,7 +21,22 @@ import {
   tryFetchImageAsDataUrl,
   tryFetchShopifyProduct,
 } from '../lib/catalogSearch';
+import { MIN_QUERY_LENGTH, SHOP_STORES } from '../lib/shopSearch';
+import {
+  buildShopFilterFacets,
+  countActiveShopFilters,
+  countShopFilterOptions,
+  emptyShopFilters,
+  filterProducts,
+  isShopFiltersActive,
+  PRICE_BANDS,
+  pruneShopFilters,
+  toggleInSet,
+} from '../lib/shopFilters';
+import type { ShopFilters } from '../lib/shopFilters';
+import { CATEGORIES } from '../lib/constants';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { useShopSearch } from '../hooks/useShopSearch';
 
 interface FindOnlineModalProps {
   settings: AppSettings;
@@ -28,85 +44,143 @@ interface FindOnlineModalProps {
   onClose: () => void;
 }
 
-export function FindOnlineModal({
-  settings,
-  onSelectProduct,
-  onClose,
-}: FindOnlineModalProps) {
+const CATEGORY_ORDER = CATEGORIES.map((c) => c.id);
+const CATEGORY_LABEL = new Map(CATEGORIES.map((c) => [c.id, c.label]));
+
+function ProductCard({
+  product,
+  picking,
+  onPick,
+}: {
+  product: OnlineProductResult;
+  picking: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <div className="item-card shop-card">
+      <div className="item-image-wrap">
+        {product.imageUrl ? (
+          <img
+            src={product.imageUrl}
+            alt={product.title}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="shop-card-img"
+          />
+        ) : (
+          <div className="shop-card-placeholder">
+            <Store size={28} />
+          </div>
+        )}
+      </div>
+      <div className="item-body">
+        <div className="item-title shop-card-title">{product.title}</div>
+        <div className="item-meta">
+          <span className="shop-card-source">{product.brand || product.source}</span>
+          {typeof product.price === 'number' && <span className="fw-600 shop-card-price">${product.price}</span>}
+        </div>
+        <div className="shop-card-actions">
+          <button type="button" className="btn btn-primary btn-sm" disabled={picking} onClick={onPick}>
+            {picking ? <Loader2 size={13} className="spin" /> : <Plus size={13} />}
+            Add
+          </button>
+          {product.productUrl && (
+            <a
+              href={product.productUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="icon-btn shop-card-link"
+              aria-label={`Open ${product.title} in store`}
+              title="Open in store"
+            >
+              <ExternalLink size={14} />
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SkeletonGrid({ count = 8 }: { count?: number }) {
+  return (
+    <div className="shop-grid" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="shop-skeleton" />
+      ))}
+    </div>
+  );
+}
+
+export function FindOnlineModal({ settings, onSelectProduct, onClose }: FindOnlineModalProps) {
   useModalBehavior(onClose);
-  const [brand, setBrand] = useState('');
   const [query, setQuery] = useState('');
+  const [storeName, setStoreName] = useState<string | null>(null);
+  const [filters, setFilters] = useState<ShopFilters>(emptyShopFilters());
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [productUrl, setProductUrl] = useState('');
-  const [loading, setLoading] = useState(false);
   const [urlLoading, setUrlLoading] = useState(false);
   const [pickingId, setPickingId] = useState<string | null>(null);
-  const [results, setResults] = useState<OnlineProductResult[]>([]);
-  const [searched, setSearched] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [webResults, setWebResults] = useState<OnlineProductResult[]>([]);
+  const [webLoading, setWebLoading] = useState(false);
+  const [webSearchedFor, setWebSearchedFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const search = useShopSearch(query, storeName);
+  const trimmed = query.trim();
+  const searching = trimmed.length >= MIN_QUERY_LENGTH;
+
   const hasSerper = settings.serperApiKey.trim().length > 8;
-  const hasGemini =
-    settings.aiProvider === 'gemini' && settings.geminiApiKey.trim().length > 8;
-  const hasLiveSearch = hasSerper || hasGemini;
+  const hasGemini = settings.aiProvider === 'gemini' && settings.geminiApiKey.trim().length > 8;
+  const hasWebSearch = hasSerper || hasGemini;
 
-  const filteredBrands = useMemo(() => {
-    const q = brand.trim().toLowerCase();
-    if (!q) return POPULAR_BRANDS.slice(0, 14);
-    return POPULAR_BRANDS.filter((b) =>
-      b.name.toLowerCase().includes(q)
-    ).slice(0, 12);
-  }, [brand]);
-
-  const searchLinks = useMemo(
-    () => (brand.trim() || query.trim() ? buildSearchLinks(brand, query) : []),
-    [brand, query]
+  const facets = useMemo(() => buildShopFilterFacets(search.products, CATEGORY_ORDER), [search.products]);
+  const shown = useMemo(() => filterProducts(search.products, filters), [search.products, filters]);
+  const counts = useMemo(
+    () => countShopFilterOptions(search.products, filters, facets),
+    [search.products, filters, facets]
   );
+  const filtersAvailable = facets.categories.length > 1 || facets.prices.length > 1;
+  const activeFilterCount = countActiveShopFilters(filters);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!brand.trim() && !query.trim()) return;
-    setError(null);
-    setStatusMsg(null);
-    setResults([]);
-    setSearched(true);
+  // Same as TV Box: once fresh results land, drop filter picks that no longer apply.
+  useEffect(() => {
+    if (!search.hasSearched) return;
+    setFilters((prev) => pruneShopFilters(prev, facets));
+  }, [facets, search.hasSearched]);
 
-    if (!hasLiveSearch) {
-      // No API key configured — offer one-click quick draft or web search links
-      return;
+  // A new query makes old "whole web" results stale.
+  useEffect(() => {
+    if (webSearchedFor !== null && webSearchedFor !== trimmed) {
+      setWebResults([]);
+      setWebSearchedFor(null);
     }
+  }, [trimmed, webSearchedFor]);
 
-    setLoading(true);
-    try {
-      let found: OnlineProductResult[] = [];
-      if (hasSerper) {
-        found = await searchSerperShopping(brand, query, settings.serperApiKey);
-      } else if (hasGemini) {
-        found = await searchWithGeminiGrounding(brand, query, settings);
-      }
-      setResults(found);
-      if (found.length === 0) {
-        setStatusMsg('No direct matches returned — try a shorter item name or use the quick search links below.');
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Live search failed. You can still use the Google Shopping / site links below.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  const searchLinks = useMemo(() => (trimmed ? buildSearchLinks(storeName ?? '', trimmed) : []), [storeName, trimmed]);
 
   const handlePickProduct = async (product: OnlineProductResult) => {
     setPickingId(product.id);
-    let dataUrl: string | null = null;
-    if (product.imageUrl) {
-      dataUrl = await tryFetchImageAsDataUrl(product.imageUrl);
-    }
+    const dataUrl = product.imageUrl ? await tryFetchImageAsDataUrl(product.imageUrl) : null;
     setPickingId(null);
     onSelectProduct(product, dataUrl);
+  };
+
+  const handleWebSearch = async () => {
+    if (!trimmed) return;
+    setError(null);
+    setWebLoading(true);
+    try {
+      const found = hasSerper
+        ? await searchSerperShopping(storeName ?? '', trimmed, settings.serperApiKey)
+        : await searchWithGeminiGrounding(storeName ?? '', trimmed, settings);
+      setWebResults(found);
+      setWebSearchedFor(trimmed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Web search failed.');
+    } finally {
+      setWebLoading(false);
+    }
   };
 
   const handleImportUrl = async (e: React.FormEvent) => {
@@ -114,30 +188,24 @@ export function FindOnlineModal({
     const raw = productUrl.trim();
     if (!raw) return;
     setError(null);
-    setStatusMsg(null);
     setUrlLoading(true);
 
     try {
       const shopify = await tryFetchShopifyProduct(raw);
       if (shopify) {
-        const dataUrl = shopify.imageUrl
-          ? await tryFetchImageAsDataUrl(shopify.imageUrl)
-          : null;
-        setUrlLoading(false);
+        const dataUrl = shopify.imageUrl ? await tryFetchImageAsDataUrl(shopify.imageUrl) : null;
         onSelectProduct(shopify, dataUrl);
         return;
       }
 
-      // Fallback: derive brand & item name cleanly from the URL slug
+      // Fallback: derive brand & item name from the URL slug
       const parsed = new URL(raw);
       const hostParts = parsed.hostname.replace(/^www\./, '').split('.');
-      const siteBrand =
-        hostParts.length > 1
-          ? hostParts[hostParts.length - 2].replace(/[-_]/g, ' ')
-          : hostParts[0];
-      const prettyBrand =
-        POPULAR_BRANDS.find((b) => parsed.hostname.includes(b.domain.replace(/^www\./, '')))
-          ?.name || siteBrand.replace(/\b\w/g, (c) => c.toUpperCase());
+      const siteBrand = hostParts.length > 1 ? hostParts[hostParts.length - 2].replace(/[-_]/g, ' ') : hostParts[0];
+      const knownBrand =
+        POPULAR_BRANDS.find((b) => parsed.hostname.includes(b.domain.replace(/^www\./, '')))?.name ||
+        SHOP_STORES.find((s) => parsed.hostname.endsWith(s.domain.replace(/^www\./, '')))?.name;
+      const prettyBrand = knownBrand || siteBrand.replace(/\b\w/g, (c) => c.toUpperCase());
 
       const segs = parsed.pathname
         .split('/')
@@ -147,9 +215,7 @@ export function FindOnlineModal({
         .replace(/[-_]+/g, ' ')
         .replace(/\b[0-9a-f]{6,}\b/gi, '')
         .trim();
-      const title = slug
-        ? slug.replace(/\b\w/g, (c) => c.toUpperCase())
-        : query.trim() || `${prettyBrand} Item`;
+      const title = slug ? slug.replace(/\b\w/g, (c) => c.toUpperCase()) : trimmed || `${prettyBrand} Item`;
       const guessed = guessCategoryAndSub(title);
 
       onSelectProduct(
@@ -173,13 +239,13 @@ export function FindOnlineModal({
   };
 
   const handleQuickAddDraft = () => {
-    const title = [brand.trim(), query.trim()].filter(Boolean).join(' ') || 'New Piece';
+    const title = trimmed || 'New Piece';
     const guessed = guessCategoryAndSub(title);
     onSelectProduct(
       {
         id: `draft_${Date.now()}`,
         title,
-        brand: brand.trim() || undefined,
+        brand: storeName ?? undefined,
         category: guessed.category,
         subcategory: guessed.subcategory,
         colors: extractColorsFromText(title),
@@ -189,12 +255,21 @@ export function FindOnlineModal({
     );
   };
 
+  const heading = searching
+    ? `Results${storeName ? ` at ${storeName}` : ''}`
+    : storeName
+      ? `Popular at ${storeName}`
+      : 'Popular right now';
+
+  const showSkeleton = search.loading && search.products.length === 0;
+  const noMatches = search.hasSearched && !search.loading && !search.error && shown.length === 0;
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-panel modal-panel-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h2 className="modal-title">Find &amp; Add by Brand</h2>
+            <h2 className="modal-title">Find Clothes</h2>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={20} />
@@ -202,178 +277,196 @@ export function FindOnlineModal({
         </div>
 
         <div className="modal-body stack-lg">
-          {/* Brand + Item Search */}
-          <form onSubmit={handleSearch} className="stack-md">
-            <div className="form-grid form-grid-2">
-              <label className="field">
-                <span className="field-label">Clothing Brand</span>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    className="input"
-                    placeholder="e.g. Aritzia, Uniqlo, Zara, Levi's…"
-                    value={brand}
-                    onChange={(e) => setBrand(e.target.value)}
-                    list="stylerbox-brands"
-                  />
-                  <datalist id="stylerbox-brands">
-                    {POPULAR_BRANDS.map((b) => (
-                      <option key={b.name} value={b.name} />
-                    ))}
-                  </datalist>
-                </div>
-              </label>
+          <div className="stack-sm">
+            <form
+              className="search-box"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                (document.activeElement as HTMLElement | null)?.blur?.();
+              }}
+            >
+              <Search size={16} />
+              <input
+                className="search-input"
+                type="search"
+                placeholder="Search clothes, e.g. white tee, baggy jeans, puffer…"
+                aria-label="Search clothes"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                autoFocus
+                enterKeyHint="search"
+              />
+              {search.loading && <Loader2 size={16} className="spin shop-search-spinner" />}
+            </form>
 
-              <label className="field">
-                <span className="field-label">Clothing Item</span>
-                <input
-                  className="input"
-                  placeholder="e.g. white cotton tee, effortless pant…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <div className="chip-group">
-              {filteredBrands.map((b) => (
+            <div className="chip-group chip-scroll" role="group" aria-label="Choose a store">
+              <button
+                type="button"
+                className={`chip ${storeName === null ? 'selected' : ''}`}
+                aria-pressed={storeName === null}
+                onClick={() => setStoreName(null)}
+              >
+                All stores
+              </button>
+              {SHOP_STORES.map((s) => (
                 <button
-                  key={b.name}
+                  key={s.domain}
                   type="button"
-                  className={`chip ${
-                    brand.trim().toLowerCase() === b.name.toLowerCase() ? 'selected' : ''
-                  }`}
-                  onClick={() => setBrand(b.name)}
+                  className={`chip ${storeName === s.name ? 'selected' : ''}`}
+                  aria-pressed={storeName === s.name}
+                  onClick={() => setStoreName(storeName === s.name ? null : s.name)}
                 >
-                  {b.name}
+                  {s.name}
                 </button>
               ))}
             </div>
+          </div>
 
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={loading || (!brand.trim() && !query.trim())}
-              >
-                {loading ? (
-                  <Loader2 size={16} className="spin" />
-                ) : (
-                  <Search size={16} />
-                )}
-                {hasLiveSearch ? 'Search Products' : 'Find Item'}
-              </button>
+          {error && <div className="alert-banner error text-xs">{error}</div>}
+          {search.error && <div className="alert-banner error text-xs">{search.error}</div>}
 
-              {(brand.trim() || query.trim()) && (
+          <div className="stack-sm">
+            <div className="row-between">
+              <h3 className="section-title shop-heading">
+                {heading}
+                {searching && search.hasSearched && ` (${shown.length})`}
+              </h3>
+              {filtersAvailable && (
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleQuickAddDraft}
+                  className={`chip ${filtersOpen || activeFilterCount > 0 ? 'selected' : ''}`}
+                  aria-pressed={filtersOpen}
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((v) => !v)}
                 >
-                  <Plus size={14} /> Add &ldquo;{[brand.trim(), query.trim()].filter(Boolean).join(' ')}&rdquo;
+                  <SlidersHorizontal size={13} />
+                  Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
                 </button>
               )}
             </div>
-          </form>
 
-          {!hasLiveSearch && (
-            <div className="alert-banner info text-xs">
-              <Sparkles size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-              <div>
-                <strong>Want live product photos right inside this app?</strong> Add a
-                free <strong>Serper.dev</strong> API key (or a{' '}
-                <strong>Gemini</strong> API key) in <strong>Settings</strong> — until
-                then, use the instant search buttons or paste any product link below!
-              </div>
-            </div>
-          )}
-
-          {error && <div className="alert-banner error text-xs">{error}</div>}
-          {statusMsg && <div className="alert-banner warn text-xs">{statusMsg}</div>}
-
-          {/* Live Results Grid */}
-          {results.length > 0 && (
-            <div className="stack-sm">
-              <div className="row-between">
-                <h3 className="section-title" style={{ fontSize: 20 }}>
-                  Search Results ({results.length})
-                </h3>
-                <span className="text-xs muted">Tap any item to add</span>
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-                  gap: 12,
-                }}
-              >
-                {results.map((prod) => (
-                  <div key={prod.id} className="item-card" style={{ cursor: 'default' }}>
-                    <div className="item-image-wrap">
-                      {prod.imageUrl ? (
-                        <img
-                          src={prod.imageUrl}
-                          alt={prod.title}
-                          referrerPolicy="no-referrer"
-                          style={{ objectFit: 'contain', background: '#fff' }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            display: 'grid',
-                            placeItems: 'center',
-                            color: 'var(--ink-muted)',
-                          }}
-                        >
-                          <Store size={28} />
-                        </div>
-                      )}
-                    </div>
-                    <div className="item-body">
-                      <div
-                        className="item-title"
-                        style={{ WebkitLineClamp: 2, minHeight: '2.6em' }}
-                      >
-                        {prod.title}
-                      </div>
-                      <div className="item-meta">
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {prod.brand || prod.source}
-                        </span>
-                        {typeof prod.price === 'number' && (
-                          <span className="fw-600" style={{ color: 'var(--ink)' }}>
-                            ${prod.price}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ marginTop: 6, width: '100%' }}
-                        disabled={pickingId === prod.id}
-                        onClick={() => handlePickProduct(prod)}
-                      >
-                        {pickingId === prod.id ? (
-                          <Loader2 size={13} className="spin" />
-                        ) : (
-                          <Plus size={13} />
-                        )}
-                        Add
-                      </button>
+            {filtersOpen && filtersAvailable && (
+              <div className="shop-filters stack-sm">
+                {facets.categories.length > 1 && (
+                  <div className="stack-xs">
+                    <span className="field-label">Category</span>
+                    <div className="chip-group">
+                      {facets.categories.map((c) => {
+                        const n = counts.categories.get(c) ?? 0;
+                        const on = filters.categories.has(c);
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            className={`chip ${on ? 'selected' : ''} ${!on && n === 0 ? 'dim' : ''}`}
+                            aria-pressed={on}
+                            onClick={() => setFilters((f) => ({ ...f, categories: toggleInSet(f.categories, c) }))}
+                          >
+                            {CATEGORY_LABEL.get(c)} <span className="chip-count">{n}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
+                )}
+                {facets.prices.length > 1 && (
+                  <div className="stack-xs">
+                    <span className="field-label">Price</span>
+                    <div className="chip-group">
+                      {PRICE_BANDS.filter((b) => facets.prices.includes(b.id)).map((b) => {
+                        const n = counts.prices.get(b.id) ?? 0;
+                        const on = filters.prices.has(b.id);
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            className={`chip ${on ? 'selected' : ''} ${!on && n === 0 ? 'dim' : ''}`}
+                            aria-pressed={on}
+                            onClick={() => setFilters((f) => ({ ...f, prices: toggleInSet(f.prices, b.id) }))}
+                          >
+                            {b.label} <span className="chip-count">{n}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {isShopFiltersActive(filters) && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilters(emptyShopFilters())}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            )}
+
+            {search.failedStores.length > 0 && !search.loading && (
+              <span className="text-xs muted">
+                {search.failedStores.join(', ')} didn&apos;t answer, so {search.failedStores.length === 1 ? "it isn't" : "they aren't"} in
+                these results.
+              </span>
+            )}
+
+            {showSkeleton ? (
+              <SkeletonGrid />
+            ) : noMatches ? (
+              <div className="shop-empty">
+                <Search size={22} />
+                <p className="text-sm muted">
+                  {search.products.length > 0 ? (
+                    'No pieces match the selected filters.'
+                  ) : searching ? (
+                    <>
+                      No pieces found for &ldquo;{trimmed}&rdquo;
+                      {storeName ? ` at ${storeName}` : ''}. Try a shorter search
+                      {storeName ? ' or All stores' : ''}.
+                    </>
+                  ) : (
+                    'Nothing to show right now.'
+                  )}
+                </p>
+              </div>
+            ) : (
+              <div className={`shop-grid ${search.loading ? 'is-refreshing' : ''}`}>
+                {shown.map((p) => (
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    picking={pickingId === p.id}
+                    onPick={() => handlePickProduct(p)}
+                  />
                 ))}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* One-click Web Search links */}
-          {(searched || searchLinks.length > 0) && searchLinks.length > 0 && (
-            <div className="stack-xs">
-              <span className="field-label">Open directly in store / shopping</span>
+            {searching && (
               <div className="row-wrap">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleQuickAddDraft}>
+                  <Plus size={14} /> Add &ldquo;{trimmed}&rdquo; without a photo
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Beyond the built-in stores: any shop on the web */}
+          {trimmed && (
+            <div className="stack-sm shop-section">
+              <div className="row">
+                <Globe size={16} style={{ color: 'var(--accent)' }} />
+                <span className="fw-600 text-sm">Not seeing it? Look everywhere</span>
+              </div>
+              <div className="row-wrap">
+                {hasWebSearch && (
+                  <button
+                    type="button"
+                    className="btn btn-accent btn-sm"
+                    onClick={handleWebSearch}
+                    disabled={webLoading}
+                  >
+                    {webLoading ? <Loader2 size={13} className="spin" /> : <Search size={13} />}
+                    Search all shops
+                  </button>
+                )}
                 {searchLinks.map((lnk) => (
                   <a
                     key={lnk.label}
@@ -387,22 +480,32 @@ export function FindOnlineModal({
                   </a>
                 ))}
               </div>
-              <span className="text-xs muted">
-                Tip: Copy the product link or image from the store page and paste it below
-                to add it to your wardrobe.
-              </span>
+              {!hasWebSearch && (
+                <span className="text-xs muted">
+                  Add a Serper or Gemini key in Settings to search every shop right here. Or open a store, copy the
+                  product link and paste it below.
+                </span>
+              )}
+              {webSearchedFor && webResults.length === 0 && !webLoading && (
+                <span className="text-xs muted">No extra results from the web search.</span>
+              )}
+              {webResults.length > 0 && (
+                <div className="shop-grid">
+                  {webResults.map((p) => (
+                    <ProductCard
+                      key={p.id}
+                      product={p}
+                      picking={pickingId === p.id}
+                      onPick={() => handlePickProduct(p)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {/* Paste Product URL */}
-          <form
-            onSubmit={handleImportUrl}
-            className="stack-sm"
-            style={{
-              borderTop: '1px solid var(--border)',
-              paddingTop: 18,
-            }}
-          >
+          <form onSubmit={handleImportUrl} className="stack-sm shop-section">
             <div className="row">
               <Link2 size={16} style={{ color: 'var(--accent)' }} />
               <span className="fw-600 text-sm">Or paste a product link</span>
@@ -426,9 +529,7 @@ export function FindOnlineModal({
               </button>
             </div>
             <span className="text-xs muted">
-              Automatically pulls name, brand, price &amp; photo on Shopify stores
-              (SKIMS, Alo Yoga, Gymshark, Princess Polly, Stüssy, etc.) and auto-fills
-              details from any other store link.
+              Pulls the name, price and photo from Shopify stores, and fills in what it can from any other store link.
             </span>
           </form>
         </div>

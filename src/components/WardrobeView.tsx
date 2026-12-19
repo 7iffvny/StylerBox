@@ -5,7 +5,6 @@ import {
   Plus,
   Search,
   Shirt,
-  Store,
 } from 'lucide-react';
 import type { Category, Season, WardrobeItem } from '../types';
 import { CATEGORIES, CATEGORY_LABEL, SEASONS } from '../lib/constants';
@@ -84,7 +83,7 @@ export function WardrobeView({
         </div>
         <div className="row-wrap">
           <button className="btn btn-secondary" onClick={onFindOnlineClick}>
-            <Store size={16} /> Find by Brand
+            <Search size={16} /> Find Clothes
           </button>
           <button className="btn btn-primary" onClick={onAddClick}>
             <Camera size={16} /> Add Piece
@@ -201,7 +200,7 @@ export function WardrobeView({
                 <Plus size={16} /> Snap / Upload Photo
               </button>
               <button className="btn btn-secondary" onClick={onFindOnlineClick}>
-                <Store size={16} /> Search by Brand
+                <Search size={16} /> Find Clothes
               </button>
             </div>
           ) : (

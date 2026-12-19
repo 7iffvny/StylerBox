@@ -17,6 +17,12 @@ describe('guessCategoryAndSub', () => {
     ['Leather crossbody bag', 'accessories', 'Bag'],
     ['Cashmere crewneck sweater', 'tops', 'Sweater'],
     ['Something unknown', 'tops', 'T-Shirt'],
+    ['Boxy Short Sleeve Tee - White', 'tops', 'T-Shirt'],
+    ['Timeless Tee Women:Tops:Short-Sleeve', 'tops', 'T-Shirt'],
+    ['Nylon running shorts', 'bottoms', 'Shorts'],
+    ['Knit Zip Up Hoodie Hoodies', 'tops', 'Hoodie'],
+    ['Coogi Zip Hoody', 'tops', 'Hoodie'],
+    ['Quilted puffer jacket', 'outerwear', 'Puffer'],
   ])('reads "%s" as %s / %s', (text, category, subcategory) => {
     expect(guessCategoryAndSub(text)).toEqual({ category, subcategory });
   });
