@@ -1,5 +1,5 @@
 import type { AppSettings, Category, OnlineProductResult } from '../types';
-import { NAMED_COLORS } from './constants';
+import { GEMINI_FREE_MODELS, NAMED_COLORS } from './constants';
 import { productCodeFrom, toVariants } from './shopSearch';
 
 export interface BrandEntry {
@@ -176,8 +176,8 @@ export async function searchWithGeminiGrounding(
 ): Promise<OnlineProductResult[]> {
   const q = [brand.trim(), query.trim()].filter(Boolean).join(' ');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    settings.geminiModel || 'gemini-2.0-flash'
-  )}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
+    settings.geminiModel || GEMINI_FREE_MODELS[0].id
+  )}:generateContent`;
 
   const prompt = `Search for real current clothing products matching: "${q}".
 Return up to 8 matching items as ONLY a JSON array (no markdown fences):
@@ -194,7 +194,7 @@ Return up to 8 matching items as ONLY a JSON array (no markdown fences):
 
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiApiKey.trim() },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
       tools: [{ google_search: {} }],

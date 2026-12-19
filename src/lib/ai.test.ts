@@ -54,6 +54,40 @@ describe('Gemini calls', () => {
     expect(String(fetchMock.mock.calls[1][0])).toContain(GEMINI_FREE_MODELS[1].id);
   });
 
+  it('moves on when a model is busy or closed to new keys, and keeps the key out of the URL', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(new Response('not for new users', { status: 404 }))
+      .mockResolvedValueOnce(answer('{"name":"Olive Tee","category":"tops"}'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await analyzeGarmentWithAI('data:image/jpeg;base64,AAAA', settings);
+
+    expect(result.name).toBe('Olive Tee');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(String(url)).not.toContain('key-123456789');
+      expect((init as RequestInit).headers).toMatchObject({ 'x-goog-api-key': 'key-123456789' });
+    }
+  });
+
+  it('moves on when a model hangs past the time limit', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+      .mockResolvedValueOnce(answer('{"name":"Black Blazer","category":"outerwear"}'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await analyzeGarmentWithAI('data:image/jpeg;base64,AAAA', settings);
+    expect(result.name).toBe('Black Blazer');
+  });
+
+  it('says Gemini is busy when every model is overloaded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('', { status: 503 })));
+    await expect(analyzeGarmentWithAI('data:image/jpeg;base64,AAAA', settings)).rejects.toThrow(/busy/);
+  });
+
   it('explains the free limit when every model is used up', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('', { status: 429 })));
     await expect(analyzeGarmentWithAI('data:image/jpeg;base64,AAAA', settings)).rejects.toBeInstanceOf(

@@ -78,6 +78,9 @@ function extractJsonObject<T>(text: string): T {
   return JSON.parse(candidate.slice(start, end + 1)) as T;
 }
 
+const GEMINI_TRY_NEXT = new Set([404, 429, 500, 503]);
+const GEMINI_TIMEOUT_MS = 45_000;
+
 async function callGemini(
   settings: AppSettings,
   prompt: string,
@@ -96,20 +99,31 @@ async function callGemini(
     },
   });
 
-  let lastError = '';
+  let sawLimit = false;
   for (const model of geminiModelsToTry(settings.geminiModel)) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
-    )}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-    });
-    // 429: this model's free limit is used up. 404: Google retired the model.
-    // Either way, the next free model may still work.
-    if (res.status === 429 || res.status === 404) {
-      lastError = res.status === 429 ? 'limit' : 'missing';
+    )}:generateContent`;
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        // The key goes in a header so it never shows up in URLs or logs.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiApiKey.trim() },
+        body,
+        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+      });
+    } catch (err) {
+      // A busy model can hang instead of answering. Try the next one.
+      if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+        continue;
+      }
+      throw err;
+    }
+    // 429: this model's free limit is used up. 404: retired, or closed to new keys.
+    // 500/503: Google is overloaded. In each case the next free model may still work.
+    if (GEMINI_TRY_NEXT.has(res.status)) {
+      if (res.status === 429) sawLimit = true;
       continue;
     }
     if (!res.ok) {
@@ -121,12 +135,12 @@ async function callGemini(
     if (!text) throw new Error('Gemini returned an empty response.');
     return String(text);
   }
-  if (lastError === 'limit') {
+  if (sawLimit) {
     throw new AILimitError(
       "Gemini's free limit is used up for now. It resets daily (midnight Pacific time); until then StylerBox uses on-device reading."
     );
   }
-  throw new Error('None of the free Gemini models answered. Pick another model in Settings.');
+  throw new Error('Gemini is busy or unavailable right now. Try again in a minute, or pick another model in Settings.');
 }
 
 async function callOpenAI(
