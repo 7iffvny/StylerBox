@@ -65,6 +65,8 @@ export interface WardrobeItem {
   sku?: string;
   imageDataUrl: string;
   thumbnailDataUrl: string;
+  /** The photo as it was taken, kept when the background has been removed so it can be put back. */
+  originalImageDataUrl?: string;
   fingerprint: VisualFingerprint;
   favorite: boolean;
   wearCount: number;

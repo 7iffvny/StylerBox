@@ -7,6 +7,16 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Clean photos: a Clean background button on any piece (in its details or while
+  adding or editing) cuts it out onto a white square, like a store page. It runs
+  on your device with a free, open-source model, so photos never leave the
+  phone, and works offline after the first use. The original photo is kept
+  (also in backups) and "Original photo" puts it back. A checkbox in Add Piece
+  cleans new photos automatically.
+- Closet stats (Wardrobe > Stats): most worn, least worn, never worn and not
+  worn in 90 days; best value and priciest per wear; average cost per wear;
+  breakdowns by color, category, pattern and brand; and spending over the last
+  12 months, with a table view of every chart.
 - Polka dot and Colorblock patterns. Pick them when adding a piece; AI Auto-Tag
   and My Style now recognise them (including spellings like "polka dots" or
   "color-block"), outfit ideas treat them as prints so they are not stacked

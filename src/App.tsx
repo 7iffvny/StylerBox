@@ -176,6 +176,13 @@ export default function App() {
     notify(editItem ? 'Piece updated' : `Added "${item.name}"`);
   };
 
+  /** Saves a change made inside the piece's detail view (like a cleaned photo) without closing it. */
+  const handleUpdateItem = async (item: WardrobeItem) => {
+    await dbSaveItem(item);
+    await refreshAll();
+    setSelectedItem((curr) => (curr?.id === item.id ? item : curr));
+  };
+
   const handleImportOrder = async (newItems: WardrobeItem[]) => {
     for (const item of newItems) await dbSaveItem(item);
     await refreshAll();
@@ -558,6 +565,7 @@ export default function App() {
           onToggleFavorite={handleToggleFavorite}
           onLogWear={handleLogWear}
           onBuildOutfit={openStylePiece}
+          onUpdateItem={handleUpdateItem}
         />
       )}
 

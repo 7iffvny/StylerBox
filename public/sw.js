@@ -64,6 +64,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Cache-first for the background remover's model: it is big, and its file name changes
+  // whenever the model does, so a kept copy is never out of date.
+  if (url.pathname.includes('/bg/')) {
+    event.respondWith(cacheFirst(request, ASSET_CACHE));
+    return;
+  }
+
   // Stale-while-revalidate for icons and manifest
   event.respondWith(staleWhileRevalidate(request, SHELL_CACHE));
 });

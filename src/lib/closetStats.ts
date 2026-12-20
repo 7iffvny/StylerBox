@@ -1,0 +1,184 @@
+import type { Category, Pattern, WardrobeItem } from '../types';
+import { CATEGORIES, CATEGORY_LABEL, NAMED_COLORS, PATTERN_LABEL } from './constants';
+
+/** A piece's cost for each time it has been worn; the full price until its first wear. */
+export function costPerWear(item: WardrobeItem): number | undefined {
+  if (typeof item.price !== 'number' || item.price <= 0) return undefined;
+  return item.price / Math.max(1, item.wearCount);
+}
+
+export interface Share<K extends string = string> {
+  key: K;
+  label: string;
+  count: number;
+  /** 0..1 of all pieces. */
+  share: number;
+  /** Sum of the prices of these pieces. */
+  value: number;
+  hex?: string;
+}
+
+export interface MonthSpend {
+  /** YYYY-MM */
+  key: string;
+  label: string;
+  value: number;
+  count: number;
+}
+
+export interface ClosetStats {
+  pieces: number;
+  totalWears: number;
+  /** Sum of every price entered. */
+  totalSpend: number;
+  pricedPieces: number;
+  /** Spend on priced pieces divided by their wears; undefined with no prices or no wears. */
+  averageCostPerWear?: number;
+  averagePrice?: number;
+  mostWorn: WardrobeItem[];
+  /** Worn at least once, fewest wears first. */
+  leastWorn: WardrobeItem[];
+  /** Never worn, the ones that have waited longest first. */
+  neverWorn: WardrobeItem[];
+  /** Worn before, but not in the last 90 days, longest ago first. */
+  dusty: WardrobeItem[];
+  /** Priced and worn, cheapest per wear first. */
+  bestValue: WardrobeItem[];
+  /** Priced, dearest per wear first. */
+  worstValue: WardrobeItem[];
+  colors: Share[];
+  categories: Share<Category>[];
+  patterns: Share<Pattern>[];
+  brands: Share[];
+  /** Spend by the month pieces were added, the last 12 months, oldest first. */
+  spendByMonth: MonthSpend[];
+  /** Share of pieces worn at least once in the last 90 days. */
+  activeShare: number;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+const DUSTY_DAYS = 90;
+const LIST_SIZE = 5;
+
+function tally<K extends string>(
+  items: WardrobeItem[],
+  keyOf: (item: WardrobeItem) => K | undefined,
+  labelOf: (key: K) => string,
+  hexOf?: (key: K) => string | undefined
+): Share<K>[] {
+  const map = new Map<K, { count: number; value: number }>();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!key) continue;
+    const entry = map.get(key) || { count: 0, value: 0 };
+    entry.count++;
+    entry.value += item.price || 0;
+    map.set(key, entry);
+  }
+  return [...map.entries()]
+    .map(([key, { count, value }]) => ({
+      key,
+      label: labelOf(key),
+      count,
+      share: items.length ? count / items.length : 0,
+      value,
+      hex: hexOf?.(key),
+    }))
+    .sort((a, b) => b.count - a.count || b.value - a.value || a.label.localeCompare(b.label));
+}
+
+function time(iso?: string): number {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? 0 : t;
+}
+
+export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()): ClosetStats {
+  const nowMs = now.getTime();
+  const priced = items.filter((i) => typeof i.price === 'number' && i.price > 0);
+  const totalSpend = priced.reduce((sum, i) => sum + (i.price || 0), 0);
+  const pricedWears = priced.reduce((sum, i) => sum + i.wearCount, 0);
+  const worn = items.filter((i) => i.wearCount > 0);
+
+  const byWearsDesc = [...worn].sort(
+    (a, b) => b.wearCount - a.wearCount || time(b.lastWornAt) - time(a.lastWornAt)
+  );
+  const byWearsAsc = [...worn].sort(
+    (a, b) => a.wearCount - b.wearCount || time(a.lastWornAt) - time(b.lastWornAt)
+  );
+  const neverWorn = items
+    .filter((i) => i.wearCount === 0)
+    .sort((a, b) => time(a.createdAt) - time(b.createdAt));
+  const dusty = worn
+    .filter((i) => i.lastWornAt && nowMs - time(i.lastWornAt) > DUSTY_DAYS * DAY)
+    .sort((a, b) => time(a.lastWornAt) - time(b.lastWornAt));
+  const recent = worn.filter((i) => i.lastWornAt && nowMs - time(i.lastWornAt) <= DUSTY_DAYS * DAY);
+
+  const cpw = (i: WardrobeItem) => costPerWear(i) ?? 0;
+  const bestValue = priced.filter((i) => i.wearCount > 0).sort((a, b) => cpw(a) - cpw(b));
+  const worstValue = [...priced].sort((a, b) => cpw(b) - cpw(a));
+
+  const colorHex = new Map(NAMED_COLORS.map((c) => [c.name, c.hex]));
+  const colors = tally(
+    items,
+    (i) => i.colors[0],
+    (k) => k,
+    (k) => colorHex.get(k)
+  );
+  // Fill the hex for colours outside the named list from the piece itself.
+  for (const share of colors) {
+    if (!share.hex) share.hex = items.find((i) => i.colors[0] === share.key)?.primaryHex;
+  }
+
+  const categoryOrder = CATEGORIES.map((c) => c.id);
+  const categories = tally(items, (i) => i.category, (k) => CATEGORY_LABEL[k] ?? k).sort(
+    (a, b) => b.count - a.count || categoryOrder.indexOf(a.key) - categoryOrder.indexOf(b.key)
+  );
+  const patterns = tally(items, (i) => i.pattern, (k) => PATTERN_LABEL[k] ?? k);
+  const brands = tally(
+    items,
+    (i) => i.brand?.trim() || undefined,
+    (k) => k
+  ).slice(0, LIST_SIZE);
+
+  const spendByMonth: MonthSpend[] = [];
+  for (let back = 11; back >= 0; back--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    spendByMonth.push({
+      key,
+      label: d.toLocaleDateString(undefined, { month: 'short' }),
+      value: 0,
+      count: 0,
+    });
+  }
+  const monthIndex = new Map(spendByMonth.map((m, i) => [m.key, i]));
+  for (const item of priced) {
+    const d = new Date(time(item.createdAt));
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const idx = monthIndex.get(key);
+    if (idx === undefined) continue;
+    spendByMonth[idx].value += item.price || 0;
+    spendByMonth[idx].count++;
+  }
+
+  return {
+    pieces: items.length,
+    totalWears: items.reduce((sum, i) => sum + i.wearCount, 0),
+    totalSpend,
+    pricedPieces: priced.length,
+    averageCostPerWear: priced.length && pricedWears ? totalSpend / pricedWears : undefined,
+    averagePrice: priced.length ? totalSpend / priced.length : undefined,
+    mostWorn: byWearsDesc.slice(0, LIST_SIZE),
+    leastWorn: byWearsAsc.slice(0, LIST_SIZE),
+    neverWorn,
+    dusty: dusty.slice(0, LIST_SIZE),
+    bestValue: bestValue.slice(0, LIST_SIZE),
+    worstValue: worstValue.slice(0, LIST_SIZE),
+    colors,
+    categories,
+    patterns,
+    brands,
+    spendByMonth,
+    activeShare: items.length ? recent.length / items.length : 0,
+  };
+}
