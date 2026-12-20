@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanName,
   detectStore,
+  findMainBlock,
   findTextColumnLeft,
   parseOrderLines,
   photoRegions,
@@ -298,9 +299,9 @@ describe('photo areas', () => {
   it('gives each piece the area left of its text, down to the next piece', () => {
     const items = parseOrderLines(uniqloOrder);
     const regions = photoRegions(items, 386, 1660);
-    expect(regions[0]).toEqual({ x0: 0, y0: 21, x1: 378, y1: 588 });
-    expect(regions[1].y1).toBe(1157);
-    expect(regions[2].y1).toBeLessThanOrEqual(1660);
+    expect(regions[0]).toEqual({ x0: 0, y0: 0, x1: 378, y1: 588 });
+    expect(regions[1]).toMatchObject({ y0: 588, y1: 1157 });
+    expect(regions[2].y1).toBe(1660);
   });
 });
 
@@ -370,5 +371,27 @@ describe('photoRowRun', () => {
   it('returns null with no photo', async () => {
     const { photoRowRun } = await import('./orderOcr');
     expect(photoRowRun([false, false], 1)).toBeNull();
+  });
+});
+
+describe('findMainBlock', () => {
+  const draw = (w: number, h: number, rects: Array<[number, number, number, number]>) => {
+    const mask = new Uint8Array(w * h);
+    for (const [x0, y0, x1, y1] of rects) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mask[y * w + x] = 1;
+    return mask;
+  };
+
+  it('picks one of two gallery photos side by side, not both and the gap', () => {
+    const mask = draw(200, 100, [[0, 10, 89, 90], [100, 10, 159, 90]]);
+    expect(findMainBlock(mask, 200, 100, 3)).toEqual({ x0: 0, y0: 10, x1: 89, y1: 90 });
+  });
+
+  it('leaves out a divider line under the photo', () => {
+    const mask = draw(100, 200, [[10, 10, 80, 100], [0, 150, 99, 151]]);
+    expect(findMainBlock(mask, 100, 200, 3)).toEqual({ x0: 10, y0: 10, x1: 80, y1: 100 });
+  });
+
+  it('finds nothing on a blank area', () => {
+    expect(findMainBlock(new Uint8Array(50 * 50), 50, 50)).toBeNull();
   });
 });

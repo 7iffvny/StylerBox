@@ -1472,7 +1472,7 @@ img {
 .order-photo-empty {
   width: 100%;
   aspect-ratio: 3 / 4;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: var(--radius-sm);
   background: var(--surface-muted, #F2EFEA);
 }

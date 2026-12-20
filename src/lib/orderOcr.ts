@@ -1,5 +1,5 @@
 import type { Box, OcrLine, ParsedOrderItem } from './orderParse';
-import { detectStore, findTextColumnLeft, parseOrderLines, photoRegions } from './orderParse';
+import { detectStore, findMainBlock, findTextColumnLeft, parseOrderLines, photoRegions } from './orderParse';
 import { loadImageElement } from './vision';
 
 /**
@@ -42,7 +42,7 @@ function ocrBase(): string {
 function toCanvas(img: HTMLImageElement): HTMLCanvasElement {
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
-  const scale = w < 900 ? 2 : 1;
+  const scale = w < 1400 ? 2 : 1;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * scale);
   canvas.height = Math.round(h * scale);
@@ -108,74 +108,125 @@ export function photoRowRun(rows: boolean[], anchor: number, maxGap = 3): [numbe
 }
 
 /**
- * Cuts a piece's photo out of the screenshot: looks left of its text, finds the block of
- * photo beside the text (reaching above or below the text when the photo is taller), and
- * keeps just that block, so neither the page around it nor the next piece's photo comes along.
+ * A copy made for reading: on a light page, light grey text (SKUs, sizes) is darkened and the
+ * background turned white, so faint lines aren't skipped. Photos are cut from the original.
+ */
+function forReading(source: HTMLCanvasElement): HTMLCanvasElement {
+  const ctx = source.getContext('2d');
+  if (!ctx) return source;
+  const image = ctx.getImageData(0, 0, source.width, source.height);
+  const d = image.data;
+  const lum = (i: number) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  let light = 0;
+  let samples = 0;
+  for (let i = 0; i < d.length; i += 4 * 97) {
+    samples++;
+    if (lum(i) > 200) light++;
+  }
+  if (light / samples < 0.6) return source;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = lum(i);
+    const v = g > 215 ? 255 : Math.round(g * 0.55);
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  const out = document.createElement('canvas');
+  out.width = source.width;
+  out.height = source.height;
+  out.getContext('2d')?.putImageData(image, 0, 0);
+  return out;
+}
+
+/** The picture inside an area, trimmed of the plain background around it, in canvas coordinates. */
+function mainBlockIn(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  inset = 0,
+  pageBg?: number[]
+): { box: Box; bg: number[] } | null {
+  if (w < 40 || h < 40) return null;
+  const { data } = ctx.getImageData(x, y, w, h);
+  // The background is the most common colour along the area's edges.
+  const edge = new Map<string, number>();
+  const sample = (px: number, py: number) => {
+    const i = (py * w + px) * 4;
+    const key = `${data[i] >> 3},${data[i + 1] >> 3},${data[i + 2] >> 3}`;
+    edge.set(key, (edge.get(key) ?? 0) + 1);
+  };
+  // Inset a little when looking inside a framed thumbnail, so the frame isn't taken as the background.
+  const e = Math.min(inset, Math.floor(Math.min(w, h) / 4));
+  for (let px = e; px < w - e; px += 3) {
+    sample(px, e);
+    sample(px, h - 1 - e);
+  }
+  for (let py = e; py < h - e; py += 3) {
+    sample(e, py);
+    sample(w - 1 - e, py);
+  }
+  const [bgKey] = [...edge.entries()].sort((a, b) => b[1] - a[1])[0];
+  const bg = pageBg ?? bgKey.split(',').map((v) => Number(v) * 8 + 4);
+  const mask = new Uint8Array(w * h);
+  for (let i = 0, p = 0; p < w * h; i += 4, p++) {
+    const diff = Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]);
+    mask[p] = diff > 24 ? 1 : 0;
+  }
+  // A gap of a few plain pixels is enough to split two gallery photos or a photo and a divider.
+  const block = findMainBlock(mask, w, h, 3);
+  if (!block) return null;
+  return { box: { x0: x + block.x0, y0: y + block.y0, x1: x + block.x1, y1: y + block.y1 }, bg };
+}
+
+/**
+ * Cuts a piece's photo out of the screenshot: the biggest picture in the area left of its
+ * text, trimmed to the product. When that picture is a photo on its own tinted panel (a
+ * product page gallery), it's trimmed again inside the panel.
  */
 export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null {
-  const x = Math.max(0, Math.floor(region.x0));
-  const w = Math.min(source.width, Math.ceil(region.x1)) - x;
-  const regionTop = Math.max(0, Math.floor(region.y0));
-  const regionBottom = Math.min(source.height, Math.ceil(region.y1));
-  if (w < 40 || regionBottom - regionTop < 40) return null;
   const ctx = source.getContext('2d');
   if (!ctx) return null;
-
-  // The page colour: the strip just left of the text is page, whatever the photo does.
+  const x = Math.max(0, Math.floor(region.x0));
+  const y = Math.max(0, Math.floor(region.y0));
+  const w = Math.min(source.width, Math.ceil(region.x1)) - x;
+  const h = Math.min(source.height, Math.ceil(region.y1)) - y;
+  if (w < 40 || h < 40) return null;
+  // The page colour: the strip just left of the text is page, even when the photo runs to the
+  // screenshot's edge.
   const strip = Math.min(6, w);
-  const bg = edgeColor(
-    ctx.getImageData(x + w - strip, regionTop, strip, regionBottom - regionTop).data,
-    strip,
-    regionBottom - regionTop
-  );
-
-  // Look further up and down too: a photo can be taller than its text.
-  const reach = regionBottom - regionTop;
-  const y = Math.max(0, regionTop - reach);
-  const h = Math.min(source.height, regionBottom + reach) - y;
-  const { data } = ctx.getImageData(x, y, w, h);
-  const differs = (i: number) =>
-    Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) > 36;
-
-  const rows: boolean[] = [];
-  for (let py = 0; py < h; py++) {
-    let n = 0;
-    let hit = 0;
-    for (let px = 0; px < w; px += 3) {
-      n++;
-      if (differs((py * w + px) * 4)) hit++;
-    }
-    rows.push(hit / n >= 0.12);
+  const pageBg = edgeColor(ctx.getImageData(x + w - strip, y, strip, h).data, strip, h);
+  let found = mainBlockIn(ctx, x, y, w, h, 0, pageBg);
+  if (!found) return null;
+  const outer = found.box;
+  const area = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
+  for (const inset of [4, 10, 18]) {
+    const inner = mainBlockIn(ctx, outer.x0, outer.y0, outer.x1 - outer.x0 + 1, outer.y1 - outer.y0 + 1, inset);
+    if (inner && area(inner.box) > area(outer) * 0.15 && area(inner.box) < area(found.box) * 0.92) found = inner;
   }
-  const anchor = Math.round((regionTop + regionBottom) / 2) - y;
-  const run = photoRowRun(rows, anchor);
-  if (!run) return null;
-  const [minY, maxY] = run;
-
-  let minX = w;
-  let maxX = -1;
-  for (let py = minY; py <= maxY; py += 2) {
-    for (let px = 0; px < w; px++) {
-      if (differs((py * w + px) * 4)) {
-        if (px < minX) minX = px;
-        if (px > maxX) maxX = px;
-      }
-    }
-  }
-  const cw = maxX - minX + 1;
-  const ch = maxY - minY + 1;
-  if (cw < 60 || ch < 60) return null;
+  const pad = Math.max(6, Math.round(Math.min(found.box.x1 - found.box.x0, found.box.y1 - found.box.y0) * 0.04));
+  const bx = Math.max(x, found.box.x0 - pad);
+  const by = Math.max(y, found.box.y0 - pad);
+  const cw = Math.min(x + w - 1, found.box.x1 + pad) - bx;
+  const ch = Math.min(y + h - 1, found.box.y1 + pad) - by;
+  if (cw < 40 || ch < 40) return null;
   const out = document.createElement('canvas');
-  out.width = cw;
-  out.height = ch;
-  out.getContext('2d')?.drawImage(source, x + minX, y + minY, cw, ch, 0, 0, cw, ch);
-  return out.toDataURL('image/jpeg', 0.92);
+  out.width = cw + 1;
+  out.height = ch + 1;
+  const octx = out.getContext('2d');
+  if (octx) {
+    const bg = found.bg;
+    octx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(source, bx, by, cw + 1, ch + 1, 0, 0, cw + 1, ch + 1);
+  }
+  return out.toDataURL('image/jpeg', 0.88);
 }
 
 export async function readOrderScreenshot(dataUrl: string, onProgress?: ProgressFn): Promise<ReadOrderResult> {
   onProgress?.('Getting the text reader ready…', 0.05);
   const img = await loadImageElement(dataUrl);
   const canvas = toCanvas(img);
+  const readable = forReading(canvas);
   const { createWorker } = await import('tesseract.js');
   const base = ocrBase();
   let pass = 0;
@@ -192,7 +243,7 @@ export async function readOrderScreenshot(dataUrl: string, onProgress?: Progress
     },
   });
   try {
-    const first = (await worker.recognize(canvas, {}, { blocks: true, text: true })).data as unknown as TesseractPage;
+    const first = (await worker.recognize(readable, {}, { blocks: true, text: true })).data as unknown as TesseractPage;
     let lines = linesOf(first);
     const columnLeft = findTextColumnLeft(lines, canvas.width);
     if (columnLeft !== null) {
@@ -201,7 +252,7 @@ export async function readOrderScreenshot(dataUrl: string, onProgress?: Progress
       const left = Math.max(0, columnLeft - 10);
       const second = (
         await worker.recognize(
-          canvas,
+          readable,
           { rectangle: { left, top: 0, width: canvas.width - left, height: canvas.height } },
           { blocks: true }
         )

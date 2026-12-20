@@ -14,6 +14,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   rows and columns. The edge trim also handles off-white and noisy bands, and every
   new, synced or existing piece gets its edges checked once.
 
+- Import Order photos and SKUs: each piece's photo is the picture next to it,
+  trimmed to the product and never spanning two gallery photos (order history
+  thumbnails used to show "No photo"). Faint grey text such as '47's SKU line is
+  now read, so the SKU fills in.
 - Import Order reads more stores, not just Uniqlo: order lines like "NAME - OSF /
   BLACK / A", SKU lines, and product pages with the price beside the name (e.g.
   '47 hats, now saved as Accessories > Hat). OSF, OS, O/S and One Size Fits All
