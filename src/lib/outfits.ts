@@ -77,17 +77,77 @@ export interface SuggestedOutfit {
   fitsStyle?: boolean;
 }
 
-function buildTitle(items: WardrobeItem[], occasion: Occasion): string {
-  const main = items.find((i) => i.category === 'outerwear') || items.find((i) => i.category === 'dresses') || items.find((i) => i.category === 'tops');
-  const color = main?.colors[0] || '';
-  const occWord: Record<Occasion, string> = {
-    casual: 'Everyday',
-    work: 'Office',
-    evening: 'Evening',
-    weekend: 'Weekend',
-    athletic: 'Active',
-  };
-  return `${color ? color + ' ' : ''}${occWord[occasion]} Edit`;
+/** What to call a piece in an outfit's name. */
+const NOUNS: Record<string, string> = {
+  'T-Shirt': 'Tee',
+  'Button-Down': 'Shirt',
+  Hat: 'Cap',
+};
+const CATEGORY_NOUNS: Record<string, string> = {
+  tops: 'Top',
+  bottoms: 'Bottoms',
+  dresses: 'Dress',
+  outerwear: 'Layer',
+  shoes: 'Shoes',
+  accessories: 'Accent',
+};
+
+/** "Olive Tee", "Red Shorts": a piece's colour and kind. */
+export function pieceLabel(item: WardrobeItem): string {
+  const sub = item.subcategory?.trim();
+  const noun = (sub && (NOUNS[sub] ?? sub)) || CATEGORY_NOUNS[item.category] || 'Piece';
+  const color = item.colors[0] || '';
+  return `${color} ${noun}`.trim();
+}
+
+/** Names an outfit by its main pieces: "Olive Tee & Red Shorts". */
+function buildTitle(items: WardrobeItem[]): string {
+  const dress = items.find((i) => i.category === 'dresses');
+  if (dress) {
+    const layer = items.find((i) => i.category === 'outerwear');
+    return layer ? `${pieceLabel(dress)} & ${pieceLabel(layer)}` : pieceLabel(dress);
+  }
+  const top = items.find((i) => i.category === 'tops') ?? items.find((i) => i.category === 'outerwear');
+  const bottom = items.find((i) => i.category === 'bottoms');
+  return [top, bottom].filter(Boolean).map((i) => pieceLabel(i!)).join(' & ') || 'Outfit Idea';
+}
+
+/**
+ * Picks up to `count` ideas from the best down, using each top once and each bottom at most
+ * twice, so one piece that goes with everything can't fill every spot. Fills any spots left
+ * with the next best.
+ */
+export function pickVaried(sorted: SuggestedOutfit[], count: number, anchorId?: string): SuggestedOutfit[] {
+  const limit = (item: WardrobeItem) => (item.category === 'tops' || item.category === 'dresses' ? 1 : item.category === 'bottoms' ? 2 : 3);
+  const used = new Map<string, number>();
+  const picked: SuggestedOutfit[] = [];
+  for (const s of sorted) {
+    if (picked.length >= count) break;
+    const fits = s.items.every((i) => i.id === anchorId || (used.get(i.id) ?? 0) < limit(i));
+    if (!fits) continue;
+    picked.push(s);
+    s.items.forEach((i) => used.set(i.id, (used.get(i.id) ?? 0) + 1));
+  }
+  for (const s of sorted) {
+    if (picked.length >= count) break;
+    if (!picked.includes(s)) picked.push(s);
+  }
+  return picked.sort((a, b) => b.score - a.score);
+}
+
+/** Makes names unique: a repeat gets its extra piece added ("… + Black Cap"), then a number. */
+function distinctTitles(list: SuggestedOutfit[]): SuggestedOutfit[] {
+  const taken = new Set<string>();
+  return list.map((s) => {
+    let title = s.title;
+    if (taken.has(title)) {
+      const extra = s.items.find((i) => i.category === 'accessories' || i.category === 'outerwear' || i.category === 'shoes');
+      if (extra) title = `${s.title} + ${pieceLabel(extra)}`;
+    }
+    for (let n = 2; taken.has(title); n++) title = `${s.title} (${n})`;
+    taken.add(title);
+    return { ...s, title };
+  });
 }
 
 export function generateOutfitSuggestions(
@@ -181,7 +241,7 @@ export function generateOutfitSuggestions(
         .map((i) => i.id)
         .sort()
         .join('|'),
-      title: buildTitle(combo, targetOcc),
+      title: buildTitle(combo),
       occasion: targetOcc,
       seasons: outfitSeasons(combo),
       items: combo,
@@ -191,16 +251,18 @@ export function generateOutfitSuggestions(
     };
   };
 
-  // Top + Bottom combos
-  const rTops = anchor?.category === 'tops' ? [anchor] : rotate(tops, seedOffset);
-  const rBottoms = anchor?.category === 'bottoms' ? [anchor] : rotate(bottoms, seedOffset * 2);
+  // With a style profile, look at a few more pairings so there's more to pick from.
+  const breadth = influence > 0 || skipped.size > 0 ? 7 : 5;
+  // Each shuffle moves on to the next set of tops and bottoms, rather than one place along.
+  // Six ideas with six different tops need more than six tops to choose from.
+  const topsTried = breadth + 3;
+  const rTops = anchor?.category === 'tops' ? [anchor] : rotate(tops, seedOffset * topsTried);
+  const rBottoms = anchor?.category === 'bottoms' ? [anchor] : rotate(bottoms, seedOffset * 3);
   const rShoes = anchor?.category === 'shoes' ? [anchor] : rotate(shoes, seedOffset);
   const rOuter = anchor?.category === 'outerwear' ? [anchor] : rotate(outerwear, seedOffset);
   const rAcc = anchor?.category === 'accessories' ? [anchor] : rotate(accessories, seedOffset);
 
-  // With a style profile, look at a few more pairings so there's more to pick from.
-  const breadth = influence > 0 || skipped.size > 0 ? 7 : 5;
-  for (const top of rTops.slice(0, breadth)) {
+  for (const top of rTops.slice(0, topsTried)) {
     for (const bottom of rBottoms.slice(0, breadth)) {
       const combo: WardrobeItem[] = [top, bottom];
       if (rShoes.length) {
@@ -249,7 +311,10 @@ export function generateOutfitSuggestions(
     if (!unique.has(c.key) && !skipped.has(c.key)) unique.set(c.key, c);
   }
 
-  return Array.from(unique.values())
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
+  const sorted = Array.from(unique.values()).sort((a, b) => b.score - a.score);
+  // When every top is already tried, a shuffle can't bring in new ones, so it starts further
+  // down the list instead and shows the next ideas.
+  const start = seedOffset > 0 && tops.length <= topsTried && sorted.length > 6 ? (seedOffset * 6) % sorted.length : 0;
+  const ordered = [...sorted.slice(start), ...sorted.slice(0, start)];
+  return distinctTitles(pickVaried(ordered, 6, anchor?.id));
 }

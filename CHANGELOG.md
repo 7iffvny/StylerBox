@@ -50,6 +50,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Outfit ideas no longer put the same top in every idea: each of the six uses a different
+  top, and a bottom at most twice. Shuffle moves on to new tops instead of one place along.
+- Outfit ideas are named after their pieces ("Olive Tee & Red Shorts") instead of all reading
+  "Olive Everyday Edit", and no two ideas share a name.
 - Get sharp photos accepts Abercrombie photo ids with a 4-digit style number, like the
   Relaxed Essential Tee's.
 - Import Order no longer marks a piece as already owned when its SKU differs from the

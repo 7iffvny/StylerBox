@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPLEMENTARY_PAIRS, colorHarmonyScore, generateOutfitSuggestions } from './outfits';
+import { COMPLEMENTARY_PAIRS, colorHarmonyScore, generateOutfitSuggestions, pieceLabel } from './outfits';
 import { NAMED_COLORS } from './constants';
 import { makeItem } from '../test/factories';
 import { buildStyleProfile, feedbackFromOutfit, outfitKey } from './styleProfile';
@@ -158,5 +158,50 @@ describe('generateOutfitSuggestions with a style profile', () => {
     expect(generateOutfitSuggestions(items, { profile: buildStyleProfile([], []) })).toEqual(
       generateOutfitSuggestions(items).map((s) => ({ ...s, fitsStyle: false }))
     );
+  });
+});
+
+describe('variety', () => {
+  // Like her closet: one olive tee that goes with everything, and a few other tops.
+  const olive = makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['Olive'] });
+  const others = ['Black', 'White', 'Cream', 'Navy', 'Gray', 'Brown', 'Charcoal'].map((c) =>
+    makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: [c] })
+  );
+  const bottoms = ['Red', 'Tan', 'Cream', 'Black', 'Navy', 'Olive'].map((c) =>
+    makeItem({ category: 'bottoms', subcategory: 'Pants', colors: [c] })
+  );
+  const caps = ['Black', 'Charcoal'].map((c) => makeItem({ category: 'accessories', subcategory: 'Hat', colors: [c] }));
+  const closet = [olive, ...others, ...bottoms, ...caps];
+
+  it('uses each top once, so one tee cannot fill every idea', () => {
+    const tops = generateOutfitSuggestions(closet).map((s) => s.items.find((i) => i.category === 'tops')!.id);
+    expect(tops.length).toBe(6);
+    expect(new Set(tops).size).toBe(6);
+  });
+
+  it('gives every idea its own name, after its pieces', () => {
+    const titles = generateOutfitSuggestions(closet).map((s) => s.title);
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(titles.every((t) => / & /.test(t))).toBe(true);
+    expect(titles.some((t) => /Everyday Edit/.test(t))).toBe(false);
+  });
+
+  it('shows other tops after a shuffle', () => {
+    const first = new Set(generateOutfitSuggestions(closet).flatMap((s) => s.items.map((i) => i.id)));
+    const next = generateOutfitSuggestions(closet, { seedOffset: 1 }).flatMap((s) => s.items.filter((i) => i.category === 'tops'));
+    expect(next.some((t) => !first.has(t.id))).toBe(true);
+  });
+
+  it('still uses the anchor in every idea', () => {
+    const ideas = generateOutfitSuggestions(closet, { anchorItemId: olive.id });
+    expect(ideas.length).toBeGreaterThan(1);
+    expect(ideas.every((s) => s.items.some((i) => i.id === olive.id))).toBe(true);
+    expect(new Set(ideas.map((s) => s.title)).size).toBe(ideas.length);
+  });
+
+  it('names pieces in plain words', () => {
+    expect(pieceLabel(olive)).toBe('Olive Tee');
+    expect(pieceLabel(caps[0])).toBe('Black Cap');
+    expect(pieceLabel(makeItem({ category: 'bottoms', subcategory: 'Shorts', colors: ['Red'] }))).toBe('Red Shorts');
   });
 });
