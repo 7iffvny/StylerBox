@@ -18,6 +18,7 @@ import {
   splitSideBySide,
 } from './orderParse';
 import { loadImageElement } from './vision';
+import { pairPhotos, photoBlocks } from './photoFinder';
 
 /**
  * Reads an order screenshot on the device with Tesseract.js (free, open source, no account).
@@ -267,7 +268,9 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box, sharp?: HTMLCa
 export async function readOrderScreenshot(
   dataUrl: string,
   onProgress?: ProgressFn,
-  sharpDataUrl?: string | null
+  sharpDataUrl?: string | null,
+  /** Where a PDF page draws its pictures, when it's a PDF; a screenshot's are looked for. */
+  knownPhotos?: Box[]
 ): Promise<ReadOrderResult> {
   onProgress?.('Getting the text reader ready…', 0.05);
   const img = await loadImageElement(dataUrl);
@@ -315,18 +318,28 @@ export async function readOrderScreenshot(
     // A page that is mostly an order summary has no text column by its lines; use the pieces' own.
     const photoColumn = columnLeft ?? itemColumnLeft(parsed, canvas.width);
     const regions = photoColumn !== null ? photoRegions(parsed, photoColumn, canvas.height) : [];
+    // The photos on the page, whatever its layout, and the one beside each piece's text.
+    let spots: Box[] | null = null;
+    const nearestPhotos = (texts: Array<Box | null>) => {
+      spots ??= photoSpots(canvas, lines, knownPhotos);
+      return pairPhotos(texts, spots, canvas.width).map((box) => (box ? cropPhoto(canvas, around(box, canvas), sharp) : null));
+    };
+    const nearest = parsed.length ? nearestPhotos(parsed.map((item) => item.box)) : [];
+    // Where the usual layout puts a photo, for a piece with nothing photo-like beside it.
     const items = parsed.map((item, i) => ({
       ...item,
-      screenshotPhoto: regions[i] ? cropPhoto(canvas, regions[i], sharp) : null,
+      screenshotPhoto: nearest[i] ?? (regions[i] ? cropPhoto(canvas, regions[i], sharp) : null),
     }));
     const photosFor = (names: string[]) => {
       const boxes = findNameLines(names, lines);
+      const out = nearestPhotos(boxes);
+      if (out.every(Boolean)) return out;
+      // Nothing photo-like beside a name: try where the usual layout puts it.
       const found = boxes
-        .map((box, i) => (box ? { i, item: { box } as ParsedOrderItem } : null))
+        .map((box, i) => (box && !out[i] ? { i, item: { box } as ParsedOrderItem } : null))
         .filter((f): f is { i: number; item: ParsedOrderItem } => f !== null)
         .sort((a, b) => a.item.box.y0 - b.item.box.y0);
       const column = columnLeft ?? itemColumnLeft(found.map((f) => f.item), canvas.width);
-      const out: Array<string | null> = names.map(() => null);
       if (column === null) return out;
       const areas = photoRegions(found.map((f) => f.item), column, canvas.height);
       found.forEach((f, k) => (out[f.i] = cropPhoto(canvas, areas[k], sharp)));
@@ -342,4 +355,50 @@ export async function readOrderScreenshot(
   } finally {
     await worker.terminate();
   }
+}
+
+/** A photo's spot with a little page round it, so the crop can find the photo's own edges. */
+function around(box: Box, canvas: HTMLCanvasElement): Box {
+  const pad = Math.max(8, Math.round(Math.min(box.x1 - box.x0, box.y1 - box.y0) * 0.06));
+  return {
+    x0: Math.max(0, box.x0 - pad),
+    y0: Math.max(0, box.y0 - pad),
+    x1: Math.min(canvas.width, box.x1 + pad),
+    y1: Math.min(canvas.height, box.y1 + pad),
+  };
+}
+
+/**
+ * Where the photos are on a page. A PDF says where it draws its pictures; tiny ones (icons,
+ * logos) and ones as big as the page (a background) are left out. A screenshot is searched
+ * by its pixels on a small copy, then scaled back.
+ */
+function photoSpots(canvas: HTMLCanvasElement, lines: OcrLine[], known?: Box[]): Box[] {
+  const W = canvas.width;
+  if (known?.length) {
+    const fit = known.filter((b) => {
+      const w = b.x1 - b.x0;
+      const h = b.y1 - b.y0;
+      return Math.min(w, h) >= W * 0.05 && w < W * 0.9 && w / h < 3 && h / w < 3;
+    });
+    if (fit.length) return fit;
+  }
+  const k = Math.min(1, 480 / W);
+  const w = Math.max(1, Math.round(W * k));
+  const h = Math.max(1, Math.round(canvas.height * k));
+  const small = document.createElement('canvas');
+  small.width = w;
+  small.height = h;
+  const ctx = small.getContext('2d');
+  if (!ctx) return [];
+  ctx.drawImage(canvas, 0, 0, w, h);
+  const text = lines
+    .filter((l) => /[a-z0-9]{2}/i.test(l.text) && (l.confidence ?? 100) >= 60)
+    .map((l) => ({ x0: l.bbox.x0 * k, y0: l.bbox.y0 * k, x1: l.bbox.x1 * k, y1: l.bbox.y1 * k }));
+  return photoBlocks(ctx.getImageData(0, 0, w, h).data, w, h, text).map((b) => ({
+    x0: b.x0 / k,
+    y0: b.y0 / k,
+    x1: (b.x1 + 1) / k,
+    y1: (b.y1 + 1) / k,
+  }));
 }

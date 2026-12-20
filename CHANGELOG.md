@@ -87,6 +87,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order finds the photos on any order page, whatever the store: it looks for
+  photo-like areas (not text, buttons or lines) and gives each piece the photo beside or
+  above its name. PDFs say where they draw their pictures, so those spots are used as-is.
+  New stores and AI-read layouts get photos without store-specific code, and two pieces
+  side by side (Abercrombie returns) no longer both get the first one's photo.
+
 - Pieces that Import Order's AI fallback read (layouts the built-in reader doesn't know,
   like Nike's) now get their photo: it's cut from beside each piece's name on the page.
 - Shoe colourways ("White/Varsity Red/Sail/Black") are read in order, main colour first

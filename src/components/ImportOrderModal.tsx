@@ -23,7 +23,7 @@ import {
 } from '../lib/stores';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
 import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages, type PageLink } from '../lib/orderPdf';
-import { normalizeSize, piecesFromAI } from '../lib/orderParse';
+import { normalizeSize, piecesFromAI, type Box } from '../lib/orderParse';
 import { extractOrderPiecesWithAI, isAIConfigured } from '../lib/ai';
 import { fillMissingDetails, findDuplicates, mergeScreenshotPieces, missingDetails } from '../lib/orderMatch';
 import { useModalBehavior } from '../hooks/useModalBehavior';
@@ -193,12 +193,14 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const pageLinks: PageLink[][] = [];
     // Each PDF page drawn bigger when its photos hold more detail, to cut the photos from.
     const sharpPages: Array<string | null> = [];
+    const pagePhotos: Box[][] = [];
     const notes: string[] = [];
     for (const file of files) {
       if (!isPdfFile(file)) {
         pages.push(await blobToDataUrl(file));
         pageLinks.push([]);
         sharpPages.push(null);
+        pagePhotos.push([]);
         continue;
       }
       setProgress({ label: 'Opening the PDF…', fraction: 0.02 });
@@ -209,6 +211,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         pages.push(...pdf.pages);
         pageLinks.push(...pdf.pages.map((_, n) => pdf.links[n] ?? []));
         sharpPages.push(...pdf.pages.map((_, n) => pdf.sharp[n] ?? null));
+        pagePhotos.push(...pdf.pages.map((_, n) => pdf.photos[n] ?? []));
         if (pdf.totalPages > pdf.pages.length) {
           notes.push(`Only the first ${MAX_PDF_PAGES} of the PDF's ${pdf.totalPages} pages were read.`);
         }
@@ -230,7 +233,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         const result = await readOrderScreenshot(
           dataUrl,
           (label, fraction) => setProgress({ label: prefix + label, fraction: (i + fraction) / pages.length }),
-          sharpPages[i]
+          sharpPages[i],
+          pagePhotos[i]
         );
         texts = [texts, result.text].filter(Boolean).join('\n\n');
         // A layout the built-in reader doesn't know: ask the AI key from Settings, sending only the text.

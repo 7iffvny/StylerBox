@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOrderFile, isPdfFile, pageLinks, pageScale, photoScaleFor } from './orderPdf';
+import { isOrderFile, isPdfFile, pageLinks, pageScale, photoScaleFor, unitSquareBox } from './orderPdf';
 
 const file = (type: string, name = '') => Object.assign(new Blob(['x'], { type }), { name });
 
@@ -72,5 +72,12 @@ describe('photoScaleFor', () => {
     expect(photoScaleFor([{ width: 210, height: 260, drawnWidth: 200, drawnHeight: 248 }])).toBe(1);
     expect(photoScaleFor([{ width: 300, height: 400, drawnWidth: 600, drawnHeight: 800 }])).toBe(1);
     expect(photoScaleFor([])).toBe(1);
+  });
+});
+
+describe('unitSquareBox', () => {
+  it('places a picture where the PDF draws it, flipped right way up', () => {
+    // A 157 pt picture drawn at (40, 300) on a page the viewport flips (PDF y runs upward).
+    expect(unitSquareBox([157, 0, 0, -157, 40, 457])).toEqual({ x0: 40, y0: 300, x1: 197, y1: 457 });
   });
 });

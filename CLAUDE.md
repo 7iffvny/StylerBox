@@ -41,6 +41,7 @@ so a new model needs a new file name.
 | `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (through `stores.ts`), store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
 | `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js), plus each page's links and, when its photos hold more detail than the page shows, a sharper copy that photos are cut from |
+| `photoFinder.ts` | Finds the photos on any order page (photo-like areas, or a PDF's own picture spots) and pairs each piece with the one beside or above its text. Used first for every piece, store layout or not. |
 | `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
 | `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |

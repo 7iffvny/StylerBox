@@ -1,3 +1,4 @@
+import type { Box } from './orderParse';
 /**
  * Turns an order PDF (a receipt or order email saved as PDF) into one picture per page, so
  * each page goes through the same on-device reader as a screenshot: names, prices, photos
@@ -55,6 +56,8 @@ export interface PdfPages {
    * null when it would add nothing.
    */
   sharp: Array<string | null>;
+  /** Where each page's pictures are drawn, in its picture's pixels: the product photos are among them. */
+  photos: Box[][];
   /** Pages in the file, including any past MAX_PDF_PAGES that weren't read. */
   totalPages: number;
 }
@@ -88,6 +91,7 @@ export async function pdfToPageImages(
     const pages: string[] = [];
     const links: PageLink[][] = [];
     const sharp: Array<string | null> = [];
+    const photos: Box[][] = [];
     for (let n = 1; n <= count; n++) {
       const page = await doc.getPage(n);
       const base = page.getViewport({ scale: 1 });
@@ -98,12 +102,14 @@ export async function pdfToPageImages(
       await page.render({ canvas, viewport, background: '#FFFFFF' }).promise;
       pages.push(canvas.toDataURL('image/png'));
       links.push(await pageLinks(page, viewport).catch(() => []));
-      const extra = await embeddedPhotoScale(page, viewport.transform, pdfjs.OPS).catch(() => 1);
+      const embedded = await embeddedPhotos(page, viewport.transform, pdfjs.OPS).catch(() => ({ scale: 1, boxes: [] }));
+      const extra = embedded.scale;
+      photos.push(embedded.boxes);
       sharp.push(extra > 1 ? await renderSharp(page, viewport.scale * extra).catch(() => null) : null);
       page.cleanup();
       onPage?.(n, count);
     }
-    return { pages, links, sharp, totalPages: doc.numPages };
+    return { pages, links, sharp, photos, totalPages: doc.numPages };
   } finally {
     // Frees the document and stops its worker.
     await task.destroy();
@@ -194,10 +200,18 @@ function imageSize(page: OperatorPage, id: string): Promise<{ width?: number; he
   });
 }
 
-/** The page's photos, from its drawing instructions (each photo is drawn into a unit square). */
-async function embeddedPhotoScale(page: OperatorPage, viewportTransform: Matrix, ops: OpCodes): Promise<number> {
+/**
+ * The page's photos, from its drawing instructions (each photo is drawn into a unit square):
+ * how much sharper they could be drawn, and where each one sits on the drawn page.
+ */
+async function embeddedPhotos(
+  page: OperatorPage,
+  viewportTransform: Matrix,
+  ops: OpCodes
+): Promise<{ scale: number; boxes: Box[] }> {
   const { fnArray, argsArray } = await page.getOperatorList();
   const photos: EmbeddedPhoto[] = [];
+  const boxes: Box[] = [];
   let ctm: Matrix = [1, 0, 0, 1, 0, 0];
   const saved: Matrix[] = [];
   for (let i = 0; i < fnArray.length; i++) {
@@ -208,6 +222,7 @@ async function embeddedPhotoScale(page: OperatorPage, viewportTransform: Matrix,
     else if (fn === ops.transform) ctm = multiply(ctm, args as Matrix);
     else if (fn === ops.paintImageXObject && typeof args?.[0] === 'string') {
       const m = multiply(viewportTransform, ctm);
+      boxes.push(unitSquareBox(m));
       let [width, height] = [args[1], args[2]] as unknown[];
       if (typeof width !== 'number' || typeof height !== 'number') {
         const size = await imageSize(page, args[0]);
@@ -219,7 +234,14 @@ async function embeddedPhotoScale(page: OperatorPage, viewportTransform: Matrix,
       }
     }
   }
-  return photoScaleFor(photos);
+  return { scale: photoScaleFor(photos), boxes };
+}
+
+/** Where a picture drawn into the unit square by matrix `m` lands. */
+export function unitSquareBox(m: Matrix): Box {
+  const xs = [0, 1].flatMap((u) => [0, 1].map((v) => m[0] * u + m[2] * v + m[4]));
+  const ys = [0, 1].flatMap((u) => [0, 1].map((v) => m[1] * u + m[3] * v + m[5]));
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
 interface RenderablePage {
