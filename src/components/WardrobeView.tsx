@@ -12,6 +12,14 @@ import type { Category, Season, WardrobeItem } from '../types';
 import { CATEGORIES, CATEGORY_LABEL, PATTERN_LABEL, SEASONS } from '../lib/constants';
 import { getColorHexByName } from '../lib/vision';
 import { itemsNeedingSeasonGuess } from '../lib/seasons';
+import {
+  NO_BRAND,
+  brandOptions,
+  loadBrandFilter,
+  matchesBrand,
+  saveBrandFilter,
+  unbrandedCount,
+} from '../lib/brands';
 import { ClosetStatsView } from './ClosetStatsView';
 
 interface WardrobeViewProps {
@@ -44,6 +52,19 @@ export function WardrobeView({
   const [season, setSeason] = useState<Season | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('newest');
   const [view, setView] = useState<'pieces' | 'stats'>('pieces');
+  const [brandChoice, setBrandChoice] = useState<string>(loadBrandFilter);
+  const brands = useMemo(() => brandOptions(items), [items]);
+  const noBrandCount = useMemo(() => unbrandedCount(items), [items]);
+  // If the remembered brand is no longer in the closet, show everything.
+  const brand =
+    brandChoice === 'all' ||
+    (brandChoice === NO_BRAND ? noBrandCount > 0 : brands.some((b) => b.key === brandChoice))
+      ? brandChoice
+      : 'all';
+  const setBrand = (value: string) => {
+    setBrandChoice(value);
+    saveBrandFilter(value);
+  };
 
   const totalValue = useMemo(
     () => items.reduce((sum, i) => sum + (i.price || 0), 0),
@@ -69,6 +90,7 @@ export function WardrobeView({
           return false;
         }
         if (season !== 'all' && !item.seasons.includes(season)) return false;
+        if (!matchesBrand(item, brand)) return false;
         if (q) {
           const hay = `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${PATTERN_LABEL[item.pattern] ?? ''} ${item.notes || ''} ${item.productCode || ''} ${item.colorCode || ''} ${item.sku || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -81,7 +103,7 @@ export function WardrobeView({
         if (sort === 'leastWorn') return a.wearCount - b.wearCount;
         return b.createdAt.localeCompare(a.createdAt);
       });
-  }, [items, search, category, season, sort]);
+  }, [items, search, category, season, brand, sort]);
 
   return (
     <div>
@@ -192,6 +214,23 @@ export function WardrobeView({
           ))}
         </select>
 
+        {(brands.length > 0 || brand !== 'all') && (
+          <select
+            className="select-pill"
+            value={brand}
+            onChange={(e) => setBrand(e.target.value)}
+            aria-label="Filter by brand"
+          >
+            <option value="all">All brands</option>
+            {brands.map((b) => (
+              <option key={b.key} value={b.key}>
+                {b.label} ({b.count})
+              </option>
+            ))}
+            {noBrandCount > 0 && <option value={NO_BRAND}>No brand ({noBrandCount})</option>}
+          </select>
+        )}
+
         <select
           className="select-pill"
           value={sort}
@@ -263,6 +302,7 @@ export function WardrobeView({
                 setSearch('');
                 setCategory('all');
                 setSeason('all');
+                setBrand('all');
               }}
             >
               Clear Filters
