@@ -7,6 +7,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order names drop store notices like "This product is discontinued." or
+  "Sold out", and "AlIRism" is read as AIRism. Names already saved with a notice
+  are cleaned once.
 - Photos from an order screenshot no longer get white bands on the right and
   bottom. The cut-out used the screen's top-left pixel as the page colour, which
   is inside the photo when it sits against the screen edge, so the white page was

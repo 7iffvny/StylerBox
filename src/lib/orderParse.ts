@@ -77,9 +77,23 @@ const SIZE_TOKEN = /^(?:XXS|XS|S|M|L|XL|XXL|XXXL|[2-5]XL|OSF|OSFA|OS|O\/S|ONE\s+
 const BUTTON_TEXT =
   /\b(?:write\s+a\s+review|leave\s+a\s+review|rate\s+(?:this\s+)?(?:item|product)|reviews?|buy\s+(?:it\s+)?again|reorder|add\s+to\s+(?:cart|bag|basket|wish\s*list|favou?rites)|view\s+(?:item|product|details|order)|see\s+(?:details|item)|item\s+details|product\s+details|track\s+(?:package|order|shipment)|return\s+(?:or\s+replace\s+)?items?|start\s+a\s+return|cancel\s+item|remove|move\s+to\s+wish\s*list|save\s+for\s+later)\b/gi;
 
+/** Store notices shown on or next to a piece ("This product is discontinued.", "Sold out"). */
+const STORE_NOTICE =
+  /\b(?:this\s+(?:product|item)\s+(?:is|has\s+been)\s+(?:discontinued|sold\s+out|unavailable|no\s+longer\s+available)|(?:product\s+|item\s+)?(?:discontinued|sold\s+out|out\s+of\s+stock|no\s+longer\s+available|currently\s+unavailable)|only\s+\d+\s+left|low\s+in\s+stock|low\s+stock|final\s+sale|back\s+in\s+stock|new\s+arrival|online\s+exclusive)\b[.!:]?/gi;
+
+/** Brand words the text reader often gets wrong ("AlIRism" → "AIRism"). */
+function fixKnownWords(text: string): string {
+  return text.replace(/\bA[lI1|]{1,3}R[il1]sm\b/g, 'AIRism').replace(/\bHEATTECH\b/gi, 'HEATTECH');
+}
+
+/** Removes store notices from a saved name, leaving the rest as it was. */
+export function stripStoreNotices(name: string): string {
+  return fixKnownWords(name.replace(STORE_NOTICE, ' ')).replace(/\s+/g, ' ').replace(/^[\s.,:;|–—-]+|[\s,:;|–—-]+$/g, '').trim();
+}
+
 /** Drops button and link text from a line; empty when the line was only that. */
 export function stripButtonText(text: string): string {
-  return text.replace(BUTTON_TEXT, ' ').replace(/\s+/g, ' ').trim();
+  return stripStoreNotices(text.replace(BUTTON_TEXT, ' ')).replace(/\s+/g, ' ').trim();
 }
 
 function moneyValues(text: string): number[] {

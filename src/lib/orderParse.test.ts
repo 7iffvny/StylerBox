@@ -11,6 +11,7 @@ import {
   readField,
   readVariantLine,
   splitColor,
+  stripStoreNotices,
   type OcrLine,
 } from './orderParse';
 
@@ -393,5 +394,27 @@ describe('findMainBlock', () => {
 
   it('finds nothing on a blank area', () => {
     expect(findMainBlock(new Uint8Array(50 * 50), 50, 50)).toBeNull();
+  });
+});
+
+describe('store notices in names', () => {
+  it('drops notices like "This product is discontinued." and fixes AIRism', () => {
+    expect(stripStoreNotices('This product is discontinued. AlIRism Cotton Oversized T-Shirt | Half-Sleeve')).toBe(
+      'AIRism Cotton Oversized T-Shirt | Half-Sleeve'
+    );
+    expect(stripStoreNotices('Sold out Wide Cargo Pants')).toBe('Wide Cargo Pants');
+    expect(stripStoreNotices('Ultra Light Down Jacket - Only 2 left')).toBe('Ultra Light Down Jacket');
+    expect(stripStoreNotices('AIRism Cotton T-Shirt | Sleeveless')).toBe('AIRism Cotton T-Shirt | Sleeveless');
+  });
+
+  it('keeps notices out of imported names', () => {
+    const items = parseOrderLines([
+      L('This product is discontinued.', 386, 0),
+      L('AIRism Cotton Oversized T-Shirt | Half-Sleeve', 386, 30),
+      L('Product ID: 475355', 386, 60),
+      L('Color: 09 BLACK', 386, 90),
+      L('$14.90', 386, 120),
+    ]);
+    expect(items[0].name).toBe('AIRism Cotton Oversized T-Shirt | Half-Sleeve');
   });
 });
