@@ -11,10 +11,18 @@ import {
 } from '../lib/vision';
 import { generateId, toLocalDateKey } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
-import { fetchImageAsDataUrl, findUniqloPhoto, isUniqlo, uniqloProductUrl } from '../lib/linkImport';
-import { aeImageIdNear, aePhotoUrl, aeProductUrl, isAmericanEagle, type PageLink } from '../lib/aePhotos';
+import {
+  canFindStorePhoto,
+  findStorePhoto,
+  productLinkNear,
+  storeCodes,
+  storeFor,
+  storeForLink,
+  storeProductPage,
+  type PieceRef,
+} from '../lib/stores';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
-import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages } from '../lib/orderPdf';
+import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages, type PageLink } from '../lib/orderPdf';
 import { normalizeSize, piecesFromAI } from '../lib/orderParse';
 import { extractOrderPiecesWithAI, isAIConfigured } from '../lib/ai';
 import { fillMissingDetails, findDuplicates, mergeScreenshotPieces, missingDetails } from '../lib/orderMatch';
@@ -46,8 +54,8 @@ interface Row {
   purchasedAt: string;
   screenshotPhoto: string | null;
   storePhoto: string | null;
-  /** The store's own photo id, read off the order's product link (American Eagle). */
-  storeImageId: string;
+  /** The piece's product page, from the link beside it in an order PDF. */
+  purchaseUrl: string;
   useScreenshotPhoto: boolean;
   findingPhoto: boolean;
   /** For a piece already owned: fill in what the owned one is missing. */
@@ -60,6 +68,32 @@ type Stage = 'pick' | 'reading' | 'review';
 
 function titleCase(s: string): string {
   return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** What the store list needs to know about a row to find its photo. */
+function pieceRef(row: Row, brand: string): PieceRef {
+  return {
+    brand: brand.trim() || undefined,
+    productCode: row.productCode.trim() || undefined,
+    colorCode: row.colorCode.trim() || undefined,
+    purchaseUrl: row.purchaseUrl || undefined,
+  };
+}
+
+/**
+ * The product link and codes to save on the piece: the order's own link, or the store's page
+ * worked out from its codes, plus any codes the link gives that the order text didn't.
+ */
+function storeDetails(row: Row, brand: string) {
+  const piece = pieceRef(row, brand);
+  const store = storeFor(piece.brand) ?? storeForLink(piece.purchaseUrl);
+  const codes = store ? storeCodes(store, piece) : {};
+  return {
+    purchaseUrl: row.purchaseUrl || storeProductPage(piece),
+    storeImageId: codes.storeImageId,
+    productCode: row.productCode.trim() || codes.productCode,
+    colorCode: row.colorCode.trim() || codes.colorCode,
+  };
 }
 
 /**
@@ -82,26 +116,16 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   /**
-   * The store's own sharp photo, in place of the small one cut from the order: Uniqlo's from
-   * the product ID and colour code, American Eagle's from the product link in the PDF.
+   * The store's own sharp photo, in place of the small one cut from the order, for any store
+   * in the store list that can name it from the piece's codes or product link.
    */
   const findStorePhotos = (list: Row[], storeName: string) => {
-    if (isAmericanEagle(storeName)) {
-      for (const row of list) {
-        if (!row.storeImageId) continue;
-        updateRow(row.key, { findingPhoto: true });
-        fetchImageAsDataUrl(aePhotoUrl(row.storeImageId))
-          .then((found) => updateRow(row.key, { storePhoto: found, findingPhoto: false }))
-          .catch(() => updateRow(row.key, { findingPhoto: false }));
-      }
-      return;
-    }
-    if (!isUniqlo(storeName)) return;
     for (const row of list) {
-      if (!/^\d{6}$/.test(row.productCode)) continue;
+      const piece = pieceRef(row, storeName);
+      if (!canFindStorePhoto(piece)) continue;
       updateRow(row.key, { findingPhoto: true });
-      findUniqloPhoto({ productCode: row.productCode, colorCode: row.colorCode || undefined })
-        .then((found) => updateRow(row.key, { storePhoto: found?.dataUrl ?? null, findingPhoto: false }))
+      findStorePhoto(piece, { thorough: false })
+        .then((found) => updateRow(row.key, { storePhoto: found, findingPhoto: false }))
         .catch(() => updateRow(row.key, { findingPhoto: false }));
     }
   };
@@ -116,7 +140,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     include: boolean,
     n: number,
     purchasedAt = '',
-    storeImageId = ''
+    purchaseUrl = ''
   ): Row => ({
     key: `row_${n}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     // A piece the order says went back starts unticked.
@@ -135,7 +159,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     purchasedAt,
     screenshotPhoto: item.screenshotPhoto,
     storePhoto: null,
-    storeImageId,
+    purchaseUrl,
     useScreenshotPhoto: false,
     findingPhoto: false,
     update: true,
@@ -167,11 +191,14 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const pages: string[] = [];
     // Each page's links (PDFs only), to find the store's photo id beside each piece.
     const pageLinks: PageLink[][] = [];
+    // Each PDF page drawn bigger when its photos hold more detail, to cut the photos from.
+    const sharpPages: Array<string | null> = [];
     const notes: string[] = [];
     for (const file of files) {
       if (!isPdfFile(file)) {
         pages.push(await blobToDataUrl(file));
         pageLinks.push([]);
+        sharpPages.push(null);
         continue;
       }
       setProgress({ label: 'Opening the PDF…', fraction: 0.02 });
@@ -181,6 +208,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         );
         pages.push(...pdf.pages);
         pageLinks.push(...pdf.pages.map((_, n) => pdf.links[n] ?? []));
+        sharpPages.push(...pdf.pages.map((_, n) => pdf.sharp[n] ?? null));
         if (pdf.totalPages > pdf.pages.length) {
           notes.push(`Only the first ${MAX_PDF_PAGES} of the PDF's ${pdf.totalPages} pages were read.`);
         }
@@ -199,8 +227,10 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       const prefix = pages.length > 1 ? `Page ${i + 1} of ${pages.length}: ` : '';
       try {
         const dataUrl = pages[i];
-        const result = await readOrderScreenshot(dataUrl, (label, fraction) =>
-          setProgress({ label: prefix + label, fraction: (i + fraction) / pages.length })
+        const result = await readOrderScreenshot(
+          dataUrl,
+          (label, fraction) => setProgress({ label: prefix + label, fraction: (i + fraction) / pages.length }),
+          sharpPages[i]
         );
         texts = [texts, result.text].filter(Boolean).join('\n\n');
         // A layout the built-in reader doesn't know: ask the AI key from Settings, sending only the text.
@@ -232,7 +262,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
               !dupes[j].owned && dupes[j].repeatOf === undefined,
               earlier.length + j,
               screenshotDate,
-              aeImageIdNear(item.box, pageLinks[i] ?? []) ?? ''
+              productLinkNear(item.box, pageLinks[i] ?? []) ?? ''
             )
           )
         );
@@ -262,6 +292,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       ...(pageFailures > 0 ? [`Couldn't read ${pageFailures} of ${total} pages. The rest are below.`] : []),
     ];
     setError(problems.length ? problems.join(' ') : null);
+    // No store name in the text: the product links may say whose it is.
+    if (!storeName) storeName = newRows.map((r) => storeForLink(r.purchaseUrl)?.name).find(Boolean) ?? '';
     setStore(storeName);
     for (const row of newRows) if (!row.purchasedAt) row.purchasedAt = batchDate;
     setRows([...keptRows, ...newRows]);
@@ -302,6 +334,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const price = Number(row.price);
     const brand = store.trim();
     const colorNote = row.colorName && !row.colors.some((c) => c.toLowerCase() === row.colorName.toLowerCase());
+    const details = storeDetails(row, brand);
     return {
       id: generateId('item'),
       name: row.name.trim(),
@@ -317,15 +350,10 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       occasions: ['casual'],
       notes: colorNote ? `Color: ${[row.colorCode, row.colorName].filter(Boolean).join(' ')}` : undefined,
       price: row.price.trim() && Number.isFinite(price) ? price : undefined,
-      purchaseUrl:
-        isUniqlo(brand) && /^\d{6}$/.test(row.productCode)
-          ? uniqloProductUrl(row.productCode, row.colorCode || undefined)
-          : row.storeImageId
-            ? aeProductUrl(row.storeImageId)
-            : undefined,
-      storeImageId: row.storeImageId || undefined,
-      productCode: row.productCode.trim() || undefined,
-      colorCode: row.colorCode.trim() || undefined,
+      purchaseUrl: details.purchaseUrl,
+      storeImageId: details.storeImageId,
+      productCode: details.productCode,
+      colorCode: details.colorCode,
       sku: row.sku.trim() || undefined,
       purchasedAt: /^\d{4}-\d{2}-\d{2}$/.test(row.purchasedAt) ? row.purchasedAt : undefined,
       imageDataUrl: image,
@@ -352,16 +380,17 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const owned = duplicates[i].owned;
     if (!owned) return [];
     const price = Number(row.price);
+    const details = storeDetails(row, store);
     return missingDetails(owned, {
       brand: store.trim() || undefined,
       size: normalizeSize(row.size.trim()) || undefined,
       price: row.price.trim() && Number.isFinite(price) ? price : undefined,
       purchasedAt: row.purchasedAt || undefined,
-      productCode: row.productCode.trim() || undefined,
-      colorCode: row.colorCode.trim() || undefined,
+      productCode: details.productCode,
+      colorCode: details.colorCode,
       sku: row.sku.trim() || undefined,
-      purchaseUrl: (isUniqlo(store) && /^\d{6}$/.test(row.productCode)) || row.storeImageId ? 'link' : undefined,
-      storeImageId: row.storeImageId || undefined,
+      purchaseUrl: details.purchaseUrl,
+      storeImageId: details.storeImageId,
       hasPhoto: Boolean(photoFor(row)),
     });
   });

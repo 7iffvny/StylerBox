@@ -1,0 +1,261 @@
+// Stores whose own sharp product photos the app can fetch, and the one engine that does it.
+//
+// Each store is plain data (no code), so adding a store is one entry here, and the list can
+// later come from a server without an app update. An entry says which brand names are the
+// store, which codes on a piece name its photo (and how to read them from a product link),
+// and where the photo is, as address templates like ".../{storeImageId}_f?wid=1400".
+// A template is used only when every code it names is known and looks right.
+import type { Box } from './orderParse';
+import type { PageLink } from './orderPdf';
+import { fetchImageAsDataUrl, fetchLinkPreview, proxiedImageUrl } from './linkImport';
+
+export type CodeKey = 'productCode' | 'colorCode' | 'storeImageId';
+export type PhotoCodes = Partial<Record<CodeKey, string>>;
+
+export interface StoreSpec {
+  name: string;
+  /** Brand names that are this store (a case-insensitive pattern). */
+  brands: string;
+  /** The shape of its photos (width / height), to tell its own photo from a small crop. */
+  ratio: number;
+  /** Its image server doesn't let other sites download, so go through the free image proxy. */
+  proxy?: boolean;
+  /** What each code must look like to be used (after colorDigits is applied). */
+  codes: Partial<Record<CodeKey, string>>;
+  /** Colour codes are the last this many digits, padded with zeros ("Color: 057" → "57"). */
+  colorDigits?: number;
+  /** Product link patterns; named groups (productCode, colorCode, storeImageId) give the codes. */
+  links?: string[];
+  /** Photo addresses, best first. */
+  photos: string[];
+  /** Product page addresses; the first one whose codes are known is used. */
+  pages?: string[];
+  /** Also try the photo the product page shows (via the free link preview), if its address has this. */
+  pagePhotoMustContain?: string;
+  /** Tried last: a photo that may not be the exact colour. */
+  lastResortPhotos?: string[];
+}
+
+export const STORES: StoreSpec[] = [
+  {
+    name: 'Uniqlo',
+    brands: 'uniqlo',
+    ratio: 3 / 4,
+    codes: { productCode: '^\\d{6}$', colorCode: '^\\d{2}$' },
+    colorDigits: 2,
+    links: [
+      'uniqlo\\.com/[^?#]*/products/E?(?<productCode>\\d{6})[^?#]*(?:\\?(?:[^#]*&)?color(?:Display)?Code=(?<colorCode>\\d+))?',
+    ],
+    // Newer products have a US photo; many basics only the shared Western one.
+    photos: [
+      'https://image.uniqlo.com/UQ/ST3/us/imagesgoods/{productCode}/item/usgoods_{colorCode}_{productCode}_3x4.jpg',
+      'https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/{productCode}/item/goods_{colorCode}_{productCode}_3x4.jpg',
+    ],
+    pages: [
+      'https://www.uniqlo.com/us/en/products/E{productCode}-000/00?colorDisplayCode={colorCode}',
+      'https://www.uniqlo.com/us/en/products/E{productCode}-000/00',
+    ],
+    // A missing product's page shows a generic picture; only its own photo counts.
+    pagePhotoMustContain: '/imagesgoods/{productCode}/',
+    lastResortPhotos: [
+      'https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/{productCode}/item/goods_{productCode}_3x4.jpg',
+    ],
+  },
+  {
+    // The photo id ("KIC_" + department, class, style, colour) can't be worked out from the
+    // order, and the product pages are behind a bot check, so it's saved on the piece.
+    name: 'Abercrombie & Fitch',
+    brands: 'abercrombie|^a\\s*&\\s*f$',
+    ratio: 4 / 5,
+    proxy: true,
+    codes: { storeImageId: '^KIC_\\d{3}-\\d{4,5}-\\d{4,5}-\\d{3}$' },
+    photos: ['https://img.abercrombie.com/is/image/anf/{storeImageId}_prod1?policy=product-extra-large'],
+  },
+  {
+    // The product link on each piece in an order PDF ends in the photo id (style and colour).
+    name: 'American Eagle',
+    brands: 'american\\s*eagle|^ae$|^aerie$',
+    ratio: 1400 / 1796,
+    codes: { storeImageId: '^\\d{4}_\\d{4}_\\d{3}$' },
+    links: ['^https?://(?:www\\.)?ae\\.com/[^?#]*/p/(?:[^/?#]+/)*(?<storeImageId>\\d{4}_\\d{4}_\\d{3})(?:[/?#]|$)'],
+    photos: ['https://s7d2.scene7.com/is/image/aeo/{storeImageId}_f?wid=1400&fmt=jpeg&qlt=88'],
+    pages: ['https://www.ae.com/us/en/p/{storeImageId}'],
+  },
+];
+
+/** Photos that aren't a store's own are judged against this shape. */
+export const DEFAULT_RATIO = 3 / 4;
+
+const CODE_KEYS: CodeKey[] = ['productCode', 'colorCode', 'storeImageId'];
+
+export function storeFor(brand: string | undefined, stores = STORES): StoreSpec | undefined {
+  const name = brand?.trim();
+  if (!name) return undefined;
+  return stores.find((s) => new RegExp(s.brands, 'i').test(name));
+}
+
+/** The store a product link belongs to, by its link patterns. */
+export function storeForLink(url: string | undefined, stores = STORES): StoreSpec | undefined {
+  if (!url) return undefined;
+  return stores.find((s) => s.links?.some((p) => new RegExp(p, 'i').test(url)));
+}
+
+/** The codes a product link gives, as the store's link patterns read them. */
+export function codesFromLink(store: StoreSpec, url: string | undefined): PhotoCodes {
+  if (!url) return {};
+  for (const pattern of store.links ?? []) {
+    const groups = new RegExp(pattern, 'i').exec(url)?.groups;
+    if (!groups) continue;
+    const out: PhotoCodes = {};
+    for (const key of CODE_KEYS) if (groups[key]) out[key] = groups[key];
+    return out;
+  }
+  return {};
+}
+
+export interface PieceRef extends PhotoCodes {
+  brand?: string;
+  purchaseUrl?: string;
+}
+
+/**
+ * The piece's codes for its store, tidied and checked: the piece's own first, then any its
+ * product link gives. A code that doesn't look right for the store is left out.
+ */
+export function storeCodes(store: StoreSpec, piece: PieceRef): PhotoCodes {
+  const fromLink = codesFromLink(store, piece.purchaseUrl);
+  const out: PhotoCodes = {};
+  for (const key of CODE_KEYS) {
+    let value = (piece[key]?.trim() || fromLink[key]?.trim()) ?? '';
+    if (key === 'colorCode' && store.colorDigits && value) {
+      const digits = value.match(/\d+/)?.[0] ?? '';
+      value = digits ? digits.slice(-store.colorDigits).padStart(store.colorDigits, '0') : '';
+    }
+    const pattern = store.codes[key];
+    if (value && pattern && new RegExp(pattern).test(value)) out[key] = value;
+  }
+  return out;
+}
+
+/** The template with its codes filled in, or undefined when one it names isn't known. */
+export function fillTemplate(template: string, codes: PhotoCodes): string | undefined {
+  let missing = false;
+  const out = template.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const value = codes[key as CodeKey];
+    if (!value) missing = true;
+    return encodeURIComponent(value ?? '');
+  });
+  return missing ? undefined : out;
+}
+
+function fillAll(templates: string[] | undefined, codes: PhotoCodes): string[] {
+  return (templates ?? []).map((t) => fillTemplate(t, codes)).filter((u): u is string => Boolean(u));
+}
+
+export interface StorePhotoPlan {
+  store: StoreSpec;
+  photos: string[];
+  page?: { url: string; mustContain: string };
+  lastResort: string[];
+}
+
+/** Where to look for a piece's store photo, or null when its store or codes aren't known. */
+export function storePhotoPlan(piece: PieceRef): StorePhotoPlan | null {
+  const store = storeFor(piece.brand) ?? storeForLink(piece.purchaseUrl);
+  if (!store) return null;
+  const codes = storeCodes(store, piece);
+  const photos = fillAll(store.photos, codes);
+  const pageUrl = fillAll(store.pages, codes)[0];
+  const mustContain = store.pagePhotoMustContain && fillTemplate(store.pagePhotoMustContain, codes);
+  const plan: StorePhotoPlan = {
+    store,
+    photos,
+    page: pageUrl && mustContain ? { url: pageUrl, mustContain: decodeURIComponent(mustContain) } : undefined,
+    lastResort: fillAll(store.lastResortPhotos, codes),
+  };
+  return plan.photos.length || plan.page || plan.lastResort.length ? plan : null;
+}
+
+export function canFindStorePhoto(piece: PieceRef): boolean {
+  return storePhotoPlan(piece) !== null;
+}
+
+/** The product page for a piece, from its store's codes. */
+export function storeProductPage(piece: PieceRef): string | undefined {
+  const store = storeFor(piece.brand) ?? storeForLink(piece.purchaseUrl);
+  return store ? fillAll(store.pages, storeCodes(store, piece))[0] : undefined;
+}
+
+export interface FindOptions {
+  /**
+   * Also ask the product page (uses the free link preview's small daily allowance) and, after
+   * that, a photo that may not be the exact colour. Off when importing, where the order's own
+   * photo is the better fallback.
+   */
+  thorough?: boolean;
+}
+
+/** Downloads the piece's store photo, trying each place in turn. Null when none has it. */
+export async function findStorePhoto(piece: PieceRef, { thorough = true }: FindOptions = {}): Promise<string | null> {
+  const plan = storePhotoPlan(piece);
+  if (!plan) return null;
+  const download = (url: string) => fetchImageAsDataUrl(plan.store.proxy ? proxiedImageUrl(url) : url);
+  for (const url of plan.photos) {
+    const photo = await download(url);
+    if (photo) return photo;
+  }
+  if (!thorough && plan.photos.length) return null;
+  if (thorough && plan.page) {
+    const preview = await fetchLinkPreview(plan.page.url);
+    if (preview?.imageUrl?.includes(plan.page.mustContain)) {
+      const shown = await fetchImageAsDataUrl(preview.imageUrl);
+      if (shown) return shown;
+    }
+  }
+  for (const url of plan.lastResort) {
+    const photo = await download(url);
+    if (photo) return photo;
+  }
+  return null;
+}
+
+/**
+ * Parts of a store link that mean it's not a product page (account, help, tracking…). Whole
+ * parts only, so "track-pant" or "return-to-sender-tee" still count as products.
+ */
+const NOT_A_PRODUCT =
+  /^(?:my-?account|account|help|returns?|return-policy|track(?:ing|detail)?|reviews?|write-a-review|favou?rites|wish-?list|log-?in|sign-?in|cart|checkout|rewards|settings|privacy(?:-policy)?|terms(?:-and-conditions)?|[\w-]*refer-a-friend|mobile-app|purchase-history|order-?history|unsubscribe|preferences)$/i;
+const NOT_A_STORE = /facebook|instagram|pinterest|tiktok|snapchat|twitter|x\.com|youtube|substack|narvar|syf\.com|apple\.com|google\.com/i;
+
+/** A web link that could be a product page. */
+export function isProductLink(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (!/^https?:$/.test(parsed.protocol) || NOT_A_STORE.test(parsed.hostname)) return false;
+  const parts = parsed.pathname.split('/').filter(Boolean);
+  // A product page's address names it: a slug or id ("boxy-tee-62973330", "0123_5477_342").
+  // Home pages ("/us/en", "/shop/us") don't.
+  if (!parts.some((part) => part.length >= 5 && /[-_\d]/.test(part))) return false;
+  return !parts.some((part) => NOT_A_PRODUCT.test(part));
+}
+
+/**
+ * The product link beside a piece read off an order page. Order emails and PDFs link each
+ * piece's photo and name to its page; the link covering most of the piece's text wins, and
+ * one a known store can read wins over one it can't.
+ */
+export function productLinkNear(box: Box, links: PageLink[], stores = STORES): string | undefined {
+  let best: { url: string; score: number } | undefined;
+  for (const link of links) {
+    if (!isProductLink(link.url)) continue;
+    const overlap = Math.min(box.y1, link.bottom) - Math.max(box.y0, link.top);
+    if (overlap <= 0) continue;
+    const score = overlap + (storeForLink(link.url, stores) ? 1e6 : 0);
+    if (!best || score > best.score) best = { url: link.url, score };
+  }
+  return best?.url;
+}

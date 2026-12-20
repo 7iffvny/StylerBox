@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOrderFile, isPdfFile, pageLinks, pageScale } from './orderPdf';
+import { isOrderFile, isPdfFile, pageLinks, pageScale, photoScaleFor } from './orderPdf';
 
 const file = (type: string, name = '') => Object.assign(new Blob(['x'], { type }), { name });
 
@@ -54,5 +54,23 @@ describe('pageLinks', () => {
     expect(await pageLinks(page, viewport)).toEqual([
       { url: 'https://www.ae.com/us/en/p/0123_5477_342', top: 1376, bottom: 1400 },
     ]);
+  });
+});
+
+describe('photoScaleFor', () => {
+  it("draws the page big enough to show a photo's full detail", () => {
+    // A real AE / Abercrombie order: 200 x 260 photos drawn at 155 x 201.
+    expect(photoScaleFor([{ width: 200, height: 260, drawnWidth: 155, drawnHeight: 201 }])).toBeCloseTo(1.29, 2);
+  });
+
+  it('ignores icons, and never more than doubles the page', () => {
+    expect(photoScaleFor([{ width: 112, height: 112, drawnWidth: 25, drawnHeight: 25 }])).toBe(1);
+    expect(photoScaleFor([{ width: 800, height: 1000, drawnWidth: 210, drawnHeight: 263 }])).toBe(2);
+  });
+
+  it('leaves pages alone when the gain is small or the photos are already shown full size', () => {
+    expect(photoScaleFor([{ width: 210, height: 260, drawnWidth: 200, drawnHeight: 248 }])).toBe(1);
+    expect(photoScaleFor([{ width: 300, height: 400, drawnWidth: 600, drawnHeight: 800 }])).toBe(1);
+    expect(photoScaleFor([])).toBe(1);
   });
 });

@@ -1,36 +1,21 @@
 // Fixes for photos already in the closet: trimming the white strips left around photos
 // cropped from order screenshots, and swapping small screenshot photos for the store's own
-// sharp photo: Uniqlo's found from the Product ID and Color Code, Abercrombie's from the
-// photo id saved on the piece, American Eagle's from the id its order PDF linked.
+// sharp photo, found by the store list in stores.ts from the piece's codes or product link.
 import type { WardrobeItem } from '../types';
-import { anfPhotoUrl, isAbercrombie, isAnfImageId } from './anfPhotos';
-import { AE_RATIO, aePhotoUrl, isAeImageId, isAmericanEagle } from './aePhotos';
 import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './vision';
-import {
-  fetchImageAsDataUrl,
-  fetchLinkPreview,
-  proxiedImageUrl,
-  linkPreviewLimitReached,
-  isUniqlo,
-  findUniqloPhoto,
-  uniqloProductUrl,
-} from './linkImport';
+import { linkPreviewLimitReached } from './linkImport';
+import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLink } from './stores';
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
 export const SMALL_PHOTO_PX = 700;
 
-/** Uniqlo's photos are all 3:4 (width / height); Abercrombie's are 4:5; American Eagle's 0.78. */
-const UNIQLO_RATIO = 3 / 4;
-const ANF_RATIO = 4 / 5;
-
-/** The shape of the store's photos for this piece's brand. */
+/** The shape of the store's photos for this piece (3:4 when its store isn't known). */
 export function storeRatio(item: WardrobeItem): number {
-  if (isAmericanEagle(item.brand)) return AE_RATIO;
-  return isAbercrombie(item.brand) ? ANF_RATIO : UNIQLO_RATIO;
+  return (storeFor(item.brand) ?? storeForLink(item.purchaseUrl))?.ratio ?? DEFAULT_RATIO;
 }
 
 /** True when a photo has the store photo's shape (3:4 unless given), give or take a pixel or two. */
-export function isStoreShaped(width: number, height: number, ratio = UNIQLO_RATIO): boolean {
+export function isStoreShaped(width: number, height: number, ratio = DEFAULT_RATIO): boolean {
   return width > 0 && height > 0 && Math.abs(width / height - ratio) <= 0.012;
 }
 
@@ -108,31 +93,9 @@ export async function trimItemPhoto(item: WardrobeItem): Promise<WardrobeItem | 
   };
 }
 
-/** True when the store's own photo can be found from the piece's codes or saved photo id. */
+/** True when the store's own photo can be found from the piece's codes, photo id or product link. */
 export function canFetchStorePhoto(item: WardrobeItem): boolean {
-  if (isAbercrombie(item.brand)) return isAnfImageId(item.storeImageId);
-  if (isAmericanEagle(item.brand)) return isAeImageId(item.storeImageId);
-  return isUniqlo(item.brand) && /^\d{6}$/.test(item.productCode?.trim() ?? '');
-}
-
-/**
- * Downloads Uniqlo's photo for a product: the exact colour first, then whatever photo the
- * product page shows (read through the free link-preview helper), then the shared photo.
- */
-export async function findStorePhoto(productCode: string, colorCode?: string): Promise<string | null> {
-  const color = colorCode?.trim().match(/\d{1,3}/)?.[0]?.slice(-2);
-  if (color) {
-    const exact = await findUniqloPhoto({ productCode, colorCode: color });
-    if (exact) return exact.dataUrl;
-  }
-  const preview = await fetchLinkPreview(uniqloProductUrl(productCode, color));
-  // Only trust the page's photo when it's this product's own (a missing product's page
-  // shows a generic picture).
-  if (preview?.imageUrl && preview.imageUrl.includes(`/imagesgoods/${productCode}/`)) {
-    const shown = await fetchImageAsDataUrl(preview.imageUrl);
-    if (shown) return shown;
-  }
-  return (await findUniqloPhoto({ productCode }))?.dataUrl ?? null;
+  return canFindStorePhoto(item);
 }
 
 export interface StorePhotoResult {
@@ -147,7 +110,10 @@ const MISSED_KEY = 'stylerbox_store_photo_missed_v2';
 
 /** The codes a lookup was tried with, so a miss is only retried once the codes change. */
 function missKey(item: WardrobeItem): string {
-  return `${item.id}|${item.productCode?.trim() ?? ''}|${item.colorCode?.trim() ?? ''}`;
+  const base = `${item.id}|${item.productCode?.trim() ?? ''}|${item.colorCode?.trim() ?? ''}`;
+  // Pieces with a photo id or product link are keyed on those too, so a new one gets a new try.
+  const extra = [item.storeImageId?.trim(), item.purchaseUrl?.trim()].filter(Boolean).join('|');
+  return extra ? `${base}|${extra}` : base;
 }
 
 function loadMissed(): Set<string> {
@@ -232,12 +198,7 @@ export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<Wardr
  */
 export async function fetchStorePhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
   if (!canFetchStorePhoto(item)) return null;
-  const photo = isAbercrombie(item.brand)
-    ? // Abercrombie's server doesn't allow other sites, so go straight through the free proxy.
-      await fetchImageAsDataUrl(proxiedImageUrl(anfPhotoUrl(item.storeImageId!)))
-    : isAmericanEagle(item.brand)
-      ? await fetchImageAsDataUrl(aePhotoUrl(item.storeImageId!))
-      : await findStorePhoto(item.productCode!.trim(), item.colorCode);
+  const photo = await findStorePhoto(item);
   if (!photo) return null;
   const next = await dataUrlToProcessedImages(photo);
   return {

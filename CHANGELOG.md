@@ -73,6 +73,18 @@ All notable changes to StylerBox are documented here. Format loosely follows
 - Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's
   details.
 
+### Changed
+
+- The stores the app fetches sharp photos from (Uniqlo, Abercrombie & Fitch, American Eagle)
+  are now one list read by one shared engine, instead of separate code per store. Adding a
+  store is one entry.
+- Order imports save each piece's product link, whatever the store, so pieces can get
+  sharp photos later once their store is supported, without importing again. A missing store
+  name is also worked out from those links.
+- Photos cut from an order PDF are cut from a sharper copy of the page when the PDF holds
+  them at a bigger size than it shows (about 30% more detail on Abercrombie and American Eagle
+  orders).
+
 ### Fixed
 
 - American Eagle and Aerie orders imported from a PDF now get the store's own sharp photo
