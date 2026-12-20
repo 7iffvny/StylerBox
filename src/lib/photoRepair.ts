@@ -15,6 +15,14 @@ import {
 /** Photos narrower than this look soft on a phone's sharp screen. */
 export const SMALL_PHOTO_PX = 700;
 
+/** Uniqlo's photos are all 3:4 (width / height). */
+const STORE_RATIO = 3 / 4;
+
+/** True when a photo has the store photo's 3:4 shape, give or take a pixel or two of rounding. */
+export function isStoreShaped(width: number, height: number): boolean {
+  return width > 0 && height > 0 && Math.abs(width / height - STORE_RATIO) <= 0.012;
+}
+
 const CHECKED_KEY = 'stylerbox_photo_checked_v3';
 const DROP_KEY = 'stylerbox_store_photo_originals_dropped_v1';
 
@@ -75,6 +83,9 @@ function isStoredPhoto(url: string | undefined): url is string {
 export async function trimItemPhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
   if (!isStoredPhoto(item.imageDataUrl)) return null;
   const img = await loadImageElement(item.imageDataUrl);
+  // A whole store photo has no page border to trim. Older trims cut into the light backdrop
+  // of these and shaved strips off the garment, so leave them alone.
+  if (canFetchStorePhoto(item) && isStoreShaped(img.naturalWidth, img.naturalHeight)) return null;
   if (!photoTrimBox(img)) return null;
   const next = await dataUrlToProcessedImages(item.imageDataUrl);
   return {
@@ -181,14 +192,19 @@ export async function fetchStorePhotos(
   return { updated, missing, later };
 }
 
-/** Uniqlo pieces whose photo is small (usually cut from an order screenshot). */
+/**
+ * Uniqlo pieces whose photo should be swapped for the store's: small ones (usually cut from
+ * an order screenshot), and ones that aren't the store photo's 3:4 shape any more because a
+ * strip was cut off them.
+ */
 export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<WardrobeItem[]> {
   const out: WardrobeItem[] = [];
   for (const item of items) {
     if (!canFetchStorePhoto(item) || !isStoredPhoto(item.imageDataUrl) || storePhotoMissed(item)) continue;
     try {
       const img = await loadImageElement(item.imageDataUrl);
-      if (Math.max(img.naturalWidth, img.naturalHeight) < SMALL_PHOTO_PX) out.push(item);
+      const small = Math.max(img.naturalWidth, img.naturalHeight) < SMALL_PHOTO_PX;
+      if (small || !isStoreShaped(img.naturalWidth, img.naturalHeight)) out.push(item);
     } catch {
       // A photo that won't load can't be judged; leave it.
     }

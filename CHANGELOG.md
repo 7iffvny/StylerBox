@@ -23,11 +23,16 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
+- Closet cards and the piece view are 3:4, the shape of store photos, so model
+  shots keep their heads and pants keep their hems.
 - Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's
   details.
 
 ### Fixed
 
+- Photos that older edge trims had shaved a strip off (pants cut off at one side,
+  narrow model shots) are offered in "Get sharp photos" to swap back to the whole
+  store photo, and the edge trim no longer touches whole store photos at all.
 - The white band on the right (and sometimes the bottom) of photos is really gone
   now, including on pieces already in the closet. The edge trim gave up when the
   bottom of the photo was half garment, half backdrop, and that also stopped it

@@ -569,7 +569,8 @@ img {
 
 .item-image-wrap {
   position: relative;
-  aspect-ratio: 1 / 1;
+  /* Store photos are 3:4, so they show whole: no cut-off heads or hems. */
+  aspect-ratio: 3 / 4;
   background: var(--surface-muted);
   overflow: hidden;
 }
@@ -865,7 +866,7 @@ img {
   overflow: hidden;
   background: var(--surface-muted);
   border: 1px solid var(--border);
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 3 / 4;
 }
 
 .preview-box img {

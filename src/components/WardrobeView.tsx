@@ -210,7 +210,7 @@ export function WardrobeView({
               ) : (
                 <>
                   {smallStorePhotos.length === 1 ? '1 Uniqlo piece has' : `${smallStorePhotos.length} Uniqlo pieces have`} a
-                  small, blurry photo from a screenshot. Swap in Uniqlo's own sharp photo, found by
+                  small, blurry or cut-off photo. Swap in Uniqlo's own sharp photo, found by
                   Product ID and Color Code. It replaces the old photo to save space.
                 </>
               )}

@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeItem } from '../test/factories';
+
+// jsdom can't decode photos, so each test says what size the photo is and where the edge
+// trim would cut.
+const photo = { width: 0, height: 0, trimBox: null as null | { x: number; y: number; w: number; h: number } };
+vi.mock('./vision', () => ({
+  loadImageElement: async () => ({ naturalWidth: photo.width, naturalHeight: photo.height }),
+  photoTrimBox: () => photo.trimBox,
+  dataUrlToProcessedImages: async () => ({
+    imageDataUrl: 'data:image/jpeg;base64,trimmed',
+    thumbnailDataUrl: 'data:image/jpeg;base64,trimmed-thumb',
+    fingerprint: { hist: [], avgColor: [0, 0, 0], dominantHex: '#000000', aspect: 1 },
+  }),
+}));
+
+const { findSmallStorePhotos, isStoreShaped, trimItemPhoto } = await import('./photoRepair');
+
+const uniqlo = (overrides = {}) =>
+  makeItem({
+    brand: 'Uniqlo',
+    productCode: '475759',
+    colorCode: '09',
+    imageDataUrl: 'data:image/jpeg;base64,photo',
+    ...overrides,
+  });
+
+beforeEach(() => {
+  localStorage.clear();
+  photo.width = 0;
+  photo.height = 0;
+  photo.trimBox = null;
+});
+
+describe('isStoreShaped', () => {
+  it('accepts 3:4 photos with rounding, and nothing cut narrower or shorter', () => {
+    expect(isStoreShaped(1000, 1333)).toBe(true);
+    expect(isStoreShaped(302, 403)).toBe(true);
+    expect(isStoreShaped(675, 900)).toBe(true);
+    // Real photos from the closet that had a strip cut off.
+    expect(isStoreShaped(424, 654)).toBe(false);
+    expect(isStoreShaped(914, 1333)).toBe(false);
+    expect(isStoreShaped(527, 900)).toBe(false);
+    expect(isStoreShaped(675, 876)).toBe(false);
+    expect(isStoreShaped(0, 0)).toBe(false);
+  });
+});
+
+describe('trimItemPhoto', () => {
+  it("never trims a whole store photo, even when the trim thinks its backdrop is a border", async () => {
+    photo.width = 1000;
+    photo.height = 1333;
+    photo.trimBox = { x: 86, y: 0, w: 914, h: 1333 };
+    expect(await trimItemPhoto(uniqlo())).toBeNull();
+  });
+
+  it('still trims a screenshot crop with a white band', async () => {
+    photo.width = 340;
+    photo.height = 403;
+    photo.trimBox = { x: 0, y: 0, w: 302, h: 403 };
+    const trimmed = await trimItemPhoto(uniqlo());
+    expect(trimmed?.imageDataUrl).toBe('data:image/jpeg;base64,trimmed');
+  });
+
+  it('still trims 3:4 photos of pieces that have no store photo to fall back on', async () => {
+    photo.width = 1000;
+    photo.height = 1333;
+    photo.trimBox = { x: 0, y: 40, w: 1000, h: 1293 };
+    expect(await trimItemPhoto(makeItem({ brand: 'Zara', imageDataUrl: 'data:image/jpeg;base64,photo' }))).not.toBeNull();
+  });
+});
+
+describe('findSmallStorePhotos', () => {
+  it('offers photos that had a strip cut off, not just small ones', async () => {
+    photo.width = 914;
+    photo.height = 1333;
+    expect(await findSmallStorePhotos([uniqlo()])).toHaveLength(1);
+  });
+
+  it('leaves big, whole store photos alone', async () => {
+    photo.width = 1000;
+    photo.height = 1333;
+    expect(await findSmallStorePhotos([uniqlo()])).toHaveLength(0);
+  });
+
+  it('still offers small ones', async () => {
+    photo.width = 302;
+    photo.height = 403;
+    expect(await findSmallStorePhotos([uniqlo()])).toHaveLength(1);
+  });
+});
