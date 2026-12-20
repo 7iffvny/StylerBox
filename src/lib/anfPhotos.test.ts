@@ -13,6 +13,8 @@ describe('anfPhotos', () => {
   it('accepts only whole KIC ids', () => {
     expect(isAnfImageId('KIC_118-5127-00264-336')).toBe(true);
     expect(isAnfImageId('KIC_124-26912-01050-205')).toBe(true);
+    // The Relaxed Essential Tee's style number has 4 digits.
+    expect(isAnfImageId('KIC_124-8885-0146-100')).toBe(true);
     expect(isAnfImageId('118-293-00264-336')).toBe(false);
     expect(isAnfImageId('KIC_118-5127-00264')).toBe(false);
     expect(isAnfImageId(undefined)).toBe(false);

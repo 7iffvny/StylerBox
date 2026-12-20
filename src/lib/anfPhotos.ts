@@ -4,7 +4,7 @@
 // are behind a bot check. So the id is saved on the piece, and the photo fetched from it.
 
 /** "KIC_" + department, class, style and colour, like KIC_118-5127-00264-336. */
-const KIC = /^KIC_\d{3}-\d{4,5}-\d{5}-\d{3}$/;
+const KIC = /^KIC_\d{3}-\d{4,5}-\d{4,5}-\d{3}$/;
 
 export function isAbercrombie(brand: string | undefined): boolean {
   return /abercrombie|^a\s*&\s*f$/i.test(brand?.trim() ?? '');

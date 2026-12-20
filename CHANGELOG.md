@@ -50,6 +50,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Get sharp photos accepts Abercrombie photo ids with a 4-digit style number, like the
+  Relaxed Essential Tee's.
 - Import Order no longer marks a piece as already owned when its SKU differs from the
   owned piece's (a Dark Coffee tee was taken for the Brown one of the same name and size).
 - Import Order reads Abercrombie's order-confirmation emails: prices written as
