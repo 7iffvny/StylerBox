@@ -37,7 +37,7 @@ so a new model needs a new file name.
 | --- | --- |
 | `db.ts` | IndexedDB storage and backups. Writes fire `dataEvents` so sync notices them. |
 | `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints and duplicate matching |
-| `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" Uniqlo swap, store-photo misses |
+| `photoRepair.ts` / `anfPhotos.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (Uniqlo by codes, Abercrombie by `storeImageId`), store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
 | `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js) |
 | `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
@@ -87,5 +87,10 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
   `wardrobe_records` and the private bucket `photos` are owner-only through RLS. The schema is in
   `supabase/schema.sql` and the guide is in `docs/cloud-sync.md`. Keep photos small, because free
   storage is tight.
+- **Abercrombie photos:** `img.abercrombie.com/is/image/anf/{KIC}_prod1?policy=product-extra-large`
+  is open, but sends no usable CORS header, so go through weserv. The KIC's middle number can't be
+  worked out from the order's Store Item number (125-294-00426-900 is KIC_125-6294-00426-900), and
+  product pages and `/api/bff` are behind a bot check (Microlink needs its paid plan there), so the
+  id is saved on the piece as `storeImageId`. The order PDF links each piece to its product page.
 - **Open-Meteo:** free and needs no key. **Tesseract.js** and the **U²-Net** model are
   self-hosted at build time by `scripts/`.

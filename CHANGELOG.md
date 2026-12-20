@@ -7,6 +7,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- "Get sharp photos" and the Store photo button work for Abercrombie & Fitch pieces
+  too, once a piece has its store photo id (`storeImageId`, like
+  `KIC_118-5127-00264-336`). The photo comes from Abercrombie's open image server
+  through the free weserv proxy, at 1000 x 1250, in place of the blurry crop from
+  an order.
 - Import Order reads PDFs too: a receipt or order email saved as a PDF. Each page
   is turned into a picture on the device and read like a screenshot, so names,
   prices, photos and the order date come out the same way. Up to 10 pages. Uses
