@@ -550,3 +550,32 @@ Return ONLY a JSON object: { "tips": ["tip 1", "tip 2"] }`;
   if (!tips.length) throw new Error('No tips came back. Try again.');
   return tips;
 }
+
+/**
+ * Pulls the pieces out of the text read from an order screenshot, for layouts the built-in
+ * reader doesn't know. Sends only that text, never the screenshot.
+ */
+export async function extractOrderPiecesWithAI(orderText: string, settings: AppSettings): Promise<unknown[]> {
+  const prompt = `Below is text read (with OCR, so it may have stray characters) from a screenshot of an online clothing order or product page.
+List each clothing, shoe or accessory piece in it. Ignore buttons, shipping, discounts, totals, dates, ratings and descriptions.
+Return ONLY a JSON object:
+{ "pieces": [ {
+  "name": "the product name only, no store buttons or stray characters",
+  "productCode": "product ID or style number if shown, else omit",
+  "sku": "SKU if shown, else omit",
+  "colorCode": "numeric color code if shown (e.g. 69 in '69 NAVY'), else omit",
+  "colorName": "color as written, else omit",
+  "size": "size as written, else omit",
+  "price": number price paid for one, else omit,
+  "quantity": number, else omit,
+  "category": one of ${JSON.stringify(VALID_CATEGORIES)},
+  "subcategory": a short garment type like "Hat", "Jeans", "Hoodie", "Sneakers"
+} ] }
+Text:
+"""
+${orderText.slice(0, 6000)}
+"""`;
+  const raw = await callVisionAI(settings, prompt, []);
+  const parsed = extractJsonObject<{ pieces?: unknown }>(raw);
+  return Array.isArray(parsed.pieces) ? parsed.pieces : [];
+}

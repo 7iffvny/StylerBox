@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, FileText, Loader2, Upload, X } from 'lucide-react';
-import type { Category, WardrobeItem } from '../types';
+import type { AppSettings, Category, WardrobeItem } from '../types';
 import { CATEGORIES, NAMED_COLORS, SUBCATEGORIES } from '../lib/constants';
 import {
   blobToDataUrl,
@@ -13,11 +13,14 @@ import { generateId } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
 import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
+import { normalizeSize, piecesFromAI } from '../lib/orderParse';
+import { extractOrderPiecesWithAI, isAIConfigured } from '../lib/ai';
 import { findDuplicates, mergeScreenshotPieces } from '../lib/orderMatch';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface ImportOrderModalProps {
   existingItems: WardrobeItem[];
+  settings: AppSettings;
   onSave: (items: WardrobeItem[]) => Promise<void> | void;
   onClose: () => void;
 }
@@ -51,7 +54,7 @@ function titleCase(s: string): string {
  * Add several pieces at once from a screenshot of an online order. The text is read on the
  * device, each piece gets its own editable card, and nothing is saved until "Add".
  */
-export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrderModalProps) {
+export function ImportOrderModal({ existingItems, settings, onSave, onClose }: ImportOrderModalProps) {
   useModalBehavior(onClose);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>('pick');
@@ -80,6 +83,8 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
 
   const [overlapCount, setOverlapCount] = useState(0);
   const [screenshotCount, setScreenshotCount] = useState(0);
+  const [aiReadCount, setAiReadCount] = useState(0);
+  const aiReady = isAIConfigured(settings);
 
   const toRow = (item: ReadOrderResult['items'][number], include: boolean, n: number): Row => ({
     key: `row_${n}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -116,6 +121,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
     let texts = append ? readText : '';
     let overlaps = append ? overlapCount : 0;
     let failed = 0;
+    let aiReads = 0;
     const newRows: Row[] = [];
     setStage('reading');
     for (let i = 0; i < files.length; i++) {
@@ -126,6 +132,19 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
           setProgress({ label: prefix + label, fraction: (i + fraction) / files.length })
         );
         texts = [texts, result.text].filter(Boolean).join('\n\n');
+        // A layout the built-in reader doesn't know: ask the AI key from Settings, sending only the text.
+        if (!result.items.length && aiReady && result.text.trim()) {
+          setProgress({ label: `${prefix}Asking AI to sort out this layout…`, fraction: (i + 0.97) / files.length });
+          try {
+            const pieces = piecesFromAI(await extractOrderPiecesWithAI(result.text, settings), result.text);
+            if (pieces.length) {
+              result.items = pieces.map((p) => ({ ...p, screenshotPhoto: null }));
+              aiReads++;
+            }
+          } catch (err) {
+            console.warn('AI order reading failed', err);
+          }
+        }
         if (!storeName && result.store) storeName = result.store;
         // Where screenshots overlap, a piece already read from an earlier one is counted once.
         const earlier = [...keptRows, ...newRows];
@@ -144,6 +163,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
     setReadText(texts);
     setOverlapCount(overlaps);
     setScreenshotCount((c) => (append ? c : 0) + files.length - failed);
+    setAiReadCount((c) => (append ? c : 0) + aiReads);
     if (failed === files.length && !append) {
       setError(
         files.length > 1
@@ -166,6 +186,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
     setReadText('');
     setOverlapCount(0);
     setScreenshotCount(0);
+    setAiReadCount(0);
     setError(null);
     setStage('pick');
   };
@@ -204,7 +225,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
       category: row.category,
       subcategory: row.subcategory,
       brand: brand || undefined,
-      size: row.size.trim() || undefined,
+      size: normalizeSize(row.size.trim()) || undefined,
       colors,
       primaryHex,
       pattern: 'solid',
@@ -334,6 +355,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                 <div>
                   Couldn't find any pieces in that screenshot. It works best when each piece shows its name with
                   details like Color, Size or a price under it. Try a closer, sharper screenshot.
+                  {!aiReady && ' Adding a free Gemini key in Settings lets AI sort out layouts the app doesn\'t know.'}
                 </div>
               </div>
               {readText && (
@@ -354,6 +376,12 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                 <div className="text-sm">
                   Found <strong>{rows.length}</strong> {rows.length === 1 ? 'piece' : 'pieces'}
                   {screenshotCount > 1 ? ` in ${screenshotCount} screenshots` : ''}. Check the details, then add.
+                  {aiReadCount > 0 && (
+                    <div className="text-xs muted" style={{ marginTop: 3 }}>
+                      Sorted out with your AI key from Settings (only the text was sent, not the screenshot). Double-check
+                      the details.
+                    </div>
+                  )}
                   {overlapCount > 0 && (
                     <div className="text-xs muted" style={{ marginTop: 3 }}>
                       {overlapCount} {overlapCount === 1 ? 'piece was' : 'pieces were'} in more than one screenshot and{' '}

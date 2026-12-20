@@ -1,5 +1,6 @@
 import type { Category } from '../types';
 import { extractColorsFromText, guessCategoryAndSub } from './catalogSearch';
+import { SUBCATEGORIES } from './constants';
 
 /**
  * Turns the text read from an order screenshot (an order email, a "My orders" page, a receipt)
@@ -59,7 +60,15 @@ const TOTAL = /\b(?:sub\s*total|total|amount)\b/i;
 const MONEY = /(?:[$£€]|USD\s?|\bS(?=\d{1,4}\.\d{2}\b))\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)/g;
 const BARE_PRICE = /^\s*(\d{1,4}\.\d{2})\s*$/;
 /** Order-level lines that are never part of a piece. */
-const SKIP = /\b(shipping|delivery|tax|discount|savings|promo|coupon|order\s*(?:number|no\.?|#|date|summary)|payment|billing|tracking|estimated|return)\b/i;
+const SKIP = /\b(shipping|delivery|tax|discount|savings|promo|coupon|order\s*(?:number|no\.?|#|date|summary)|payment|billing|tracking|estimated|return|sitewide)\b|\d+\s*%\s*off\b|\(\s*-\s*[$£€]/i;
+/** Dates like "Dec 04, 2024" or "12/04/2024". */
+const DATE = /^\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{2,4})\s*$/i;
+/** Breadcrumbs at the top of a product page: "Home / Hats". */
+const BREADCRUMB = /^\s*home\s*[/>›]/i;
+/** A store's own SKU on a line of its own, e.g. '47's "B-RGW17GWS-BKD". */
+const BARE_SKU = /^\s*((?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9]{1,6}(?:-[A-Z0-9]{2,12}){1,3})\s*$/;
+/** Sizes as stores write them in variant lines. */
+const SIZE_TOKEN = /^(?:XXS|XS|S|M|L|XL|XXL|XXXL|[2-5]XL|OSF|OSFA|OS|O\/S|ONE\s+SIZE(?:\s+FITS\s+(?:ALL|MOST))?|\d{1,2}(?:\.\d)?|\d{2}\s*[WX]\s*\d{2}|(?:MEN|WOMEN|KIDS)\s+(?:XXS|XS|S|M|L|XL|XXL))$/i;
 
 /**
  * Button and link text that order pages show around a piece ("WRITE A REVIEW", "Buy it again").
@@ -94,7 +103,11 @@ export function readField(text: string): { field: Field; value: string } | null 
   if ((m = t.match(PRODUCT_CODE))) return { field: 'productCode', value: m[1].toUpperCase() };
   if ((m = t.match(QUANTITY))) return { field: 'quantity', value: m[1] };
   if ((m = t.match(COLOR))) return { field: 'color', value: tidy(m[1]) };
-  if ((m = t.match(SIZE)) && !/size\s*guide|size\s*chart/i.test(t)) return { field: 'size', value: tidy(m[1] ?? m[2] ?? '') };
+  if ((m = t.match(SIZE))) {
+    const value = tidy((m[1] ?? m[2] ?? '').replace(/\bsize\s*(?:guide|chart)\b/gi, ''));
+    if (value) return { field: 'size', value };
+  }
+  if ((m = t.match(BARE_SKU))) return { field: 'sku', value: m[1] };
   if (TOTAL.test(t) && moneyValues(t).length) return { field: 'total', value: String(moneyValues(t)[0]) };
   // A price on its own line ("$19.90", "Price: $19.90", or a sale "$29.90 $19.90").
   if ((m = t.match(BARE_PRICE))) return { field: 'price', value: String(Number(m[1])) };
@@ -103,6 +116,35 @@ export function readField(text: string): { field: Field; value: string } | null 
     return { field: 'price', value: String(Math.min(...prices)) };
   }
   return null;
+}
+
+export interface VariantLine {
+  name?: string;
+  size: string;
+  color: string;
+}
+
+/**
+ * Order lines that give size and colour with slashes instead of labels:
+ *   "NEW YORK YANKEES '47 CLEAN UP - OSF / BLACK/WHITE / A"  (name - size / colour / style)
+ *   "OSF / BLACK / A"                                        (size / colour / style)
+ */
+export function readVariantLine(text: string): VariantLine | null {
+  const t = text.trim();
+  const withName = t.match(/^(.+?)\s+[-–—]\s+([^/]{1,20}?)\s*\/\s*([^/]+?(?:\/[^/\s][^/]*?)?)(?:\s*\/\s*[A-Z0-9]{1,4})?\s*$/i);
+  if (withName && SIZE_TOKEN.test(withName[2].trim()) && /[a-z]{3}/i.test(withName[1])) {
+    return { name: withName[1].trim(), size: withName[2].trim(), color: tidy(withName[3]) };
+  }
+  // The reader can add a stray letter in front from the photo ("D OSF / BLACK /A").
+  const bare = t.match(/^(?:\S\s+)?([^/]{1,20}?)\s*\/\s*([A-Za-z][A-Za-z ]{1,30}?(?:\/[A-Za-z][A-Za-z ]*?)?)\s*(?:\/\s*[A-Z0-9]{1,4})?\s*$/i);
+  if (bare && SIZE_TOKEN.test(bare[1].trim())) return { size: bare[1].trim(), color: tidy(bare[2]) };
+  return null;
+}
+
+/** "OSF", "O/S" and "One Size Fits All" all mean one size. */
+export function normalizeSize(size: string | undefined): string | undefined {
+  if (!size) return undefined;
+  return /^(?:osfa?|os|o\/s|one\s+size(?:\s+fits\s+(?:all|most))?)$/i.test(size.trim()) ? 'One Size' : size;
 }
 
 /** "69 NAVY" → code 69, name NAVY. "Heather Grey" → just a name. */
@@ -152,7 +194,7 @@ function nameLetters(text: string): number {
 
 function isNameLike(text: string): boolean {
   const letters = stripButtonText(text).replace(/[^a-z]/gi, '');
-  return letters.length >= 3 && !SKIP.test(text);
+  return letters.length >= 3 && !SKIP.test(text) && !DATE.test(text) && !BREADCRUMB.test(text);
 }
 
 function union(a: Box, b: Box): Box {
@@ -178,6 +220,25 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
   let pendingName: OcrLine[] = [];
 
   for (const line of sorted) {
+    const variant = readField(line.text) ? null : readVariantLine(line.text);
+    if (variant?.name) {
+      // "NAME - SIZE / COLOUR" starts a piece by itself.
+      current = { nameLines: [{ ...line, text: variant.name }], fields: { size: variant.size, color: variant.color }, box: line.bbox };
+      drafts.push(current);
+      pendingName = [];
+      continue;
+    }
+    if (variant) {
+      if (!current || pendingName.length > 0) {
+        current = { nameLines: pendingName, fields: {}, box: pendingName.reduce((box, l) => union(box, l.bbox), line.bbox) };
+        drafts.push(current);
+        pendingName = [];
+      }
+      current.fields.size ??= variant.size;
+      current.fields.color ??= variant.color;
+      current.box = union(current.box, line.bbox);
+      continue;
+    }
     const found = readField(line.text);
     if (!found) {
       if (isNameLike(line.text)) {
@@ -211,10 +272,31 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
     draft.box = union(draft.box, line.bbox);
   }
 
-  return drafts.map(toItem).filter((item): item is ParsedOrderItem => item !== null);
+  const context = sorted.map((l) => l.text).join('\n');
+  return drafts.map((d) => toItem(d, context)).filter((item): item is ParsedOrderItem => item !== null);
 }
 
-function toItem(d: Draft): ParsedOrderItem | null {
+const HAT_WORDS = /['’]47\b|\bclean\s*up\b|strapback|snapback|trucker|dad\s*hat|ball\s*cap|\bfitted\b|59fifty|9forty|9fifty|\bbucket\b/i;
+
+/** Category from the name, with hats recognised from brand and style words ('47, Clean Up, snapback). */
+function categorize(name: string, size: string | undefined, context: string): { category: Category; subcategory: string } {
+  const guessed = guessCategoryAndSub(name);
+  const isDefault = guessed.category === 'tops' && guessed.subcategory === 'T-Shirt' && !/\b(tee|t-?shirt|shirt|top)\b/i.test(name);
+  if (!isDefault) return guessed;
+  const oneSize = normalizeSize(size) === 'One Size';
+  if (HAT_WORDS.test(name) || (oneSize && /\b(hats?|caps?|headwear|strapback|snapback)\b/i.test(context))) {
+    return { category: 'accessories', subcategory: 'Hat' };
+  }
+  return guessed;
+}
+
+/** "NEW YORK YANKEES '47 CLEAN UP" → "New York Yankees '47 Clean Up". Mixed-case names are left alone. */
+export function softenCaps(name: string): string {
+  if (!/[A-Z]{3}/.test(name) || name !== name.toUpperCase()) return name;
+  return name.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, pre: string, c: string) => pre + c.toUpperCase());
+}
+
+function toItem(d: Draft, context: string): ParsedOrderItem | null {
   const f = d.fields;
   const details = [f.productCode, f.color, f.size, f.price ?? f.total, f.sku].filter(Boolean).length;
   // A price on the name line ("Wide Cargo Pants $49.90").
@@ -226,8 +308,8 @@ function toItem(d: Draft): ParsedOrderItem | null {
   const name = cleanName(nameLines.map((l) => cleanName(l.text)).join(' '));
   if (details < 2 || (!name && !f.productCode)) return null;
   const { colorCode, colorName } = splitColor(f.color ?? '');
-  const finalName = name || `Item ${f.productCode}`;
-  const guessed = guessCategoryAndSub(finalName);
+  const finalName = softenCaps(name) || `Item ${f.productCode}`;
+  const guessed = categorize(finalName, f.size, context);
   const price = f.price ?? f.total;
   return {
     name: finalName,
@@ -235,7 +317,7 @@ function toItem(d: Draft): ParsedOrderItem | null {
     colorCode,
     colorName,
     colors: colorName ? extractColorsFromText(colorName.toLowerCase().replace(/\bgrey\b/g, 'gray')) : [],
-    size: f.size,
+    size: normalizeSize(f.size),
     sku: f.sku,
     price: price !== undefined ? Number(price) : undefined,
     quantity: f.quantity ? Number(f.quantity) : undefined,
@@ -275,6 +357,7 @@ export function detectStore(allText: string, items: ParsedOrderItem[]): string |
   const t = allText.toLowerCase();
   const known: Array<[RegExp, string]> = [
     [/uniqlo/, 'Uniqlo'],
+    [/['’]47\b/, "'47"],
     [/\bzara\b/, 'Zara'],
     [/\bh\s?&\s?m\b/, 'H&M'],
     [/\bcos\b/, 'COS'],
@@ -291,4 +374,49 @@ export function detectStore(allText: string, items: ParsedOrderItem[]): string |
     items.every((i) => /^\d{6}$/.test(i.productCode ?? '')) &&
     items.some((i) => /^\d{2}$/.test(i.colorCode ?? ''));
   return uniqloLike ? 'Uniqlo' : undefined;
+}
+
+const VALID_CATEGORIES: Category[] = ['tops', 'bottoms', 'outerwear', 'dresses', 'shoes', 'accessories'];
+
+/**
+ * Turns pieces an AI model pulled from the order text into the same shape as the built-in
+ * reader's, checking every value since the model can return anything.
+ */
+export function piecesFromAI(raw: unknown[], context = ''): ParsedOrderItem[] {
+  const str = (v: unknown, max = 120) => (typeof v === 'string' || typeof v === 'number' ? tidy(String(v)).slice(0, max) : '');
+  const num = (v: unknown) => {
+    const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[^0-9.]/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  return raw
+    .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
+    .map((p) => {
+      const name = cleanName(str(p.name));
+      if (!name) return null;
+      const size = str(p.size, 30) || undefined;
+      const colorName = str(p.colorName, 40) || undefined;
+      let colorCode = str(p.colorCode, 6) || undefined;
+      if (colorCode && !/^\d{1,3}$/.test(colorCode)) colorCode = undefined;
+      const fallback = categorize(name, size, context);
+      const category = VALID_CATEGORIES.includes(p.category as Category) ? (p.category as Category) : fallback.category;
+      const sub = str(p.subcategory, 30);
+      const known = SUBCATEGORIES[category].find((s) => s.toLowerCase() === sub.toLowerCase());
+      const subcategory = known ?? (category === fallback.category ? fallback.subcategory : SUBCATEGORIES[category][0]);
+      const item: ParsedOrderItem = {
+        name,
+        productCode: str(p.productCode, 30).toUpperCase() || undefined,
+        colorCode,
+        colorName,
+        colors: colorName ? extractColorsFromText(colorName.toLowerCase().replace(/\bgrey\b/g, 'gray')) : [],
+        size: normalizeSize(size),
+        sku: str(p.sku, 40).toUpperCase() || undefined,
+        price: num(p.price),
+        quantity: num(p.quantity),
+        category,
+        subcategory,
+        box: { x0: 0, y0: 0, x1: 0, y1: 0 },
+      };
+      return item;
+    })
+    .filter((i): i is ParsedOrderItem => i !== null);
 }

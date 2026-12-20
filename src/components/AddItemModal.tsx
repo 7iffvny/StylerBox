@@ -43,6 +43,7 @@ import { analyzeGarmentWithAI, isAIConfigured } from '../lib/ai';
 import { generateId } from '../lib/db';
 import { canReguessSeasons, guessSeasons, sortSeasons } from '../lib/seasons';
 import { CameraCapture } from './CameraCapture';
+import { normalizeSize } from '../lib/orderParse';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import {
   fetchImageAsDataUrl,
@@ -477,7 +478,7 @@ export function AddItemModal({
       category,
       subcategory: subcategory.trim() || SUBCATEGORIES[category][0],
       brand: brand.trim() || undefined,
-      size: size.trim() || undefined,
+      size: normalizeSize(size.trim()) || undefined,
       colors: colors.length ? colors : ['Neutral'],
       primaryHex: colors[0] ? getColorHexByName(colors[0]) : primaryHex,
       pattern,

@@ -618,6 +618,7 @@ export default function App() {
       {showImportOrder && (
         <ImportOrderModal
           existingItems={items}
+          settings={settings}
           onSave={handleImportOrder}
           onClose={() => setShowImportOrder(false)}
         />

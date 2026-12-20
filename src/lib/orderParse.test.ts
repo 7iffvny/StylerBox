@@ -5,7 +5,10 @@ import {
   findTextColumnLeft,
   parseOrderLines,
   photoRegions,
+  normalizeSize,
+  piecesFromAI,
   readField,
+  readVariantLine,
   splitColor,
   type OcrLine,
 } from './orderParse';
@@ -225,6 +228,67 @@ describe('reader noise next to a name', () => {
   });
 });
 
+// Tiffany's '47 screenshots, as the text reader read them.
+const fortySevenOrder = [
+  "NEW YORK YANKEES '47 CLEAN UP – OSF / BLACK/WHITE / A",
+  'D OSF / BLACK /A',
+  'Dec 04, 2024',
+  'Track Shipment',
+  '30% off sitewide! (-$9.00)',
+  "ATLANTA BRAVES '47 CLEAN UP – OSF / BLACK / A",
+  '2 OSF / BLACK /A',
+];
+const fortySevenPage = [
+  'Home / Hats',
+  'New York Yankees ’47 Clean Up $35.00',
+  '* Kk KJ (11945)',
+  'COLOR: Black',
+  'SIZE: One Size Fits All Size Guide',
+  'ADD TO BAG',
+  'Q zerointerest 2 payments of $17.50 with shop @®',
+  "« FREE SHIPPING for '47 Family Members.",
+  "« Not a '47 Family Member? Get FREE SHIPPING on orders $75+",
+  'Details =',
+  "The '47 CLEAN UP is a relaxed and curved adjustable strapback with raised embroidery on",
+];
+const asLines = (texts: string[]) => texts.map((t, i) => L(t, 0, i * 40));
+
+describe("other stores' layouts", () => {
+  it("reads a '47 order history with name - size / color lines", () => {
+    const items = parseOrderLines(asLines(fortySevenOrder));
+    expect(items.map((i) => [i.name, i.size, i.colorName, i.colors, i.category, i.subcategory, i.price])).toEqual([
+      ["New York Yankees '47 Clean Up", 'One Size', 'BLACK/WHITE', ['Black', 'White'], 'accessories', 'Hat', undefined],
+      ["Atlanta Braves '47 Clean Up", 'One Size', 'BLACK', ['Black'], 'accessories', 'Hat', undefined],
+    ]);
+    expect(detectStore(fortySevenOrder.join('\n'), items)).toBe("'47");
+  });
+
+  it('picks up the SKU line when the reader gets it', () => {
+    const items = parseOrderLines(asLines([fortySevenOrder[0], 'OSF / BLACK / A', 'B-RGW17GWS-BKD', 'Dec 04, 2024']));
+    expect(items[0]).toMatchObject({ sku: 'B-RGW17GWS-BKD', size: 'One Size' });
+  });
+
+  it("reads a '47 product page with the price beside the name", () => {
+    const items = parseOrderLines(asLines(fortySevenPage));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      name: 'New York Yankees ’47 Clean Up',
+      price: 35,
+      colors: ['Black'],
+      size: 'One Size',
+      category: 'accessories',
+      subcategory: 'Hat',
+    });
+  });
+
+  it('reads size / color lines without mistaking breadcrumbs for sizes', () => {
+    expect(readVariantLine('OSF / BLACK / A')).toEqual({ size: 'OSF', color: 'BLACK' });
+    expect(readVariantLine('Home / Hats')).toBeNull();
+    expect(readVariantLine('Cargo Shorts | 10.5"')).toBeNull();
+    expect(readVariantLine('Linen Shirt - M / Navy')).toEqual({ name: 'Linen Shirt', size: 'M', color: 'Navy' });
+  });
+});
+
 describe('photo areas', () => {
   it('finds the text column to the right of the photos', () => {
     expect(findTextColumnLeft(uniqloOrder, 842)).toBe(386);
@@ -245,5 +309,29 @@ describe('detectStore', () => {
     expect(detectStore('Your UNIQLO order', [])).toBe('Uniqlo');
     expect(detectStore('', parseOrderLines(uniqloOrder))).toBe('Uniqlo');
     expect(detectStore('Thanks for shopping', [])).toBeUndefined();
+  });
+});
+
+describe('piecesFromAI', () => {
+  it('checks and tidies what the AI returns', () => {
+    const items = piecesFromAI([
+      { name: "New York Yankees '47 Clean Up", colorName: 'Black', size: 'One Size Fits All', price: '$35.00', category: 'accessories', subcategory: 'hat' },
+      { name: 'Wide Cargo Pants', productCode: '492574', colorCode: '39', colorName: 'BROWN', size: 'MEN S', price: 49.9, category: 'pants' },
+      { name: '' },
+      'junk',
+    ]);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ category: 'accessories', subcategory: 'Hat', size: 'One Size', price: 35, colors: ['Black'] });
+    expect(items[1]).toMatchObject({ category: 'bottoms', subcategory: 'Trousers', productCode: '492574', colorCode: '39', price: 49.9 });
+  });
+});
+
+describe('normalizeSize', () => {
+  it('saves every way of writing one size as "One Size"', () => {
+    for (const s of ['OSF', 'osfa', 'OS', 'O/S', 'One Size', 'ONE SIZE FITS ALL', 'one size fits most']) {
+      expect(normalizeSize(s)).toBe('One Size');
+    }
+    expect(normalizeSize('MEN M')).toBe('MEN M');
+    expect(normalizeSize('')).toBeUndefined();
   });
 });

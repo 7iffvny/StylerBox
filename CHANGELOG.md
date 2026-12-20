@@ -7,6 +7,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order reads more stores, not just Uniqlo: order lines like "NAME - OSF /
+  BLACK / A", SKU lines, and product pages with the price beside the name (e.g.
+  '47 hats, now saved as Accessories > Hat). OSF, OS, O/S and One Size Fits All
+  are all saved as "One Size", also when typed by hand. ALL-CAPS names are tidied.
+  When the built-in reader finds nothing and an AI key is set in Settings, the
+  text that was read (never the screenshot) is sent to it to pick out the pieces.
 - Import Order: names drop stray marks the text reader picks up from photos and
   logos beside them ("ull = GE Wide Cargo Pants" is now "Wide Cargo Pants"), and
   prices are found even when the $ is read as an S, the price has no $, or it
