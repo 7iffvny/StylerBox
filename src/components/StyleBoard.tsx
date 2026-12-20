@@ -1,7 +1,11 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { usePasteListener } from '../hooks/usePasteListener';
-import { ImagePlus, Link2, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
-import type { AppSettings, InspirationPhoto } from '../types';
+import { ImagePlus, Link2, Loader2, Plus, RotateCcw, ScanSearch, Shirt, Sparkles, Trash2, X } from 'lucide-react';
+import type { AppSettings, InspirationPhoto, WardrobeItem } from '../types';
+import type { LookAlikeState } from '../hooks/useLookAlike';
+import { KIND_LABEL, LOOK_ALIKE_MB, MATCH_WORDS } from '../lib/lookAlike';
+import { canBe, matchPieces, recreateLook } from '../lib/lookMatch';
+import { explainTaste, type TasteModel } from '../lib/tasteModel';
 import { NAMED_COLORS, PATTERN_LABEL } from '../lib/constants';
 import { generateId } from '../lib/db';
 import { dataUrlToProcessedImages, blobToDataUrl, getColorHexByName } from '../lib/vision';
@@ -18,6 +22,13 @@ import {
 interface StyleBoardProps {
   photos: InspirationPhoto[];
   profile: StyleProfile;
+  /** Her closet, for photo matches and for naming what the taste model learned. */
+  items: WardrobeItem[];
+  lookAlike: LookAlikeState;
+  tasteModel: TasteModel | null;
+  /** Shows outfits from her closet that recreate this photo on the Ideas tab. */
+  onRecreate: (photoId: string) => void;
+  onSelectItem: (item: WardrobeItem) => void;
   feedbackCount: number;
   settings: AppSettings;
   onSave: (photo: InspirationPhoto) => Promise<void>;
@@ -35,6 +46,11 @@ function isImageLink(text: string): boolean {
 export function StyleBoard({
   photos,
   profile,
+  items,
+  lookAlike,
+  tasteModel,
+  onRecreate,
+  onSelectItem,
   feedbackCount,
   settings,
   onSave,
@@ -50,6 +66,18 @@ export function StyleBoard({
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const aiOn = isAIConfigured(settings);
+  const { status: matchStatus, itemLooks, photoPieces } = lookAlike;
+  // For each photo: the pieces found in it and her closest pieces, once it has been read.
+  const photoMatches = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof matchPieces>>();
+    for (const photo of photos) {
+      // Only kinds she owns: "Shoes: nothing close" says nothing when she has no shoes saved.
+      const pieces = photoPieces.get(photo.id)?.filter((p) => items.some((i) => canBe(i, p)));
+      if (pieces) out.set(photo.id, matchPieces(pieces, items, itemLooks));
+    }
+    return out;
+  }, [photos, photoPieces, items, itemLooks]);
+  const taste = useMemo(() => (tasteModel ? explainTaste(tasteModel, items) : null), [tasteModel, items]);
   const photosRef = useRef(photos);
   photosRef.current = photos;
 
@@ -161,7 +189,21 @@ export function StyleBoard({
     .filter(([, w]) => (w ?? 0) > 0.3)
     .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
     .map(([p]) => PATTERN_LABEL[p as keyof typeof PATTERN_LABEL]);
-  const learned = profile.signals > 0;
+  const learned = profile.signals > 0 || Boolean(tasteModel);
+  const counts = tasteModel?.counts;
+  const learnedFrom = counts
+    ? (
+        [
+          [counts.saved, 'saved outfit', 'saved outfits'],
+          [counts.skipped, 'skipped idea', 'skipped ideas'],
+          [counts.worn, 'day worn', 'days worn'],
+          [counts.hearted, 'hearted piece', 'hearted pieces'],
+          [counts.photos, 'photo', 'photos'],
+        ] as Array<[number, string, string]>
+      )
+        .filter(([n]) => n > 0)
+        .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
+    : [];
 
   return (
     <div className="stack-md">
@@ -225,6 +267,27 @@ export function StyleBoard({
                 ))}
               </div>
             )}
+            {taste && taste.likes.length > 0 && (
+              <div className="row-wrap">
+                <span className="muted text-xs" style={{ minWidth: 92 }}>You go for</span>
+                {taste.likes.map((w) => (
+                  <span key={w} className="pill pill-soft">{w}</span>
+                ))}
+              </div>
+            )}
+            {taste && taste.dislikes.length > 0 && (
+              <div className="row-wrap">
+                <span className="muted text-xs" style={{ minWidth: 92 }}>You pass on</span>
+                {taste.dislikes.map((w) => (
+                  <span key={w} className="pill pill-soft">{w}</span>
+                ))}
+              </div>
+            )}
+            {learnedFrom.length > 0 && (
+              <p className="text-xs muted" style={{ margin: 0 }}>
+                Your taste model learned from {learnedFrom.join(', ')}. It runs on this device.
+              </p>
+            )}
             {profile.keyPieces.length > 0 && (
               <div className="row-wrap">
                 <span className="muted text-xs" style={{ minWidth: 92 }}>Key pieces</span>
@@ -248,6 +311,87 @@ export function StyleBoard({
             >
               <RotateCcw size={14} /> Forget saves & skips
             </button>
+          </div>
+        )}
+      </section>
+
+      {/* Photo matching */}
+      <section className="card card-pad stack-sm">
+        <div className="row">
+          <ScanSearch size={18} style={{ color: 'var(--accent)' }} />
+          <h3 className="section-title">
+            {matchStatus === 'off' ? 'Turn on photo matching' : 'Photo matching'}
+          </h3>
+        </div>
+        {matchStatus === 'off' && (
+          <>
+            <p className="text-sm secondary" style={{ margin: 0 }}>
+              StylerBox finds the top, bottoms, shoes and accessories in each outfit photo, shows
+              the pieces in your closet that look most like them, and can recreate the look from
+              what you own. It all runs on this device, so no photo leaves it.
+            </p>
+            <p className="text-xs muted" style={{ margin: 0 }}>
+              It needs a one-time download of {LOOK_ALIKE_MB} MB, so use Wi-Fi. After that it
+              works offline.
+            </p>
+            <div>
+              <button className="btn btn-primary btn-sm" onClick={lookAlike.turnOn}>
+                <ScanSearch size={14} /> Turn on photo matching ({LOOK_ALIKE_MB} MB)
+              </button>
+            </div>
+          </>
+        )}
+        {matchStatus === 'loading' && (
+          <div className="stack-sm">
+            <div className="row text-xs muted">
+              <Loader2 size={14} className="spin" /> Downloading photo matching…{' '}
+              {Math.round(lookAlike.downloadShare * 100)}%
+            </div>
+            <div className="order-progress" style={{ margin: 0, maxWidth: 320 }}>
+              <div style={{ width: `${Math.round(lookAlike.downloadShare * 100)}%` }} />
+            </div>
+          </div>
+        )}
+        {matchStatus === 'reading' && (
+          <div className="stack-sm">
+            <div className="row text-xs muted">
+              <Loader2 size={14} className="spin" /> Reading your photos and closet…
+              {lookAlike.progress && ` ${lookAlike.progress.done} of ${lookAlike.progress.total}`}
+            </div>
+            {lookAlike.progress && (
+              <div className="order-progress" style={{ margin: 0, maxWidth: 320 }}>
+                <div style={{ width: `${Math.round((lookAlike.progress.done / Math.max(1, lookAlike.progress.total)) * 100)}%` }} />
+              </div>
+            )}
+          </div>
+        )}
+        {matchStatus === 'ready' && (
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <span className="text-xs muted">
+              On. Each photo shows the pieces in your closet that look like it.
+            </span>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                if (window.confirm('Turn off photo matching? What it read is cleared; your photos and closet stay.')) {
+                  void lookAlike.turnOff();
+                }
+              }}
+            >
+              Turn off
+            </button>
+          </div>
+        )}
+        {matchStatus === 'error' && (
+          <div className="stack-sm">
+            <span className="text-xs" style={{ color: 'var(--danger, #A93232)' }}>
+              {lookAlike.error ?? 'Photo matching could not start.'}
+            </span>
+            <div>
+              <button className="btn btn-secondary btn-sm" onClick={lookAlike.turnOn}>
+                Try again
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -389,6 +533,13 @@ export function StyleBoard({
                       Colors look off? Fix them
                     </button>
                   )}
+                  <PhotoMatches
+                    matched={photoMatches.get(photo.id)}
+                    reading={matchStatus === 'reading' || matchStatus === 'loading'}
+                    on={matchStatus !== 'off'}
+                    onSelectItem={onSelectItem}
+                    onRecreate={() => onRecreate(photo.id)}
+                  />
                   {photo.cues && (
                     <div className="text-xs secondary">
                       {[...photo.cues.vibes, ...photo.cues.silhouettes, ...photo.cues.keyPieces]
@@ -418,3 +569,83 @@ export function StyleBoard({
     </div>
   );
 }
+
+/** "In your closet": the pieces she owns that look like the ones in an outfit photo. */
+function PhotoMatches({
+  matched,
+  reading,
+  on,
+  onSelectItem,
+  onRecreate,
+}: {
+  matched: ReturnType<typeof matchPieces> | undefined;
+  reading: boolean;
+  on: boolean;
+  onSelectItem: (item: WardrobeItem) => void;
+  onRecreate: () => void;
+}) {
+  if (!on) return null;
+  if (!matched) {
+    return reading ? (
+      <div className="row text-xs muted">
+        <Loader2 size={12} className="spin" /> Finding the pieces…
+      </div>
+    ) : null;
+  }
+  if (!matched.length) {
+    return <div className="text-xs muted">No clothes found in this photo.</div>;
+  }
+  const canRecreate = recreateLook(matched).length > 0;
+  return (
+    <div className="stack-sm" style={{ gap: 6 }}>
+      <div className="text-xs" style={{ fontWeight: 600 }}>
+        <Shirt size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
+        In your closet
+      </div>
+      {matched.map(({ piece, matches }, i) => (
+        <div key={`${piece.kind}-${i}`} className="row" style={{ gap: 6, alignItems: 'center', minWidth: 0 }}>
+          <span className="row text-xs muted" style={{ gap: 4, width: 62, flexShrink: 0 }}>
+            <span className="color-dot" style={{ background: piece.hex }} />
+            {KIND_LABEL[piece.kind]}
+          </span>
+          {matches.length ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, minWidth: 0 }}>
+            {matches.map((m) => (
+              <button
+                key={m.item.id}
+                type="button"
+                onClick={() => onSelectItem(m.item)}
+                title={`${m.item.name} · ${MATCH_WORDS[m.label]}`}
+                style={{
+                  width: 34,
+                  height: 42,
+                  padding: 0,
+                  borderRadius: 8,
+                  overflow: 'hidden',
+                  border: m.label === 'close' ? '2px solid var(--accent)' : '1px solid var(--border, #e5e1da)',
+                  background: '#f4f2ee',
+                  flexShrink: 0,
+                }}
+              >
+                <img
+                  src={m.item.thumbnailDataUrl || m.item.imageDataUrl}
+                  alt={m.item.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', position: 'static' }}
+                />
+              </button>
+            ))}
+            </div>
+          ) : (
+            <span className="text-xs muted">Nothing close</span>
+          )}
+        </div>
+      ))}
+      {canRecreate && (
+        <button className="btn btn-secondary btn-sm" onClick={onRecreate}>
+          <Sparkles size={13} /> Recreate this look
+        </button>
+      )}
+    </div>
+  );
+}
+

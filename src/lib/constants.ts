@@ -102,6 +102,27 @@ export const NAMED_COLORS: Array<{ name: string; hex: string; neutral: boolean }
   { name: 'Lavender', hex: '#B0A0C8', neutral: false },
 ];
 
+/** Colours that read as the same at a glance: an olive tee and a green tee look like one shirt. */
+export const COLOR_FAMILY: Record<string, string> = {
+  olive: 'green',
+  sage: 'green',
+  charcoal: 'gray',
+  cream: 'white',
+  beige: 'tan',
+  espresso: 'brown',
+  burgundy: 'red',
+  rust: 'terracotta',
+  mustard: 'yellow',
+  denim: 'blue',
+  'light blue': 'blue',
+};
+
+/** A colour's family, lowercase: "olive" and "sage" are "green". */
+export function colorFamily(name: string): string {
+  const color = name.trim().toLowerCase();
+  return COLOR_FAMILY[color] ?? color;
+}
+
 /**
  * Gemini models that are free with a key from Google AI Studio (no card).
  * Checked against https://ai.google.dev/pricing in December 2026. When one hits

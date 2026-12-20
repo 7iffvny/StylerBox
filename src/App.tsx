@@ -549,6 +549,7 @@ export default function App() {
             settings={settings}
             inspiration={inspiration}
             styleFeedback={styleFeedback}
+            diary={diaryEntries}
             onSaveInspiration={handleSaveInspiration}
             onDeleteInspiration={handleDeleteInspiration}
             onStyleFeedback={handleStyleFeedback}
