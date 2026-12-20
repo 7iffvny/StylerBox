@@ -229,7 +229,7 @@ const STORE_COLOR_WORDS: Array<[RegExp, string]> = [
   [/\b(?:chocolate|cocoa|mocha|coffee|walnut|chestnut)\b/, 'Brown'],
   [/\b(?:sandalwood|camel|caramel|khaki|toffee|cognac)\b/, 'Tan'],
   [/\b(?:sand|oat(?:meal)?|stone|taupe|mushroom|latte)\b/, 'Beige'],
-  [/\b(?:ivory|ecru|bone|natural|vanilla)\b/, 'Cream'],
+  [/\b(?:ivory|ecru|bone|natural|vanilla|sail|coconut milk|summit white|phantom)\b/, 'Cream'],
   [/\b(?:moss|army|forest|hunter|pine|camper)\b/, 'Green'],
   [/\b(?:heather|ash|slate|pewter)\b/, 'Gray'],
   [/\b(?:jet|onyx|ink)\b/, 'Black'],
@@ -237,6 +237,14 @@ const STORE_COLOR_WORDS: Array<[RegExp, string]> = [
 
 /** The app's colours a store's colour name means: named outright, or by what it looks like. */
 export function colorsFromStoreName(name: string): string[] {
+  // A colourway ("White/Varsity Red/Sail/Black"): each part in turn, main colour first.
+  if (name.includes('/')) {
+    const out: string[] = [];
+    for (const part of name.split('/')) {
+      for (const c of colorsFromStoreName(part).slice(0, 1)) if (!out.includes(c)) out.push(c);
+    }
+    return out.slice(0, 3);
+  }
   const s = name.toLowerCase().replace(/\bgrey\b/g, 'gray');
   const named = extractColorsFromText(s);
   if (named.length) return named;
@@ -973,3 +981,23 @@ export function smoothSeams(data: Uint8ClampedArray, width: number, height: numb
   return fixed;
 }
 
+
+const words = (text: string) => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+/**
+ * Where each piece's name is on the page, for pieces read by AI (which only sees the text):
+ * the line holding most of the name's words. Null for a name not found.
+ */
+export function findNameLines(names: string[], lines: OcrLine[]): Array<Box | null> {
+  return names.map((name) => {
+    const want = words(name).filter((w) => w.length > 1);
+    if (!want.length) return null;
+    let best: { box: Box; score: number } | null = null;
+    for (const line of lines) {
+      const have = new Set(words(line.text));
+      const score = want.filter((w) => have.has(w)).length / want.length;
+      if (score >= 0.6 && (!best || score > best.score)) best = { box: line.bbox, score };
+    }
+    return best?.box ?? null;
+  });
+}

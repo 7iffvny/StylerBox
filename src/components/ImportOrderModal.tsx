@@ -239,7 +239,9 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
           try {
             const pieces = piecesFromAI(await extractOrderPiecesWithAI(result.text, settings), result.text);
             if (pieces.length) {
-              result.items = pieces.map((p) => ({ ...p, screenshotPhoto: null }));
+              // The AI only saw the text; the photos are cut from beside each piece's name.
+              const photos = result.photosFor(pieces.map((p) => p.name));
+              result.items = pieces.map((p, k) => ({ ...p, screenshotPhoto: photos[k] }));
               aiReads++;
             }
           } catch (err) {
@@ -686,11 +688,20 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                           <input className="input" value={row.colorCode} onChange={(e) => updateRow(row.key, { colorCode: e.target.value })} />
                         </label>
                         <label className="field">
-                          <span className="field-label">Color</span>
+                          <span className="field-label">
+                            {row.category === 'shoes' || row.colors.length > 1 ? 'Main color' : 'Color'}
+                          </span>
                           <select
                             className="input"
                             value={row.colors[0] ?? ''}
-                            onChange={(e) => updateRow(row.key, { colors: e.target.value ? [e.target.value] : [] })}
+                            onChange={(e) =>
+                              updateRow(row.key, {
+                                // Changing the main colour keeps the second one.
+                                colors: [e.target.value, ...row.colors.slice(1)]
+                                  .filter(Boolean)
+                                  .filter((c, i, all) => all.indexOf(c) === i),
+                              })
+                            }
                           >
                             <option value="">{row.colorName ? `${titleCase(row.colorName)} (pick)` : 'From photo'}</option>
                             {NAMED_COLORS.map((c) => (
@@ -700,6 +711,29 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                             ))}
                           </select>
                         </label>
+                        {(row.category === 'shoes' || row.colors.length > 1) && (
+                          <label className="field">
+                            <span className="field-label">Second color</span>
+                            <select
+                              className="input"
+                              value={row.colors[1] ?? ''}
+                              onChange={(e) =>
+                                updateRow(row.key, {
+                                  colors: [row.colors[0], e.target.value]
+                                    .filter((c): c is string => Boolean(c))
+                                    .filter((c, i, all) => all.indexOf(c) === i),
+                                })
+                              }
+                            >
+                              <option value="">None</option>
+                              {NAMED_COLORS.map((c) => (
+                                <option key={c.name} value={c.name}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                         <label className="field">
                           <span className="field-label">Size</span>
                           <input className="input" value={row.size} onChange={(e) => updateRow(row.key, { size: e.target.value })} />

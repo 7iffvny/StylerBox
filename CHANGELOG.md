@@ -87,6 +87,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Pieces that Import Order's AI fallback read (layouts the built-in reader doesn't know,
+  like Nike's) now get their photo: it's cut from beside each piece's name on the page.
+- Shoe colourways ("White/Varsity Red/Sail/Black") are read in order, main colour first
+  (they came out "Black"), and "Sail" is Cream. Import shows a Second color for shoes, or
+  for any piece with two colours.
+
 - My Style's "In your closet" no longer suggests shorts for a photo of full-length trousers,
   or trousers for shorts. Photo matching now reads whether the bottoms in a photo are shorts
   (bare leg showing below them) and only matches like with like. Photos are read again once.

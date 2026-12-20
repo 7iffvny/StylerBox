@@ -28,6 +28,7 @@ import {
   splitColor,
   stripStoreNotices,
   type OcrLine,
+  findNameLines,
 } from './orderParse';
 
 const L = (text: string, x0: number, y0: number, x1 = x0 + 200, y1 = y0 + 24, confidence = 96): OcrLine => ({
@@ -879,3 +880,27 @@ describe('detectStore for American Eagle', () => {
   });
 });
 
+
+describe('shoe colourways', () => {
+  it('reads a colourway in its own order, main colour first', () => {
+    expect(colorsFromStoreName('White/Varsity Red/Sail/Black')).toEqual(['White', 'Red', 'Cream']);
+    expect(colorsFromStoreName('Black/White')).toEqual(['Black', 'White']);
+    expect(colorsFromStoreName('Sail')).toEqual(['Cream']);
+  });
+});
+
+describe('findNameLines', () => {
+  const line = (text: string, y: number) => ({ text, confidence: 95, bbox: { x0: 487, y0: y, x1: 1100, y1: y + 30 } });
+  const lines = [
+    line('Purchased Online - Feb 15, 2025', 60),
+    line('Air Jordan 1 Retro High OG "Black Toe"', 725),
+    line("Men's Shoes", 820),
+  ];
+
+  it('finds where an AI-read piece is on the page, so its photo can be cut out', () => {
+    expect(findNameLines(['Air Jordan 1 Retro High OG "Black Toe"', 'Nowhere Tee'], lines)).toEqual([
+      { x0: 487, y0: 725, x1: 1100, y1: 755 },
+      null,
+    ]);
+  });
+});

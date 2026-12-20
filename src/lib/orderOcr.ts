@@ -4,6 +4,7 @@ import {
   findMainBlock,
   findOrderDate,
   findTextColumnLeft,
+  findNameLines,
   itemColumnLeft,
   removeThinLines,
   trimRunOnLines,
@@ -32,6 +33,11 @@ export interface ReadOrderResult {
   orderDate?: string;
   /** All the text that was read, shown when no pieces were found. */
   text: string;
+  /**
+   * The photos beside pieces found another way (by AI from the text), by their names: each is
+   * cut from beside the line its name is on. Null where a name isn't found.
+   */
+  photosFor: (names: string[]) => Array<string | null>;
 }
 
 export type ProgressFn = (label: string, fraction: number) => void;
@@ -313,8 +319,22 @@ export async function readOrderScreenshot(
       ...item,
       screenshotPhoto: regions[i] ? cropPhoto(canvas, regions[i], sharp) : null,
     }));
+    const photosFor = (names: string[]) => {
+      const boxes = findNameLines(names, lines);
+      const found = boxes
+        .map((box, i) => (box ? { i, item: { box } as ParsedOrderItem } : null))
+        .filter((f): f is { i: number; item: ParsedOrderItem } => f !== null)
+        .sort((a, b) => a.item.box.y0 - b.item.box.y0);
+      const column = columnLeft ?? itemColumnLeft(found.map((f) => f.item), canvas.width);
+      const out: Array<string | null> = names.map(() => null);
+      if (column === null) return out;
+      const areas = photoRegions(found.map((f) => f.item), column, canvas.height);
+      found.forEach((f, k) => (out[f.i] = cropPhoto(canvas, areas[k], sharp)));
+      return out;
+    };
     return {
       items,
+      photosFor,
       store: detectStore(first.text, parsed),
       orderDate: findOrderDate(first.text),
       text: first.text.trim(),
