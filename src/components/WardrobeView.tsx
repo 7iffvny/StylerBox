@@ -177,7 +177,7 @@ export function WardrobeView({
             <span className="text-sm">
               {smallStorePhotos.length === 1 ? '1 Uniqlo piece has' : `${smallStorePhotos.length} Uniqlo pieces have`} a
               small photo from a screenshot. Swap in Uniqlo's own sharp photo, found by Product ID and
-              Color Code. Your old photo is kept.
+              Color Code. It replaces the old photo to save space.
             </span>
           </div>
           <button

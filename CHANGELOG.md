@@ -17,11 +17,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
   and new photos are kept at up to 1400 px (thumbnails 720 px) instead of 900 px.
   Uniqlo pieces with small screenshot photos get a "Get sharp photos" banner, and
   any Uniqlo piece with a Product ID has a "Store photo" button, which swap in
-  Uniqlo's own photo by Product ID and Color Code. The old photo is kept and
-  "Original photo" puts it back.
+  Uniqlo's own photo by Product ID and Color Code. The store photo replaces the
+  old one outright to save space on the device and in cloud sync, and old
+  photos kept by earlier swaps are removed.
 
 ### Added
 
+- Settings > Storage shows how much space your closet takes on this device
+  (photos vs everything else, per kind) and, when cloud sync is on, how much of
+  the free Supabase plan's 1 GB photo storage and 500 MB database it uses.
 - Import Order takes several screenshots at once, for long orders: pick, drop or
   paste them together, or add more from the review screen. They're read one after
   another and merged into one list, and a piece that shows up in two overlapping

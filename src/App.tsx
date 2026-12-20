@@ -47,8 +47,11 @@ import {
 } from './lib/db';
 import { WardrobeView } from './components/WardrobeView';
 import {
+  dropSwappedOriginal,
   fetchStorePhoto,
   findSmallStorePhotos,
+  markStoreOriginalsDropped,
+  storeOriginalsDropped,
   markPhotoFixDone,
   photoFixDone,
   trimItemPhoto,
@@ -202,6 +205,22 @@ export default function App() {
           current = await getAllItems();
           setItems(current);
           notify(`Tidied the photo edges on ${fixed} ${fixed === 1 ? 'piece' : 'pieces'}`);
+        }
+      }
+      // Store-photo swaps used to keep the old photo; she'd rather save the space.
+      if (!storeOriginalsDropped()) {
+        let dropped = 0;
+        for (const item of current) {
+          const lean = await dropSwappedOriginal(item);
+          if (lean) {
+            await dbSaveItem(lean);
+            dropped++;
+          }
+        }
+        markStoreOriginalsDropped();
+        if (dropped) {
+          current = await getAllItems();
+          setItems(current);
         }
       }
       setSmallStorePhotos(await findSmallStorePhotos(current));

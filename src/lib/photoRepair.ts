@@ -9,6 +9,7 @@ import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl } from './linkImport';
 export const SMALL_PHOTO_PX = 700;
 
 const FIX_KEY = 'stylerbox_photo_fix_v1';
+const DROP_KEY = 'stylerbox_store_photo_originals_dropped_v1';
 
 export function photoFixDone(): boolean {
   try {
@@ -66,8 +67,8 @@ export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<Wardr
 }
 
 /**
- * The piece with the store's own photo. The old photo is kept as the original, so
- * "Original photo" can put it back. Null when the store photo can't be found.
+ * The piece with the store's own photo, replacing the old one outright (nothing is kept, to
+ * save space on the device and in cloud sync). Null when the store photo can't be found.
  */
 export async function fetchStorePhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
   if (!canFetchStorePhoto(item)) return null;
@@ -83,7 +84,44 @@ export async function fetchStorePhoto(item: WardrobeItem): Promise<WardrobeItem 
     imageDataUrl: next.imageDataUrl,
     thumbnailDataUrl: next.thumbnailDataUrl,
     fingerprint: next.fingerprint,
-    originalImageDataUrl: item.originalImageDataUrl ?? item.imageDataUrl,
+    originalImageDataUrl: undefined,
     updatedAt: new Date().toISOString(),
   };
+}
+
+export function storeOriginalsDropped(): boolean {
+  try {
+    return localStorage.getItem(DROP_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markStoreOriginalsDropped(): void {
+  try {
+    localStorage.setItem(DROP_KEY, '1');
+  } catch {
+    // Private mode: it just checks again next time.
+  }
+}
+
+/**
+ * For a piece that was swapped to the store photo while old photos were still being kept:
+ * the piece without that old photo, or null when it has none to drop. A swap is told apart
+ * from a background clean by a small kept photo next to a big store-sized one.
+ */
+export async function dropSwappedOriginal(item: WardrobeItem): Promise<WardrobeItem | null> {
+  if (!canFetchStorePhoto(item) || !isStoredPhoto(item.originalImageDataUrl)) return null;
+  try {
+    const [kept, current] = await Promise.all([
+      loadImageElement(item.originalImageDataUrl),
+      loadImageElement(item.imageDataUrl),
+    ]);
+    const keptSize = Math.max(kept.naturalWidth, kept.naturalHeight);
+    const currentSize = Math.max(current.naturalWidth, current.naturalHeight);
+    if (keptSize >= SMALL_PHOTO_PX || currentSize < SMALL_PHOTO_PX) return null;
+  } catch {
+    return null;
+  }
+  return { ...item, originalImageDataUrl: undefined, updatedAt: new Date().toISOString() };
 }

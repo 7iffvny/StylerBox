@@ -14,6 +14,7 @@ import { downloadBackup } from '../lib/dataSafety';
 import type { CloudSync } from '../hooks/useCloudSync';
 import { DataSafetyCard } from './DataSafetyCard';
 import { CloudSyncCard } from './CloudSyncCard';
+import { StorageCard } from './StorageCard';
 import { GEMINI_FREE_MODELS } from '../lib/constants';
 
 interface SettingsViewProps {
@@ -307,6 +308,7 @@ export function SettingsView({
       <DataSafetyCard itemCount={itemCount} backupVersion={backupVersion} />
 
       <CloudSyncCard cloud={cloud} onNotify={onNotify} />
+      <StorageCard cloud={cloud} itemCount={itemCount} />
 
       <p className="muted" style={{ textAlign: 'center', fontSize: 12 }}>
         StylerBox v{__APP_VERSION__}
