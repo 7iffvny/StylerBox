@@ -1598,3 +1598,155 @@ img {
   gap: 3px;
   line-height: 1.4;
 }
+
+/* Outfit of the day and trips */
+.segmented {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.segmented::-webkit-scrollbar { display: none; }
+.segmented button { white-space: nowrap; }
+.segmented-sm { padding: 3px; }
+.segmented-sm button { padding: 4px 10px; font-size: 12.5px; }
+
+.weather-card { background: linear-gradient(135deg, var(--surface) 0%, var(--accent-soft) 160%); }
+.weather-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.weather-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+}
+.weather-now > svg { color: var(--accent); flex-shrink: 0; }
+.weather-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.weather-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.weather-toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
+.weather-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+
+.place-results {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.place-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 13.5px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.place-result:last-child { border-bottom: 0; }
+.place-result:hover { background: var(--surface-muted); }
+
+.outfit-card.outfit-of-day {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  position: relative;
+}
+.ootd-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.trip-weather-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.trip-day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 62px;
+  padding: 8px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+.trip-day-chip svg { color: var(--accent); }
+.trip-day-chip.typical { opacity: 0.6; border-style: dashed; }
+
+.pack-progress {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.pack-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.pack-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.pack-row:hover { background: var(--surface-muted); }
+.pack-row input { accent-color: var(--accent); width: 18px; height: 18px; flex-shrink: 0; }
+.pack-row img {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface-muted);
+  flex-shrink: 0;
+}
+.pack-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack-row.done .pack-name { text-decoration: line-through; color: var(--ink-muted); }
+
+.trip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+}
+.trip-card:hover { box-shadow: var(--shadow-md); }
+.trip-card.past { opacity: 0.7; }
+.trip-card svg { color: var(--accent); }

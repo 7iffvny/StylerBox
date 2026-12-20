@@ -201,3 +201,51 @@ export interface StyleFeedback {
   patterns: Pattern[];
   createdAt: string;
 }
+
+/** One day's weather, from Open-Meteo. Temperatures in °C. */
+export interface DayWeather {
+  /** YYYY-MM-DD in the place's own time zone. */
+  date: string;
+  tempMax: number;
+  tempMin: number;
+  /** "Feels like" highs and lows, counting wind and humidity. */
+  feelsMax: number;
+  feelsMin: number;
+  /** Chance of rain or snow, 0 to 100. */
+  rainChance: number;
+  precipMm: number;
+  windMax: number;
+  /** WMO weather code. */
+  code: number;
+  /** True when this is last year's weather on the same date, because the day is past the forecast. */
+  typical?: boolean;
+}
+
+/** One day of a planned trip: its weather and the outfit picked for it. */
+export interface TripDay {
+  date: string; // YYYY-MM-DD
+  weather: DayWeather;
+  /** Empty when nothing in the wardrobe suits the day. */
+  itemIds: string[];
+  title?: string;
+  note?: string;
+}
+
+/** A packing list for a trip, built from the wardrobe and the destination's weather. */
+export interface Trip {
+  id: string;
+  destination: string;
+  latitude: number;
+  longitude: number;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  occasion: Occasion | 'all';
+  days: TripDay[];
+  /** Every piece to pack. */
+  itemIds: string[];
+  /** Pieces ticked off as packed. */
+  packedIds: string[];
+  tips: string[];
+  createdAt: string;
+  updatedAt: string;
+}
