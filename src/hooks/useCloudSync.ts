@@ -9,6 +9,7 @@ import {
   getClient,
   loadCloudState,
   sendSignInCode,
+  signInWithPassword,
   signOut as cloudSignOut,
   supabaseRemote,
   updateCloudState,
@@ -37,6 +38,7 @@ export interface CloudSync {
   saveConfig(config: CloudConfig | undefined): void;
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<void>;
+  signInPassword(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
   syncNow(): Promise<SyncResult | null>;
 }
@@ -192,6 +194,16 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
       if (!config) throw new Error('Set up your Supabase project first.');
       try {
         await verifySignInCode(config, email, code);
+        setUser(await currentUser(config));
+      } catch (err) {
+        throw new Error(friendlyError(err));
+      }
+    },
+    async signInPassword(email, password) {
+      if (!config) throw new Error('Set up your Supabase project first.');
+      patchState({ email: email.trim().toLowerCase() });
+      try {
+        await signInWithPassword(config, email, password);
         setUser(await currentUser(config));
       } catch (err) {
         throw new Error(friendlyError(err));

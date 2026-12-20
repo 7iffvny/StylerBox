@@ -41,3 +41,7 @@ describe('friendlyError', () => {
     expect(friendlyError({ message: 'Something odd' })).toBe('Something odd');
   });
 });
+
+it('explains a wrong password', () => {
+  expect(friendlyError({ message: 'Invalid login credentials' })).toMatch(/don't match/);
+});

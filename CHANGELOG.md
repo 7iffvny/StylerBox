@@ -12,7 +12,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
   A backup reminder appears after 14 days or 10 new pieces without a backup
   (both adjustable, with "Remind me later"), and downloading a backup resets it.
 - Optional free cloud sync (Settings > Cloud Sync) through your own Supabase
-  project: sign in with an emailed code, and your pieces, outfits, diary and
+  project: sign in with the password you set there, and your pieces, outfits, diary and
   style board sync across devices, photos included. Only your account can read
   them. It is off until you set it up, and StylerBox still works fully offline
   and without an account. Setup guide: docs/cloud-sync.md.

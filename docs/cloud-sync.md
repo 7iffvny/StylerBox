@@ -26,23 +26,15 @@ It takes about 10 minutes, once.
 
 ## 3. Add yourself, and lock the door
 
-StylerBox signs in with a one-time code sent by email (no password).
-
-1. **Authentication → Users → Add user → Create new user.** Enter your email, tick
-   **Auto Confirm User**, and leave the password blank or random. Use the same email as your
-   Supabase account: the free built-in email service only sends to your project's team members.
+1. **Authentication → Users → Add user → Create new user.** Enter your email and a password,
+   and tick **Auto Confirm User**. This is the password you'll use to sign in to sync, so keep
+   it somewhere safe (a password manager is ideal).
 2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up".
    Now nobody else can make an account on your project.
-3. **Authentication → Emails → Magic Link:** add the code to the email so you can type it in
-   the app (handy for the home-screen app on iPhone, where links open in Safari instead). For
-   example, add this line to the message body:
-
-   ```html
-   <p>Your StylerBox code: <strong>{{ .Token }}</strong></p>
-   ```
-
-4. **Authentication → URL Configuration:** set **Site URL** to
-   `https://7iffvny.github.io/StylerBox/` so the sign-in link in the email opens StylerBox.
+3. **Authentication → URL Configuration:** set **Site URL** to
+   `https://7iffvny.github.io/StylerBox/`. That's where the optional "Email me a sign-in link"
+   email sends you. (Supabase's free email service sends only a few emails an hour, and only to
+   your project's team members, so password sign-in is the main way in.)
 
 ## 4. Connect StylerBox
 
@@ -51,7 +43,7 @@ StylerBox signs in with a one-time code sent by email (no password).
    - the **publishable key** (`sb_publishable_…`), or the legacy **anon** key (`eyJ…`).
      These are meant to be public. **Never** paste the secret / `service_role` key.
 2. In StylerBox, go to **Settings → Cloud Sync**, paste both and press **Connect**.
-3. Enter your email, press **Email me a code**, and type the code from the email.
+3. Enter your email and the password from step 3, and press **Sign in**.
 
 The first sync uploads your closet. On your other devices, do step 4 again and sign in: the
 closet downloads, and from then on changes sync on their own a few seconds after you make them.

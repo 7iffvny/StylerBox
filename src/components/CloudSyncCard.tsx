@@ -25,8 +25,9 @@ export function CloudSyncCard({ cloud, onNotify }: CloudSyncCardProps) {
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
   const [email, setEmail] = useState(cloud.email ?? '');
+  const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,89 +124,114 @@ export function CloudSyncCard({ cloud, onNotify }: CloudSyncCardProps) {
     );
   }
 
-  // Step 2: sign in with an emailed code. No passwords.
+  // Step 2: sign in with the password set in the Supabase dashboard, or an emailed link.
   if (!cloud.user) {
     return (
       <section className="card card-pad stack-md">
         {header}
         <p className="text-sm secondary" style={{ margin: 0 }}>
-          Sign in with the email you added to your Supabase project. We&apos;ll email you a
-          one-time code, so there&apos;s no password to remember.
+          Sign in with the email and password of the user you added in your Supabase project
+          (Authentication → Users).
         </p>
-        <div className="form-grid form-grid-2">
-          <label className="field">
-            <span className="field-label">Email</span>
-            <input
-              className="input"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          {codeSent && (
+        <form
+          className="stack-md"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await cloud.signInPassword(email, password);
+              setPassword('');
+              onNotify('Signed in. Syncing your closet…');
+            });
+          }}
+        >
+          <div className="form-grid form-grid-2">
             <label className="field">
-              <span className="field-label">Code from the email</span>
+              <span className="field-label">Email</span>
               <input
                 className="input"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
             </label>
-          )}
-        </div>
-        {errorBanner(error ?? cloud.lastError)}
-        <div className="row-wrap">
-          {!codeSent ? (
+            <label className="field">
+              <span className="field-label">Password</span>
+              <input
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          </div>
+          {errorBanner(error ?? cloud.lastError)}
+          <div className="row-wrap">
+            <button className="btn btn-primary btn-sm" type="submit" disabled={busy || !email.includes('@') || !password}>
+              {busy ? <Loader2 size={14} className="spin" /> : null} Sign in
+            </button>
             <button
-              className="btn btn-primary btn-sm"
+              className="btn btn-ghost btn-sm"
+              type="button"
               disabled={busy || !email.includes('@')}
               onClick={() =>
                 run(async () => {
                   await cloud.sendCode(email);
-                  setCodeSent(true);
-                  onNotify('Code sent. Check your email.');
+                  setLinkSent(true);
+                  onNotify('Sign-in email sent');
                 })
               }
             >
-              {busy ? <Loader2 size={14} className="spin" /> : null} Email me a code
+              Email me a sign-in link instead
             </button>
-          ) : (
-            <>
+            {!cloud.builtIn && (
               <button
-                className="btn btn-primary btn-sm"
+                className="btn btn-ghost btn-sm"
+                type="button"
+                onClick={() => {
+                  cloud.saveConfig(undefined);
+                  setLinkSent(false);
+                }}
+              >
+                Use a different project
+              </button>
+            )}
+          </div>
+        </form>
+        {linkSent && (
+          <div className="stack-sm">
+            <p className="text-xs muted" style={{ margin: 0 }}>
+              Open the link in the email on this device and browser. If your email shows a code
+              instead, type it here.
+            </p>
+            <div className="row-wrap">
+              <input
+                className="input"
+                style={{ maxWidth: 180 }}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="Code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+              <button
+                className="btn btn-secondary btn-sm"
                 disabled={busy || code.replace(/\s/g, '').length < 6}
                 onClick={() =>
                   run(async () => {
                     await cloud.verifyCode(email, code);
                     setCode('');
-                    setCodeSent(false);
+                    setLinkSent(false);
                     onNotify('Signed in. Syncing your closet…');
                   })
                 }
               >
-                {busy ? <Loader2 size={14} className="spin" /> : null} Sign in
+                Use code
               </button>
-              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setCodeSent(false)}>
-                Send a new code
-              </button>
-            </>
-          )}
-          {!cloud.builtIn && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                cloud.saveConfig(undefined);
-                setCodeSent(false);
-              }}
-            >
-              Use a different project
-            </button>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
       </section>
     );
   }

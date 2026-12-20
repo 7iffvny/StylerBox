@@ -109,6 +109,12 @@ export function friendlyError(err: unknown): string {
   if (/token has expired|invalid/i.test(message) && /otp|token/i.test(message)) {
     return 'That code is wrong or has expired. Ask for a new one.';
   }
+  if (/invalid login credentials/i.test(message)) {
+    return "That email and password don't match. You can reset the password in Supabase under Authentication → Users.";
+  }
+  if (/email not confirmed/i.test(message)) {
+    return 'Your account still needs confirming. In Supabase, open Authentication → Users and confirm it.';
+  }
   if (/rate limit/i.test(message)) {
     return 'Too many sign-in emails for now. Wait a few minutes and try again.';
   }
@@ -122,6 +128,16 @@ export async function sendSignInCode(config: CloudConfig, email: string): Promis
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim().toLowerCase(),
     options: { shouldCreateUser: false, emailRedirectTo: redirect },
+  });
+  if (error) throw error;
+}
+
+/** Signs in with the password set when the user was added in the Supabase dashboard. */
+export async function signInWithPassword(config: CloudConfig, email: string, password: string): Promise<void> {
+  const supabase = await getClient(config);
+  const { error } = await supabase.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
   });
   if (error) throw error;
 }
