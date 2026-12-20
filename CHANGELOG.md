@@ -27,6 +27,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
+- Stats no longer has the Patterns card; Top brands takes its place next to
+  Colors and Categories.
 - Stats' spending chart shows one calendar year at a time (January to December)
   with arrows to step back, year by year, to the year of your oldest priced
   piece. It opens on this year and shows that year's total and piece count.

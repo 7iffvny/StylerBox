@@ -48,7 +48,6 @@ describe('computeClosetStats', () => {
     expect(stats.colors.find((c) => c.key === 'Rust')?.hex).toBeTruthy();
     expect(stats.categories.map((c) => c.key)).toEqual(['tops', 'bottoms', 'outerwear', 'dresses', 'accessories']);
     expect(stats.categories.find((c) => c.key === 'outerwear')?.value).toBe(300);
-    expect(stats.patterns.find((p) => p.key === 'polka-dot')?.label).toBe('Polka dot');
     expect(stats.brands).toEqual([expect.objectContaining({ key: 'Levi’s', count: 2, value: 390 })]);
   });
 

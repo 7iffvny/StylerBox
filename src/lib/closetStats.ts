@@ -1,5 +1,5 @@
-import type { Category, Pattern, WardrobeItem } from '../types';
-import { CATEGORIES, CATEGORY_LABEL, NAMED_COLORS, PATTERN_LABEL } from './constants';
+import type { Category, WardrobeItem } from '../types';
+import { CATEGORIES, CATEGORY_LABEL, NAMED_COLORS } from './constants';
 
 /** A piece's cost for each time it has been worn; the full price until its first wear. */
 export function costPerWear(item: WardrobeItem): number | undefined {
@@ -54,7 +54,6 @@ export interface ClosetStats {
   worstValue: WardrobeItem[];
   colors: Share[];
   categories: Share<Category>[];
-  patterns: Share<Pattern>[];
   brands: Share[];
   /**
    * Spend by the month pieces were bought (or added), one entry per calendar year from the
@@ -152,7 +151,6 @@ export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()
   const categories = tally(items, (i) => i.category, (k) => CATEGORY_LABEL[k] ?? k).sort(
     (a, b) => b.count - a.count || categoryOrder.indexOf(a.key) - categoryOrder.indexOf(b.key)
   );
-  const patterns = tally(items, (i) => i.pattern, (k) => PATTERN_LABEL[k] ?? k);
   const brands = tally(
     items,
     (i) => i.brand?.trim() || undefined,
@@ -196,7 +194,6 @@ export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()
     worstValue: worstValue.slice(0, LIST_SIZE),
     colors,
     categories,
-    patterns,
     brands,
     spendByYear,
     activeShare: items.length ? recent.length / items.length : 0,

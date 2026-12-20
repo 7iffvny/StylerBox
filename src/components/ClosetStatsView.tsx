@@ -255,7 +255,6 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
       <div className="stats-grid">
         <Breakdown title="Colors you lean on" rows={stats.colors} swatches asTable={asTable} />
         <Breakdown title="Categories" rows={stats.categories} showValue asTable={asTable} />
-        <Breakdown title="Patterns" rows={stats.patterns} asTable={asTable} />
         <Breakdown title="Top brands" rows={stats.brands} showValue asTable={asTable} />
       </div>
 
