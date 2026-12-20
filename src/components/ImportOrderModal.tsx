@@ -13,6 +13,7 @@ import { generateId } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
 import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
+import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages } from '../lib/orderPdf';
 import { normalizeSize, piecesFromAI } from '../lib/orderParse';
 import { extractOrderPiecesWithAI, isAIConfigured } from '../lib/ai';
 import { fillMissingDetails, findDuplicates, mergeScreenshotPieces, missingDetails } from '../lib/orderMatch';
@@ -119,13 +120,14 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   });
 
   /**
-   * Reads one or more screenshots of an order, one after another, and merges them into one
-   * list. With `append`, adds to the pieces already on the review screen.
+   * Reads one or more screenshots or PDFs of an order, one after another, and merges them
+   * into one list. Each PDF page is read like a screenshot. With `append`, adds to the pieces
+   * already on the review screen.
    */
   const handleScreenshots = async (picked: Blob[], append = false) => {
-    const files = picked.filter((f) => f.type.startsWith('image/'));
+    const files = picked.filter(isOrderFile);
     if (!files.length) {
-      setError('That file isn\'t an image. Drop a screenshot (PNG or JPG).');
+      setError("That file isn't a screenshot or PDF. Drop a PNG, JPG or PDF of your order.");
       return;
     }
     setError(null);
@@ -139,17 +141,45 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     // A long order's later screenshots often don't show the date, so they take the first one found.
     let batchDate = append ? keptRows.find((r) => r.purchasedAt)?.purchasedAt ?? '' : '';
     setStage('reading');
-    for (let i = 0; i < files.length; i++) {
-      const prefix = files.length > 1 ? `Screenshot ${i + 1} of ${files.length}: ` : '';
+    // PDFs become one picture per page first, so every page is read just like a screenshot.
+    const pages: string[] = [];
+    const notes: string[] = [];
+    for (const file of files) {
+      if (!isPdfFile(file)) {
+        pages.push(await blobToDataUrl(file));
+        continue;
+      }
+      setProgress({ label: 'Opening the PDF…', fraction: 0.02 });
       try {
-        const dataUrl = await blobToDataUrl(files[i]);
+        const pdf = await pdfToPageImages(file, (done, total) =>
+          setProgress({ label: `Opening the PDF: page ${done} of ${total}…`, fraction: 0.02 })
+        );
+        pages.push(...pdf.pages);
+        if (pdf.totalPages > pdf.pages.length) {
+          notes.push(`Only the first ${MAX_PDF_PAGES} of the PDF's ${pdf.totalPages} pages were read.`);
+        }
+      } catch (err) {
+        console.error(err);
+        failed++;
+        notes.push(
+          err instanceof PdfLockedError
+            ? "That PDF is password-protected, so it can't be read. Save or print it again without a password."
+            : "Couldn't open that PDF. It may be damaged; try saving it again, or use screenshots."
+        );
+      }
+    }
+    const total = pages.length + failed;
+    for (let i = 0; i < pages.length; i++) {
+      const prefix = pages.length > 1 ? `Page ${i + 1} of ${pages.length}: ` : '';
+      try {
+        const dataUrl = pages[i];
         const result = await readOrderScreenshot(dataUrl, (label, fraction) =>
-          setProgress({ label: prefix + label, fraction: (i + fraction) / files.length })
+          setProgress({ label: prefix + label, fraction: (i + fraction) / pages.length })
         );
         texts = [texts, result.text].filter(Boolean).join('\n\n');
         // A layout the built-in reader doesn't know: ask the AI key from Settings, sending only the text.
         if (!result.items.length && aiReady && result.text.trim()) {
-          setProgress({ label: `${prefix}Asking AI to sort out this layout…`, fraction: (i + 0.97) / files.length });
+          setProgress({ label: `${prefix}Asking AI to sort out this layout…`, fraction: (i + 0.97) / pages.length });
           try {
             const pieces = piecesFromAI(await extractOrderPiecesWithAI(result.text, settings), result.text);
             if (pieces.length) {
@@ -181,18 +211,25 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     }
     setReadText(texts);
     setOverlapCount(overlaps);
-    setScreenshotCount((c) => (append ? c : 0) + files.length - failed);
+    setScreenshotCount((c) => (append ? c : 0) + total - failed);
     setAiReadCount((c) => (append ? c : 0) + aiReads);
-    if (failed === files.length && !append) {
+    if (failed === total) {
       setError(
-        files.length > 1
-          ? "Couldn't read those screenshots. Check you're online the first time you use this, then try again."
-          : "Couldn't read that screenshot. Check you're online the first time you use this, then try again."
+        notes[0] ??
+          (total > 1
+            ? "Couldn't read those screenshots. Check you're online the first time you use this, then try again."
+            : "Couldn't read that screenshot. Check you're online the first time you use this, then try again.")
       );
-      setStage('pick');
+      if (!append) setStage('pick');
+      else setStage('review');
       return;
     }
-    if (failed) setError(`Couldn't read ${failed} of ${files.length} screenshots. The rest are below.`);
+    const pageFailures = failed - notes.filter((n) => !n.startsWith('Only')).length;
+    const problems = [
+      ...notes,
+      ...(pageFailures > 0 ? [`Couldn't read ${pageFailures} of ${total} pages. The rest are below.`] : []),
+    ];
+    setError(problems.length ? problems.join(' ') : null);
     setStore(storeName);
     for (const row of newRows) if (!row.purchasedAt) row.purchasedAt = batchDate;
     setRows([...keptRows, ...newRows]);
@@ -215,7 +252,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   useEffect(() => {
     if (stage === 'reading') return;
     const onPaste = (e: ClipboardEvent) => {
-      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+      const files = Array.from(e.clipboardData?.files ?? []).filter(isOrderFile);
       if (files.length) {
         e.preventDefault();
         void handleScreenshots(files, stage === 'review' && rows.length > 0);
@@ -335,7 +372,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf,.pdf"
           multiple
           hidden
           onChange={(e) => {
@@ -367,17 +404,17 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                 <FileText size={24} />
               </div>
               <div>
-                <div className="fw-600">Drop screenshots of your order</div>
+                <div className="fw-600">Drop screenshots or a PDF of your order</div>
                 <div className="text-xs muted" style={{ marginTop: 3 }}>
-                  From an order email or the store's order page. For a long order, pick all its screenshots at once;
-                  pieces that show up in two screenshots are only counted once. Upload, drop, or press Ctrl/Cmd+V to
-                  paste. Each piece is filled in for you to check before adding.
+                  From an order email or the store's order page, or a receipt saved as a PDF. For a long order, pick
+                  all its screenshots at once; pieces that show up in two screenshots or pages are only counted once.
+                  Upload, drop, or press Ctrl/Cmd+V to paste. Each piece is filled in for you to check before adding.
                 </div>
               </div>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => fileInputRef.current?.click()}>
-                <Upload size={14} /> Upload screenshots
+                <Upload size={14} /> Upload screenshots or PDF
               </button>
-              <div className="text-xs muted">Read on your device. Screenshots aren't sent anywhere.</div>
+              <div className="text-xs muted">Read on your device. Screenshots and PDFs aren't sent anywhere.</div>
             </div>
           )}
 
@@ -419,7 +456,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
               <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                 <div className="text-sm">
                   Found <strong>{rows.length}</strong> {rows.length === 1 ? 'piece' : 'pieces'}
-                  {screenshotCount > 1 ? ` in ${screenshotCount} screenshots` : ''}. Check the details, then add.
+                  {screenshotCount > 1 ? ` in ${screenshotCount} pages` : ''}. Check the details, then add.
                   {aiReadCount > 0 && (
                     <div className="text-xs muted" style={{ marginTop: 3 }}>
                       Sorted out with your AI key from Settings (only the text was sent, not the screenshot). Double-check
@@ -643,7 +680,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
               onClick={() => fileInputRef.current?.click()}
               disabled={saving}
             >
-              <Upload size={16} /> Add more screenshots
+              <Upload size={16} /> Add more screenshots or PDFs
             </button>
             <button
               type="button"

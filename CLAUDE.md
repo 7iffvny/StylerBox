@@ -39,7 +39,7 @@ so a new model needs a new file name.
 | `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints and duplicate matching |
 | `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" Uniqlo swap, store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
-| `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` | Order screenshot import: Tesseract.js OCR, photo crops, parsing, owned-piece check |
+| `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js) |
 | `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
 | `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |
