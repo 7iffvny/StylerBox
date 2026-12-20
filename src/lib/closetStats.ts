@@ -32,8 +32,6 @@ export interface ClosetStats {
   /** Sum of every price entered. */
   totalSpend: number;
   pricedPieces: number;
-  /** Spend on priced pieces divided by their wears; undefined with no prices or no wears. */
-  averageCostPerWear?: number;
   averagePrice?: number;
   mostWorn: WardrobeItem[];
   /** Worn at least once, fewest wears first. */
@@ -106,7 +104,6 @@ export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()
   const nowMs = now.getTime();
   const priced = items.filter((i) => typeof i.price === 'number' && i.price > 0);
   const totalSpend = priced.reduce((sum, i) => sum + (i.price || 0), 0);
-  const pricedWears = priced.reduce((sum, i) => sum + i.wearCount, 0);
   const worn = items.filter((i) => i.wearCount > 0);
 
   const byWearsDesc = [...worn].sort(
@@ -176,7 +173,6 @@ export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()
     totalWears: items.reduce((sum, i) => sum + i.wearCount, 0),
     totalSpend,
     pricedPieces: priced.length,
-    averageCostPerWear: priced.length && pricedWears ? totalSpend / pricedWears : undefined,
     averagePrice: priced.length ? totalSpend / priced.length : undefined,
     mostWorn: byWearsDesc.slice(0, LIST_SIZE),
     leastWorn: byWearsAsc.slice(0, LIST_SIZE),

@@ -163,20 +163,13 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
 
   return (
     <div className="stack-md">
-      <div className="stats-strip">
+      <div className="stats-strip stats-strip-3">
         <div className="stat-card">
           <div className="stat-label">Total Spent</div>
           <div className="stat-value">{money(stats.totalSpend)}</div>
           <div className="text-xs muted">
             {stats.pricedPieces} of {stats.pieces} pieces have a price
           </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Avg Cost / Wear</div>
-          <div className="stat-value">
-            {stats.averageCostPerWear !== undefined ? money(stats.averageCostPerWear, true) : '—'}
-          </div>
-          <div className="text-xs muted">across priced pieces</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Never Worn</div>

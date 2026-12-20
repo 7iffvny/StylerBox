@@ -28,7 +28,6 @@ describe('computeClosetStats', () => {
     expect(stats.totalSpend).toBe(460);
     expect(stats.pricedPieces).toBe(4);
     expect(stats.averagePrice).toBe(115);
-    expect(stats.averageCostPerWear).toBeCloseTo(460 / 14);
   });
 
   it('ranks most, least and never worn pieces', () => {
@@ -79,7 +78,6 @@ describe('computeClosetStats', () => {
   it('handles an empty closet', () => {
     const empty = computeClosetStats([], now);
     expect(empty.pieces).toBe(0);
-    expect(empty.averageCostPerWear).toBeUndefined();
     expect(empty.activeShare).toBe(0);
     expect(empty.colors).toEqual([]);
   });

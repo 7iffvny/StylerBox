@@ -27,6 +27,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
+- Stats no longer shows "Avg Cost / Wear". It divided everything spent by every
+  wear logged, so one wear read as $1,452. Each piece's own cost per wear stays.
 - Closet cards and the piece view are 3:4, the shape of store photos, so model
   shots keep their heads and pants keep their hems.
 - Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's

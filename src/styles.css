@@ -428,10 +428,21 @@ img {
   margin-bottom: 22px;
 }
 
+/* Three boxes: two across on phones with the last one full width, three across above. */
+.stats-strip-3 > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 @media (min-width: 640px) {
   .stats-strip {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
+  }
+  .stats-strip-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .stats-strip-3 > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
 }
 
