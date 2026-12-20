@@ -39,6 +39,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Photos that aren't the store's 3:4 shape, like the wide '47 cap shots, show
+  whole on wardrobe cards and in the detail view instead of losing both sides.
+  The space above and below takes the photo's own backdrop colour.
 - Order pages saved as a PDF from the browser: the print header ("12/19/26,
   9:41 PM  Details | UNIQLO US") no longer joins the first piece's name or
   passes for the order date, so Bought on is the real order date (12/21/2024),

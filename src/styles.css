@@ -596,6 +596,12 @@ img {
   transition: transform 0.35s ease;
 }
 
+/* A photo of another shape (a wide cap shot) is shown whole rather than cut off. */
+.item-image-wrap img.photo-whole,
+.preview-box img.photo-whole {
+  object-fit: contain;
+}
+
 .item-card:hover .item-image-wrap img {
   transform: scale(1.03);
 }

@@ -26,6 +26,7 @@ import { useModalBehavior } from '../hooks/useModalBehavior';
 import { formatProductCodes } from '../lib/productCodes';
 import { costPerWear } from '../lib/closetStats';
 import { formatMoney } from '../lib/money';
+import { ItemPhoto } from './ItemPhoto';
 
 interface ItemDetailModalProps {
   item: WardrobeItem;
@@ -132,7 +133,7 @@ export function ItemDetailModal({
           <div className="split-grid">
             <div className="stack-sm">
               <div className="preview-box">
-                <img src={item.imageDataUrl} alt={item.name} />
+                <ItemPhoto src={item.imageDataUrl} alt={item.name} />
                 {cleaning && (
                   <div className="preview-busy">
                     <Loader2 size={18} className="spin" />

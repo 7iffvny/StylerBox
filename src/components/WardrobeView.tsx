@@ -25,6 +25,7 @@ import {
 } from '../lib/brands';
 import { ClosetStatsView } from './ClosetStatsView';
 import type { StorePhotoResult } from '../lib/photoRepair';
+import { ItemPhoto } from './ItemPhoto';
 
 interface WardrobeViewProps {
   items: WardrobeItem[];
@@ -404,7 +405,7 @@ export function WardrobeView({
               onClick={() => onSelectItem(item)}
             >
               <div className="item-image-wrap">
-                <img
+                <ItemPhoto
                   src={item.imageDataUrl || item.thumbnailDataUrl}
                   alt={item.name}
                   loading="lazy"
