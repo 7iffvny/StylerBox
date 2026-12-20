@@ -196,7 +196,8 @@ export function StyleBoard({
   const learnedFrom = counts
     ? (
         [
-          [counts.saved, 'saved outfit', 'saved outfits'],
+          // Liked in the Trainer, saved from Ideas or saved by hand: all count as liked.
+          [counts.saved, 'liked outfit', 'liked outfits'],
           [counts.skipped, 'skipped idea', 'skipped ideas'],
           [counts.worn, 'day worn', 'days worn'],
           [counts.hearted, 'hearted piece', 'hearted pieces'],

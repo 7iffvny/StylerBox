@@ -135,14 +135,14 @@ export function TrainerView({
                 ({Math.round(current.guess * 100)}%)
               </div>
             )}
-            <div className="row" style={{ gap: 8, marginTop: 4 }}>
-              <button className="btn btn-secondary" style={{ flex: 1 }} onClick={() => vote(false)} aria-label="Not for me">
+            <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: 'nowrap' }}>
+              <button className="btn btn-secondary" style={{ flex: 1, minWidth: 0, paddingInline: 10 }} onClick={() => vote(false)} aria-label="Not for me">
                 <ThumbsDown size={16} /> Not for me
               </button>
-              <button className="btn btn-ghost btn-sm" onClick={skip} aria-label="Skip">
+              <button className="btn btn-ghost btn-sm" style={{ flexShrink: 0, paddingInline: 6 }} onClick={skip} aria-label="Skip">
                 <SkipForward size={14} /> Skip
               </button>
-              <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => vote(true)} aria-label="I like it">
+              <button className="btn btn-primary" style={{ flex: 1, minWidth: 0, paddingInline: 10 }} onClick={() => vote(true)} aria-label="I like it">
                 <ThumbsUp size={16} /> I like it
               </button>
             </div>
