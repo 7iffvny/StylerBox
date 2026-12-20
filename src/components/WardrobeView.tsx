@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { Category, Season, WardrobeItem } from '../types';
-import { CATEGORIES, CATEGORY_LABEL, SEASONS } from '../lib/constants';
+import { CATEGORIES, CATEGORY_LABEL, PATTERN_LABEL, SEASONS } from '../lib/constants';
 import { getColorHexByName } from '../lib/vision';
 import { itemsNeedingSeasonGuess } from '../lib/seasons';
 
@@ -68,7 +68,7 @@ export function WardrobeView({
         }
         if (season !== 'all' && !item.seasons.includes(season)) return false;
         if (q) {
-          const hay = `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${item.notes || ''} ${item.productCode || ''} ${item.colorCode || ''} ${item.sku || ''}`.toLowerCase();
+          const hay = `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${PATTERN_LABEL[item.pattern] ?? ''} ${item.notes || ''} ${item.productCode || ''} ${item.colorCode || ''} ${item.sku || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;

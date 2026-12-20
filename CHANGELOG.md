@@ -16,6 +16,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   day, with a checklist, day-by-day outfits and weather tips. Days past the
   16-day forecast use last year's weather. Trips are kept on the device and in
   backups.
+- Polka dot and Colorblock patterns. Pick them when adding a piece; AI Auto-Tag
+  and My Style now recognise them (including spellings like "polka dots" or
+  "color-block"), outfit ideas treat them as prints so they are not stacked
+  with other prints, and Wardrobe and Check search find them by name.
 - Smarter seasons: new pieces, Find Clothes, link imports and order imports now
   guess seasons from the type and fabric words in the name (shorts, tanks,
   sandals and linen for spring and summer; coats, boots, wool and knits for fall

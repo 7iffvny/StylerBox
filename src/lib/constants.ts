@@ -70,6 +70,8 @@ export const PATTERNS: Array<{ id: Pattern; label: string }> = [
   { id: 'knit', label: 'Knit' },
   { id: 'denim', label: 'Denim' },
   { id: 'animal', label: 'Animal print' },
+  { id: 'polka-dot', label: 'Polka dot' },
+  { id: 'colorblock', label: 'Colorblock' },
 ];
 
 export const NAMED_COLORS: Array<{ name: string; hex: string; neutral: boolean }> = [

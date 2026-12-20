@@ -6,7 +6,7 @@ import type {
   VisualFingerprint,
   WardrobeItem,
 } from '../types';
-import { NAMED_COLORS } from './constants';
+import { NAMED_COLORS, PATTERN_LABEL } from './constants';
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -485,7 +485,7 @@ export function computeVisualMatches(
       // Text / attribute matching
       let tagHits = 0;
       let tagChecks = 0;
-      const haystack = `${item.name} ${item.category} ${item.subcategory} ${item.brand || ''} ${item.colors.join(' ')} ${item.pattern} ${item.notes || ''}`.toLowerCase();
+      const haystack = `${item.name} ${item.category} ${item.subcategory} ${item.brand || ''} ${item.colors.join(' ')} ${item.pattern} ${PATTERN_LABEL[item.pattern] ?? ''} ${item.notes || ''}`.toLowerCase();
 
       if (rawTokens.length > 0) {
         for (const tok of rawTokens) {
@@ -508,8 +508,13 @@ export function computeVisualMatches(
         if (item.brand && queryLower.includes(item.brand.toLowerCase())) {
           reasons.push(`Same brand (${item.brand})`);
         }
-        if (item.pattern !== 'solid' && queryLower.includes(item.pattern)) {
-          reasons.push(`Both are ${item.pattern}`);
+        const patternWords = PATTERN_LABEL[item.pattern]?.toLowerCase() ?? item.pattern;
+        if (
+          item.pattern !== 'solid' &&
+          (queryLower.includes(item.pattern) || queryLower.includes(patternWords) ||
+            queryLower.replace(/[\s-]/g, '').includes(patternWords.replace(/[\s-]/g, '')))
+        ) {
+          reasons.push(`Both are ${patternWords}`);
         }
       }
 

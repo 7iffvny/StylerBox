@@ -21,7 +21,9 @@ export type Pattern =
   | 'textured'
   | 'knit'
   | 'denim'
-  | 'animal';
+  | 'animal'
+  | 'polka-dot'
+  | 'colorblock';
 
 export interface DominantColor {
   hex: string;
