@@ -179,6 +179,15 @@ describe('variety', () => {
     expect(new Set(tops).size).toBe(6);
   });
 
+  it('does not show the same look of top twice, even from different pieces', () => {
+    // She owns several black tees; five "Black Tee" ideas look like one shirt.
+    const blacks = Array.from({ length: 5 }, () => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['Black'] }));
+    const looks = generateOutfitSuggestions([...blacks, ...closet], { seedOffset: 1 }).map((s) =>
+      pieceLabel(s.items.find((i) => i.category === 'tops')!)
+    );
+    expect(new Set(looks).size).toBe(looks.length);
+  });
+
   it('gives every idea its own name, after its pieces', () => {
     const titles = generateOutfitSuggestions(closet).map((s) => s.title);
     expect(new Set(titles).size).toBe(titles.length);

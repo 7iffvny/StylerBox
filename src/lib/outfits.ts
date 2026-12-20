@@ -113,20 +113,22 @@ function buildTitle(items: WardrobeItem[]): string {
 }
 
 /**
- * Picks up to `count` ideas from the best down, using each top once and each bottom at most
- * twice, so one piece that goes with everything can't fill every spot. Fills any spots left
- * with the next best.
+ * Picks up to `count` ideas from the best down, so one piece that goes with everything can't
+ * fill every spot. Pieces count by how they look ("Black Tee"), since a closet can hold several
+ * black tees: each look of top is used once, each look of bottom at most twice. Fills any spots
+ * left with the next best.
  */
 export function pickVaried(sorted: SuggestedOutfit[], count: number, anchorId?: string): SuggestedOutfit[] {
   const limit = (item: WardrobeItem) => (item.category === 'tops' || item.category === 'dresses' ? 1 : item.category === 'bottoms' ? 2 : 3);
+  const look = (item: WardrobeItem) => `${item.category}:${pieceLabel(item)}`;
   const used = new Map<string, number>();
   const picked: SuggestedOutfit[] = [];
   for (const s of sorted) {
     if (picked.length >= count) break;
-    const fits = s.items.every((i) => i.id === anchorId || (used.get(i.id) ?? 0) < limit(i));
+    const fits = s.items.every((i) => i.id === anchorId || (used.get(look(i)) ?? 0) < limit(i));
     if (!fits) continue;
     picked.push(s);
-    s.items.forEach((i) => used.set(i.id, (used.get(i.id) ?? 0) + 1));
+    s.items.forEach((i) => used.set(look(i), (used.get(look(i)) ?? 0) + 1));
   }
   for (const s of sorted) {
     if (picked.length >= count) break;
