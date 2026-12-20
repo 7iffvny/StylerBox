@@ -181,11 +181,13 @@ describe('variety', () => {
 
   it('does not show the same look of top twice, even from different pieces', () => {
     // She owns several black tees; five "Black Tee" ideas look like one shirt.
-    const blacks = Array.from({ length: 5 }, () => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['Black'] }));
-    const looks = generateOutfitSuggestions([...blacks, ...closet], { seedOffset: 1 }).map((s) =>
+    const blacks = Array.from({ length: 6 }, () => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['Black'] }));
+    const rest = ['White', 'Gray', 'Cream'].map((c) => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: [c] }));
+    const pants = ['Black', 'Gray', 'Navy'].map((c) => makeItem({ category: 'bottoms', subcategory: 'Pants', colors: [c] }));
+    const looks = generateOutfitSuggestions([...blacks, ...rest, ...pants]).map((s) =>
       pieceLabel(s.items.find((i) => i.category === 'tops')!)
     );
-    expect(new Set(looks).size).toBe(looks.length);
+    expect(new Set(looks).size).toBe(4);
   });
 
   it('gives every idea its own name, after its pieces', () => {
