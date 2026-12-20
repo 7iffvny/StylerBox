@@ -78,7 +78,10 @@ self.addEventListener('fetch', (event) => {
 async function networkFirstWithShellFallback(request) {
   const cache = await caches.open(SHELL_CACHE);
   try {
-    const response = await fetch(request);
+    // Ask the server every time. GitHub Pages lets the browser keep the page for 10 minutes,
+    // and a kept page from before a deploy points at scripts the deploy removed, so the app
+    // opened blank. (A navigation request can't be re-sent with options, so fetch its URL.)
+    const response = await fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' });
     if (response.ok) {
       cache.put(request, response.clone());
     }

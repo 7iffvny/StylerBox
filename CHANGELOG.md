@@ -50,6 +50,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- The app could open blank right after an update: the browser kept the page for up
+  to 10 minutes, and a kept page pointed at scripts the update removed. The offline
+  worker now checks with the server for the page every time.
 - Import Order reads Abercrombie & Fitch (and Hollister) order pages: name, size,
   colour and quantity from lines like "S, BLACK, Qty:1", the SKU, the store item
   number as Product ID and colour code, the price and the "Placed" date. The
