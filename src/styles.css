@@ -1426,6 +1426,18 @@ img {
   min-width: 0;
 }
 
+.order-fill {
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: nowrap;
+  color: var(--ink-secondary);
+}
+
+.order-fill input {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
 .order-check input {
   width: 18px;
   height: 18px;

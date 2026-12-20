@@ -13,6 +13,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   order take the first date found. It can be changed in the import review and in
   Add and Edit, shows on the piece, syncs, and Stats' spending by month uses it
   when it's set.
+- Importing a screenshot of a piece you already own can fill in what that piece
+  is missing (price, Bought on, SKU, Product ID, size, store, link, or a real
+  photo in place of a colour swatch) instead of adding it twice. Nothing already
+  filled in is changed.
 
 ### Changed
 

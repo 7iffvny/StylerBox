@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { WardrobeItem } from '../types';
-import { findDuplicates, findOwnedMatch, isSameOrderLine, isSamePiece, mergeScreenshotPieces } from './orderMatch';
+import {
+  fillMissingDetails,
+  findDuplicates,
+  findOwnedMatch,
+  isSameOrderLine,
+  isSamePiece,
+  mergeScreenshotPieces,
+  missingDetails,
+} from './orderMatch';
+import { makeItem } from '../test/factories';
 
 const item = (over: Partial<WardrobeItem>) => ({ id: 'a', name: 'Cargo Shorts', ...over }) as WardrobeItem;
 
@@ -91,5 +100,54 @@ describe('isSameOrderLine', () => {
   it('needs matching colour codes when both have a product ID', () => {
     expect(isSameOrderLine(order[0], { ...order[0], colorCode: '069' })).toBe(true);
     expect(isSameOrderLine(order[0], { ...order[0], colorCode: undefined })).toBe(false);
+  });
+});
+
+describe('filling in missing details', () => {
+  const swatch = 'data:image/svg+xml;base64,AAAA';
+  const owned = makeItem({
+    name: 'Cargo Pants',
+    productCode: '482936',
+    size: 'MEN S',
+    price: undefined,
+    sku: undefined,
+    purchasedAt: undefined,
+    imageDataUrl: swatch,
+    thumbnailDataUrl: swatch,
+    updatedAt: '2026-01-01T00:00:00Z',
+  });
+  const found = makeItem({
+    name: 'Cargo Pants',
+    productCode: '482936',
+    size: 'MEN M',
+    price: 39.9,
+    purchasedAt: '2024-12-04',
+    sku: undefined,
+    imageDataUrl: 'data:image/jpeg;base64,PHOTO',
+    thumbnailDataUrl: 'data:image/jpeg;base64,THUMB',
+  });
+
+  it('lists only what the owned piece is missing', () => {
+    expect(missingDetails(owned, found)).toEqual(['Price', 'Bought on', 'Photo']);
+    expect(missingDetails(owned, { ...found, imageDataUrl: swatch })).toEqual(['Price', 'Bought on']);
+    expect(missingDetails(owned, { price: 39.9, hasPhoto: false })).toEqual(['Price']);
+    expect(missingDetails({ ...owned, price: 30, purchasedAt: '2024-01-01', imageDataUrl: 'data:image/jpeg;base64,X' }, found)).toEqual([]);
+  });
+
+  it('fills blanks without changing what was already set', () => {
+    const next = fillMissingDetails(owned, found, '2026-12-20T00:00:00Z');
+    expect(next.id).toBe(owned.id);
+    expect(next.size).toBe('MEN S');
+    expect(next.price).toBe(39.9);
+    expect(next.purchasedAt).toBe('2024-12-04');
+    expect(next.imageDataUrl).toBe(found.imageDataUrl);
+    expect(next.thumbnailDataUrl).toBe(found.thumbnailDataUrl);
+    expect(next.updatedAt).toBe('2026-12-20T00:00:00Z');
+    expect(next.wearCount).toBe(owned.wearCount);
+  });
+
+  it('keeps a real photo', () => {
+    const withPhoto = { ...owned, imageDataUrl: 'data:image/jpeg;base64,MINE' };
+    expect(fillMissingDetails(withPhoto, found).imageDataUrl).toBe('data:image/jpeg;base64,MINE');
   });
 });

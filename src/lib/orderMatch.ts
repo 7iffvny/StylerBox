@@ -103,3 +103,55 @@ export function mergeScreenshotPieces<T extends OverlapKey>(earlier: OverlapKey[
   const added = incoming.filter((piece) => !earlier.some((seen) => isSameOrderLine(seen, piece)));
   return { added, overlapping: incoming.length - added.length };
 }
+
+/** Details an order screenshot can fill in on a piece that's already in the wardrobe. */
+const FILLABLE: Array<{ key: keyof WardrobeItem; label: string }> = [
+  { key: 'brand', label: 'Store' },
+  { key: 'size', label: 'Size' },
+  { key: 'price', label: 'Price' },
+  { key: 'purchasedAt', label: 'Bought on' },
+  { key: 'productCode', label: 'Product ID' },
+  { key: 'colorCode', label: 'Color Code' },
+  { key: 'sku', label: 'SKU' },
+  { key: 'purchaseUrl', label: 'Product link' },
+];
+
+/** A placeholder colour swatch rather than a real photo. */
+export function isSwatchPhoto(url: string | undefined): boolean {
+  return !url || url.startsWith('data:image/svg+xml');
+}
+
+function isBlank(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && !value.trim());
+}
+
+/**
+ * What an imported piece would add to the one already owned: only fields the owned piece
+ * leaves blank, plus the photo when the owned one is just a colour swatch. Nothing already
+ * filled in is changed.
+ */
+export function missingDetails(
+  owned: WardrobeItem,
+  found: Partial<WardrobeItem> & { hasPhoto?: boolean }
+): string[] {
+  const labels = FILLABLE.filter(({ key }) => isBlank(owned[key]) && !isBlank(found[key])).map((f) => f.label);
+  const photo = found.hasPhoto ?? !isSwatchPhoto(found.imageDataUrl);
+  if (isSwatchPhoto(owned.imageDataUrl) && photo) labels.push('Photo');
+  return labels;
+}
+
+/** The owned piece with its blanks filled from the imported one. */
+export function fillMissingDetails(owned: WardrobeItem, found: WardrobeItem, now = new Date().toISOString()): WardrobeItem {
+  const next: WardrobeItem = { ...owned };
+  const target = next as unknown as Record<string, unknown>;
+  for (const { key } of FILLABLE) {
+    if (isBlank(owned[key]) && !isBlank(found[key])) target[key] = found[key];
+  }
+  if (isSwatchPhoto(owned.imageDataUrl) && !isSwatchPhoto(found.imageDataUrl)) {
+    next.imageDataUrl = found.imageDataUrl;
+    next.thumbnailDataUrl = found.thumbnailDataUrl;
+    next.fingerprint = found.fingerprint;
+  }
+  next.updatedAt = now;
+  return next;
+}

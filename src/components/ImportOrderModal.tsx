@@ -15,13 +15,14 @@ import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from 
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
 import { normalizeSize, piecesFromAI } from '../lib/orderParse';
 import { extractOrderPiecesWithAI, isAIConfigured } from '../lib/ai';
-import { findDuplicates, mergeScreenshotPieces } from '../lib/orderMatch';
+import { fillMissingDetails, findDuplicates, mergeScreenshotPieces, missingDetails } from '../lib/orderMatch';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface ImportOrderModalProps {
   existingItems: WardrobeItem[];
   settings: AppSettings;
-  onSave: (items: WardrobeItem[]) => Promise<void> | void;
+  /** New pieces to add, and owned pieces with their missing details filled in. */
+  onSave: (items: WardrobeItem[], updated: WardrobeItem[]) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -44,6 +45,8 @@ interface Row {
   storePhoto: string | null;
   useScreenshotPhoto: boolean;
   findingPhoto: boolean;
+  /** For a piece already owned: fill in what the owned one is missing. */
+  update: boolean;
 }
 
 type Stage = 'pick' | 'reading' | 'review';
@@ -112,6 +115,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     storePhoto: null,
     useScreenshotPhoto: false,
     findingPhoto: false,
+    update: true,
   });
 
   /**
@@ -277,17 +281,40 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   };
 
   const duplicates = findDuplicates(existingItems, rows);
+  /** What each row would fill in on the piece it matches, if it's already owned. */
+  const fills = rows.map((row, i) => {
+    const owned = duplicates[i].owned;
+    if (!owned) return [];
+    const price = Number(row.price);
+    return missingDetails(owned, {
+      brand: store.trim() || undefined,
+      size: normalizeSize(row.size.trim()) || undefined,
+      price: row.price.trim() && Number.isFinite(price) ? price : undefined,
+      purchasedAt: row.purchasedAt || undefined,
+      productCode: row.productCode.trim() || undefined,
+      colorCode: row.colorCode.trim() || undefined,
+      sku: row.sku.trim() || undefined,
+      purchaseUrl: isUniqlo(store) && /^\d{6}$/.test(row.productCode) ? 'uniqlo' : undefined,
+      hasPhoto: Boolean(photoFor(row)),
+    });
+  });
+  const updating = rows.filter((row, i) => !row.include && row.update && fills[i].length > 0);
   const duplicateCount = duplicates.filter((d) => d.owned || d.repeatOf !== undefined).length;
   const chosen = rows.filter((r) => r.include);
   const missingName = chosen.some((r) => !r.name.trim());
 
   const handleAdd = async () => {
-    if (!chosen.length || missingName) return;
+    if ((!chosen.length && !updating.length) || missingName) return;
     setSaving(true);
     try {
       const items: WardrobeItem[] = [];
       for (const row of chosen) items.push(await buildItem(row));
-      await onSave(items);
+      const updated: WardrobeItem[] = [];
+      for (const row of updating) {
+        const owned = duplicates[rows.indexOf(row)].owned;
+        if (owned) updated.push(fillMissingDetails(owned, await buildItem(row)));
+      }
+      await onSave(items, updated);
     } catch (err) {
       console.error(err);
       setError('Something went wrong saving these pieces. Please try again.');
@@ -434,6 +461,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                     )}{' '}
                     {duplicateCount === 1 ? "It's" : "They're"} unticked so {duplicateCount === 1 ? "it isn't" : "they aren't"} added
                     twice. Tick one if you really own another.
+                    {updating.length > 0 &&
+                      ` ${updating.length === 1 ? 'One has' : `${updating.length} have`} details your piece is missing, which will be filled in.`}
                   </div>
                 </div>
               )}
@@ -441,10 +470,11 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
               {rows.map((row, index) => {
                 const photo = photoFor(row);
                 const { owned, repeatOf } = duplicates[index];
+                const fill = fills[index];
                 return (
                   <div
                     key={row.key}
-                    className={`card card-pad order-row ${row.include ? '' : 'order-row-off'} ${owned || repeatOf !== undefined ? 'order-row-dupe' : ''}`}
+                    className={`card card-pad order-row ${row.include || updating.includes(row) ? '' : 'order-row-off'} ${owned || repeatOf !== undefined ? 'order-row-dupe' : ''}`}
                   >
                     <div className="order-photo">
                       {photo ? (
@@ -483,6 +513,20 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                           </span>
                         ) : null}
                       </div>
+                      {owned && fill.length > 0 && (
+                        <label className="row-wrap text-sm order-check order-fill">
+                          <input
+                            type="checkbox"
+                            checked={row.update && !row.include}
+                            onChange={(e) =>
+                              updateRow(row.key, e.target.checked ? { update: true, include: false } : { update: false })
+                            }
+                          />
+                          <span>
+                            Fill in what's missing on your piece: <strong>{fill.join(', ')}</strong>
+                          </span>
+                        </label>
+                      )}
                       <label className="field">
                         <span className="field-label">Item name</span>
                         <input className="input" value={row.name} onChange={(e) => updateRow(row.key, { name: e.target.value })} />
@@ -605,10 +649,15 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
               type="button"
               className="btn btn-primary"
               onClick={handleAdd}
-              disabled={saving || !chosen.length || missingName}
+              disabled={saving || (!chosen.length && !updating.length) || missingName}
             >
               {saving ? <Loader2 size={16} className="spin" /> : <Check size={16} />}
-              Add {chosen.length} {chosen.length === 1 ? 'piece' : 'pieces'}
+              {[
+                chosen.length || !updating.length ? `Add ${chosen.length} ${chosen.length === 1 ? 'piece' : 'pieces'}` : '',
+                updating.length ? `${chosen.length ? 'update' : 'Update'} ${updating.length}` : '',
+              ]
+                .filter(Boolean)
+                .join(', ')}
             </button>
           </div>
         )}

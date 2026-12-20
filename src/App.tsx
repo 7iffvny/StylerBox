@@ -263,11 +263,15 @@ export default function App() {
     setSelectedItem((curr) => (curr?.id === item.id ? item : curr));
   };
 
-  const handleImportOrder = async (newItems: WardrobeItem[]) => {
-    for (const item of newItems) await dbSaveItem(item);
+  const handleImportOrder = async (newItems: WardrobeItem[], updated: WardrobeItem[] = []) => {
+    for (const item of [...newItems, ...updated]) await dbSaveItem(item);
     await refreshAll();
     setShowImportOrder(false);
-    notify(newItems.length === 1 ? `Added "${newItems[0].name}"` : `Added ${newItems.length} pieces from your order`);
+    const added = newItems.length === 1 ? `Added "${newItems[0].name}"` : `Added ${newItems.length} pieces from your order`;
+    const filled = updated.length === 1 ? `filled in details on "${updated[0].name}"` : `filled in details on ${updated.length} pieces`;
+    notify(
+      !updated.length ? added : !newItems.length ? filled.charAt(0).toUpperCase() + filled.slice(1) : `${added}, ${filled}`
+    );
   };
 
   const handleDeleteItem = async (id: string) => {
