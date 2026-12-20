@@ -1568,8 +1568,17 @@ img {
 .order-owned {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: #FEF3C7;
   color: #92400E;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.order-row-dupe {
+  border-color: #F3D38A;
 }
 
 .order-read-text {

@@ -13,7 +13,7 @@ import { generateId } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
 import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
 import { readOrderScreenshot } from '../lib/orderOcr';
-import { findOwnedMatch } from '../lib/orderMatch';
+import { findDuplicates } from '../lib/orderMatch';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface ImportOrderModalProps {
@@ -90,9 +90,11 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
       const result = await readOrderScreenshot(dataUrl, (label, fraction) => setProgress({ label, fraction }));
       setReadText(result.text);
       const storeName = result.store ?? '';
+      // Pieces already in the wardrobe, or repeated in this screenshot, start unticked.
+      const dupes = findDuplicates(existingItems, result.items);
       const list: Row[] = result.items.map((item, i) => ({
         key: `row_${i}_${Date.now()}`,
-        include: true,
+        include: !dupes[i].owned && dupes[i].repeatOf === undefined,
         name: item.name,
         category: item.category,
         subcategory: item.subcategory,
@@ -187,6 +189,8 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
     };
   };
 
+  const duplicates = findDuplicates(existingItems, rows);
+  const duplicateCount = duplicates.filter((d) => d.owned || d.repeatOf !== undefined).length;
   const chosen = rows.filter((r) => r.include);
   const missingName = chosen.some((r) => !r.name.trim());
 
@@ -310,11 +314,34 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                 </label>
               </div>
 
-              {rows.map((row) => {
+              {duplicateCount > 0 && (
+                <div className="alert-banner warn" role="status">
+                  <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    {duplicateCount === rows.length ? (
+                      <strong>
+                        {rows.length === 1 ? 'This piece is' : `All ${rows.length} pieces are`} already in your wardrobe.
+                      </strong>
+                    ) : (
+                      <strong>
+                        {duplicateCount} of {rows.length} pieces {duplicateCount === 1 ? 'is' : 'are'} already in your
+                        wardrobe or repeated.
+                      </strong>
+                    )}{' '}
+                    {duplicateCount === 1 ? "It's" : "They're"} unticked so {duplicateCount === 1 ? "it isn't" : "they aren't"} added
+                    twice. Tick one if you really own another.
+                  </div>
+                </div>
+              )}
+
+              {rows.map((row, index) => {
                 const photo = photoFor(row);
-                const owned = findOwnedMatch(existingItems, row);
+                const { owned, repeatOf } = duplicates[index];
                 return (
-                  <div key={row.key} className={`card card-pad order-row ${row.include ? '' : 'order-row-off'}`}>
+                  <div
+                    key={row.key}
+                    className={`card card-pad order-row ${row.include ? '' : 'order-row-off'} ${owned || repeatOf !== undefined ? 'order-row-dupe' : ''}`}
+                  >
                     <div className="order-photo">
                       {photo ? (
                         <img src={photo} alt={row.name} />
@@ -342,11 +369,15 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                           />
                           Add this piece
                         </label>
-                        {owned && (
-                          <span className="text-xs order-owned">
-                            <AlertTriangle size={12} /> Already in your wardrobe: {owned.name}
+                        {owned ? (
+                          <span className="order-owned">
+                            <AlertTriangle size={14} /> Already in your wardrobe{owned.name !== row.name ? `: ${owned.name}` : ''}
                           </span>
-                        )}
+                        ) : repeatOf !== undefined ? (
+                          <span className="order-owned">
+                            <AlertTriangle size={14} /> Same as piece {repeatOf + 1} above
+                          </span>
+                        ) : null}
                       </div>
                       <label className="field">
                         <span className="field-label">Item name</span>
