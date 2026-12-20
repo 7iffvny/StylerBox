@@ -746,10 +746,11 @@ export function isCentredIn(inner: Box, outer: Box): boolean {
 /**
  * The margin to leave round a photo cut from a screenshot. A product trimmed down inside its
  * panel gets a little room, filled with the panel's colour. A whole panel (a photo on its own
- * tinted backdrop that wasn't trimmed) needs none: copying a margin from the page round it
- * would bring in a strip of white, or of the status tab above it.
+ * tinted backdrop that wasn't trimmed) gets none, and is pulled in by 2 px instead: its
+ * outermost pixels are blended with the white page behind it when a PDF is drawn, and
+ * would show as a faint light line along the photo's edge.
  */
 export function photoMargin(box: Box, trimmedInPanel: boolean, onPanel: boolean): number {
-  if (onPanel && !trimmedInPanel) return 0;
+  if (onPanel && !trimmedInPanel) return -2;
   return Math.max(6, Math.round(Math.min(box.x1 - box.x0, box.y1 - box.y0) * 0.04));
 }

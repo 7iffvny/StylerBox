@@ -618,8 +618,8 @@ describe('photoMargin', () => {
     expect(photoMargin(box, true, true)).toBe(8);
   });
 
-  it("adds no margin round a whole panel, so the status tab above isn't copied in", () => {
-    expect(photoMargin(box, false, true)).toBe(0);
+  it("pulls a whole panel in, so neither the status tab above nor the page's white comes in", () => {
+    expect(photoMargin(box, false, true)).toBe(-2);
   });
 
   it('keeps the margin for a photo straight on the page', () => {
