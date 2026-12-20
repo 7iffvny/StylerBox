@@ -49,6 +49,8 @@ interface Row {
   findingPhoto: boolean;
   /** For a piece already owned: fill in what the owned one is missing. */
   update: boolean;
+  /** The order says it was returned, refunded, exchanged or cancelled. */
+  returned: boolean;
 }
 
 type Stage = 'pick' | 'reading' | 'review';
@@ -95,7 +97,9 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
 
   const toRow = (item: ReadOrderResult['items'][number], include: boolean, n: number, purchasedAt = ''): Row => ({
     key: `row_${n}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    include,
+    // A piece the order says went back starts unticked.
+    include: include && !item.returned,
+    returned: Boolean(item.returned),
     name: item.name,
     category: item.category,
     subcategory: item.subcategory,
@@ -536,6 +540,10 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                         ) : repeatOf !== undefined ? (
                           <span className="order-owned">
                             <AlertTriangle size={14} /> Same as piece {repeatOf + 1} above
+                          </span>
+                        ) : row.returned ? (
+                          <span className="order-owned">
+                            <AlertTriangle size={14} /> Returned, per the order
                           </span>
                         ) : null}
                       </div>

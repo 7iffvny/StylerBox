@@ -3,6 +3,8 @@ import {
   cleanName,
   detectStore,
   findMainBlock,
+  isCentredIn,
+  isPanelTrim,
   findOrderDate,
   isPrintMark,
   findTextColumnLeft,
@@ -10,6 +12,9 @@ import {
   photoRegions,
   normalizeSize,
   piecesFromAI,
+  readCommaVariant,
+  splitStoreItem,
+  splitSideBySide,
   readField,
   readVariantLine,
   splitColor,
@@ -306,6 +311,18 @@ describe('photo areas', () => {
     expect(regions[1]).toMatchObject({ y0: 588, y1: 1157 });
     expect(regions[2].y1).toBe(1660);
   });
+
+  it("stops the last piece's area about a piece below it, above a big picture lower down", () => {
+    // Two Abercrombie pieces, then a large placeholder image further down the page.
+    const items = parseOrderLines(
+      asLines(["Men's", 'Premium Heavyweight 2.0 Tee', 'SKU: 665207014', 'XS, BROWN wash, Qty:1', '$9.97', 'Boxy Tee', 'SKU: 671651971', 'XS, WHITE, Qty:1', '$12.50'])
+    );
+    expect(items).toHaveLength(2);
+    const last = photoRegions(items, 300, 2400)[1];
+    // Box from 200 to 344; the next 160 px at most, nowhere near the page bottom.
+    expect(last.y1).toBeLessThanOrEqual(items[1].box.y1 + 160);
+    expect(last.y1).toBeGreaterThan(items[1].box.y1);
+  });
 });
 
 describe('detectStore', () => {
@@ -468,5 +485,127 @@ describe('findOrderDate', () => {
 
   it('reads a day-first date when the first number can only be a day', () => {
     expect(findOrderDate('Order date 25/03/2025', now)).toBe('2025-03-25');
+  });
+});
+
+describe('Abercrombie orders', () => {
+  // As the reader gave it for an order page saved as a PDF.
+  const page = [
+    '12/20/26, 12:32 AM Order Details | Abercrombie.com',
+    'Order: 21371027123 © Delivered',
+    'Placed: 11/24/2026',
+    'Est. Delivery: 12/03/2026 Resend Delivery Confirmation Email',
+    'Skip to Content Store: Abercrombie.com',
+    'Order Total $170.03 Return / Exchange Items',
+    'Return by Jan 31, 2027',
+    'Package 1 of 2 Delivered',
+    'Delivered',
+    "Men's",
+    'Premium Heavyweight Cropped Tee',
+    'SKU: 660902456',
+    'Store Item: 124-609-00406-900',
+    'XS, BLACK, Qty:1',
+    '$26.25',
+    'Package 2 of 2 Delivered',
+    'Delivered',
+    "Men's",
+    'YPB neoKNIT MAX Popover',
+    'SKU: 664000214',
+    'Store Item: 118-293-00212-945',
+    'M, EVENING GRAY wash, Qty:1',
+    '$60.00',
+    'FINAL SALE: NO RETURNS OR EXCHANGES',
+    'Returned',
+    "Men's",
+    '1 Boxy Tee',
+    'SKU: 671651971',
+    'Store Item: 124-609-00996-100',
+    'Skip to Content XS, WHITE, Qty:1',
+    '$12.50',
+  ];
+
+  it('reads each piece with its size, colour, codes and price', () => {
+    const items = parseOrderLines(asLines(page));
+    expect(items.map((i) => [i.name, i.size, i.colorName, i.productCode, i.colorCode, i.sku, i.price, i.quantity])).toEqual([
+      ['Premium Heavyweight Cropped Tee', 'XS', 'BLACK', '124-609-00406', '900', '660902456', 26.25, 1],
+      ['YPB neoKNIT MAX Popover', 'M', 'EVENING GRAY wash', '118-293-00212', '945', '664000214', 60, 1],
+      ['Boxy Tee', 'XS', 'WHITE', '124-609-00996', '100', '671651971', 12.5, 1],
+    ]);
+    expect(items[1].colors).toContain('Gray');
+  });
+
+  it('marks pieces the order says were returned', () => {
+    expect(parseOrderLines(asLines(page)).map((i) => i.returned ?? false)).toEqual([false, false, true]);
+  });
+
+  it('finds the store and the day it was placed', () => {
+    const text = page.join('\n');
+    expect(detectStore(text, [])).toBe('Abercrombie & Fitch');
+    expect(findOrderDate(text, new Date(2026, 11, 20))).toBe('2026-11-24');
+    expect(isPrintMark('Order Details | Abercrombie.com')).toBe(true);
+  });
+
+  it('reads two returned shirts shown side by side as two pieces', () => {
+    // The reader runs the two columns together into one line each.
+    const row = (text: string, y: number) => L(text, 290, y, 860, y + 24);
+    const items = parseOrderLines([
+      L('Boxy Tee', 290, 0),
+      L('SKU: 669853072', 290, 40),
+      L('XS, BLACK, Qty:1', 290, 80),
+      L('$25.00', 290, 120),
+      row('Returned Returned', 200),
+      row("Men's Men's", 240),
+      row('Relaxed Button-Up Shirt Relaxed Button-Up Shirt', 270),
+      row('SKU: 666430568 SKU: 666430699', 320),
+      row('Store Item: 125-294-00428-200 Store Item: 125-294-00426-900', 350),
+      row('XS, blue, Qty:1 XS, BLACK, Qty:1', 380),
+      row('$34.99 $34.99', 410),
+    ]);
+    expect(items.map((i) => [i.name, i.colorName, i.sku, i.price, i.returned ?? false])).toEqual([
+      ['Boxy Tee', 'BLACK', '669853072', 25, false],
+      ['Relaxed Button-Up Shirt', 'blue', '666430568', 34.99, true],
+      ['Relaxed Button-Up Shirt', 'BLACK', '666430699', 34.99, true],
+    ]);
+  });
+
+  it('only splits a line when both halves match', () => {
+    expect(splitSideBySide(L('SKU: 1234567 SKU: 7654321', 0, 0, 400)).map((l) => l.text)).toEqual(['SKU: 1234567', 'SKU: 7654321']);
+    expect(splitSideBySide(L('Pique Polo Pique', 0, 0)).map((l) => l.text)).toEqual(['Pique Polo Pique']);
+    expect(splitSideBySide(L('$29.90 $19.90', 0, 0)).map((l) => l.text)).toEqual(['$29.90 $19.90']);
+  });
+
+  it('reads size, colour and quantity lines', () => {
+    expect(readCommaVariant('S, DARK COFFEE, Qty:1')).toEqual({ size: 'S', color: 'DARK COFFEE', quantity: '1' });
+    expect(readCommaVariant('Skip to Content XS, WHITE, Qty:1')).toEqual({ size: 'XS', color: 'WHITE', quantity: '1' });
+    expect(readCommaVariant('Wide Cargo Pants, Navy, Qty:1')).toBeNull();
+    expect(splitStoreItem('125-294-00426-900')).toEqual({ productCode: '125-294-00426', colorCode: '900' });
+    expect(splitStoreItem('482942')).toBeNull();
+  });
+});
+
+describe('isPanelTrim', () => {
+  const white = [255, 255, 255];
+  const panel = [234, 232, 235];
+
+  it("trims inside Abercrombie's grey photo panel, but not onto a white tee", () => {
+    expect(isPanelTrim([236, 232, 236], panel, white)).toBe(true); // found the panel
+    expect(isPanelTrim([252, 252, 252], panel, white)).toBe(false); // the white tee
+    expect(isPanelTrim([246, 245, 247], panel, white)).toBe(false); // the tee mixed with the panel
+  });
+
+  it('never trims a photo that sits straight on the page', () => {
+    expect(isPanelTrim(white, white, white)).toBe(false);
+  });
+});
+
+describe('isCentredIn', () => {
+  const panel = { x0: 343, y0: 589, x1: 499, y1: 759 };
+
+  it('keeps a trim to a garment centred on its panel', () => {
+    expect(isCentredIn({ x0: 360, y0: 600, x1: 482, y1: 745 }, panel)).toBe(true);
+  });
+
+  it('turns down a trim to the bright half of a white tee', () => {
+    expect(isCentredIn({ x0: 397, y0: 600, x1: 499, y1: 745 }, panel)).toBe(false);
   });
 });

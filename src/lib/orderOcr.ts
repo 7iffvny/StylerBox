@@ -1,5 +1,16 @@
 import type { Box, OcrLine, ParsedOrderItem } from './orderParse';
-import { detectStore, findMainBlock, findOrderDate, findTextColumnLeft, parseOrderLines, photoRegions } from './orderParse';
+import {
+  detectStore,
+  findMainBlock,
+  findOrderDate,
+  findTextColumnLeft,
+  isStatusLine,
+  isCentredIn,
+  isPanelTrim,
+  parseOrderLines,
+  photoRegions,
+  splitSideBySide,
+} from './orderParse';
 import { loadImageElement } from './vision';
 
 /**
@@ -179,9 +190,14 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null
   if (!found) return null;
   const outer = found.box;
   const area = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
+  // The panel's colour: what's most common round the edge of the picture found.
+  const ow = outer.x1 - outer.x0 + 1;
+  const oh = outer.y1 - outer.y0 + 1;
+  const panel = edgeColor(ctx.getImageData(outer.x0, outer.y0, ow, oh).data, ow, oh);
   for (const inset of [4, 10, 18]) {
-    const inner = mainBlockIn(ctx, outer.x0, outer.y0, outer.x1 - outer.x0 + 1, outer.y1 - outer.y0 + 1, inset);
-    if (inner && area(inner.box) > area(outer) * 0.15 && area(inner.box) < area(found.box) * 0.92) found = inner;
+    const inner = mainBlockIn(ctx, outer.x0, outer.y0, ow, oh, inset);
+    // Only a centred trim that sees the panel as its background counts, or a white tee loses half.
+    if (inner && isPanelTrim(inner.bg, panel, pageBg) && isCentredIn(inner.box, outer) && area(inner.box) > area(outer) * 0.15 && area(inner.box) < area(found.box) * 0.92) found = inner;
   }
   const pad = Math.max(6, Math.round(Math.min(found.box.x1 - found.box.x0, found.box.y1 - found.box.y0) * 0.04));
   const bx = Math.max(x, found.box.x0 - pad);
@@ -238,7 +254,10 @@ export async function readOrderScreenshot(dataUrl: string, onProgress?: Progress
         )
       ).data as unknown as TesseractPage;
       const columnLines = linesOf(second);
-      if (columnLines.length) lines = columnLines;
+      // A status label above a photo ("Returned" on Abercrombie) is left of the text column,
+      // so it's kept from the first read.
+      const statuses = lines.flatMap(splitSideBySide).filter((l) => l.bbox.x0 < left && isStatusLine(l.text));
+      if (columnLines.length) lines = [...columnLines, ...statuses];
     }
     onProgress?.('Finding each piece…', 0.95);
     const parsed = parseOrderLines(lines);

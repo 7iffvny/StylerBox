@@ -13,6 +13,15 @@ import { SUBCATEGORIES } from './constants';
  *   Size: MEN M
  *   $19.90
  *   Quantity: 1
+ *
+ * or with size and colour on one line, like Abercrombie's:
+ *   Delivered
+ *   Men's
+ *   Relaxed Button-Up Shirt
+ *   SKU: 666429591
+ *   Store Item: 125-294-00426-900
+ *   S, BLACK, Qty:1
+ *   $34.99
  */
 
 export interface Box {
@@ -43,6 +52,8 @@ export interface ParsedOrderItem {
   quantity?: number;
   category: Category;
   subcategory: string;
+  /** The order marks it returned, refunded, exchanged or cancelled, so it isn't owned. */
+  returned?: boolean;
   /** Where the piece's text sits in the screenshot, used to find its photo. */
   box: Box;
 }
@@ -50,7 +61,7 @@ export interface ParsedOrderItem {
 type Field = 'productCode' | 'sku' | 'color' | 'size' | 'quantity' | 'price' | 'total';
 
 const PRODUCT_CODE =
-  /\b(?:product\s*(?:id|no\.?|number|code|#)|item\s*(?:id|no\.?|number|code|#)|style\s*(?:no\.?|number|code|#)|style|article\s*(?:no\.?|number)?|model\s*(?:no\.?|number))\s*[:#.]?\s*((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{3,})/i;
+  /\b(?:product\s*(?:id|no\.?|number|code|#)|item\s*(?:id|no\.?|number|code|#)|style\s*(?:no\.?|number|code|#)|style|article\s*(?:no\.?|number)?|model\s*(?:no\.?|number)|store\s*item(?:\s*(?:no\.?|number|#))?)\s*[:#.]?\s*((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{3,})/i;
 const SKU = /\bsku\s*[:#.]?\s*((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{2,})/i;
 const COLOR = /\bcolou?r\s*[:-]\s*(.+)$/i;
 const SIZE = /\bsize\s*[:-]\s*(.+)$|^\s*size\s+([a-z0-9/.]+(?:\s[a-z0-9/.]+)?)\s*$/i;
@@ -65,6 +76,18 @@ const SKIP = /\b(shipping|delivery|tax|discount|savings|promo|coupon|order\s*(?:
 const DATE = /^\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{2,4})\s*$/i;
 /** Breadcrumbs at the top of a product page: "Home / Hats". */
 const BREADCRUMB = /^\s*home\s*[/>›]/i;
+/** A department line above a piece's name ("Men's"). Never part of the name. */
+const DEPARTMENT = /^\s*(?:men|women|kid|boy|girl|baby|toddler|unisex)[s'’]*\s*$/i;
+/** A piece's delivery status on a line of its own ("Delivered", "Returned"), shown above it. */
+const STATUS =
+  /^\s*(?:delivered|returned|refunded|exchanged|cancell?ed|shipped|in\s+transit|processing|preparing|out\s+for\s+delivery|picked\s+up|ready\s+for\s+pick-?up)\s*$/i;
+/** True for a piece's status on a line of its own ("Delivered", "Returned"). */
+export function isStatusLine(text: string): boolean {
+  return STATUS.test(text);
+}
+
+/** Statuses that mean the piece didn't stay. */
+const NOT_KEPT = /returned|refunded|exchanged|cancel/i;
 /** A store's own SKU on a line of its own, e.g. '47's "B-RGW17GWS-BKD". */
 const BARE_SKU = /^\s*((?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9]{1,6}(?:-[A-Z0-9]{2,12}){1,3})\s*$/;
 /** Sizes as stores write them in variant lines. */
@@ -136,6 +159,23 @@ export interface VariantLine {
   name?: string;
   size: string;
   color: string;
+  quantity?: string;
+}
+
+/**
+ * Size, colour and quantity on one line, as Abercrombie lists them: "S, BLACK, Qty:1" or
+ * "M, EVENING GRAY wash, Qty:1". Text the reader ran in from the side of the page
+ * ("Skip to Content XS, WHITE, Qty:1") is left out by taking the size from the end.
+ */
+export function readCommaVariant(text: string): VariantLine | null {
+  const m = text.trim().match(/^(.*?),\s*([^,]{2,40}?),\s*(?:qty|quantity)\s*[:.]?\s*(\d{1,3})\s*$/i);
+  if (!m) return null;
+  const words = m[1].trim().split(/\s+/);
+  for (let take = Math.min(4, words.length); take >= 1; take--) {
+    const size = words.slice(-take).join(' ');
+    if (SIZE_TOKEN.test(size)) return { size, color: tidy(m[2]), quantity: m[3] };
+  }
+  return null;
 }
 
 /**
@@ -188,6 +228,8 @@ export function cleanName(text: string): string {
       !hasWordChars(t) ||
       !NAME_TOKEN.test(t) ||
       (/^[a-z]{1,3}$/.test(t) && (/^[A-Z0-9]/.test(next) || !hasWordChars(next) || !NAME_TOKEN.test(next))) ||
+      // A lone digit read off the photo beside the name ("1 Boxy Tee"), but not "2 Pack Socks".
+      (/^\d$/.test(t) && /^[A-Z][a-z]/.test(next) && !/^(?:pack|pk|pc|piece|pair)/i.test(next)) ||
       (junk && bare.length <= 2 && !/\d/.test(bare));
     if (!isJunk) break;
     tokens.shift();
@@ -219,6 +261,64 @@ interface Draft {
   nameLines: OcrLine[];
   fields: Partial<Record<Field, string>>;
   box: Box;
+  /** The status line shown above the piece, if any. */
+  status?: string;
+}
+
+/** The kind of detail a line is, for telling two side-by-side copies of one apart. */
+function lineKind(text: string): string | undefined {
+  return readCommaVariant(text) ? 'variant' : readField(text)?.field;
+}
+
+/**
+ * Two pieces shown side by side are read as one line each: "SKU: 666430568 SKU: 666430699",
+ * "Relaxed Button-Up Shirt Relaxed Button-Up Shirt". Splits such a line where its first word
+ * comes round again, when both halves are the same text or the same kind of detail, sharing
+ * the line's width between them by length.
+ */
+export function splitSideBySide(line: OcrLine): OcrLine[] {
+  const text = line.text.trim();
+  const tokens = text.split(/\s+/);
+  for (let k = 1; k < tokens.length; k++) {
+    if (tokens[k] !== tokens[0]) continue;
+    const left = tokens.slice(0, k).join(' ');
+    const right = tokens.slice(k).join(' ');
+    const kind = lineKind(left);
+    if (left !== right && !(kind && kind === lineKind(right))) continue;
+    const cut = line.bbox.x0 + Math.round(((line.bbox.x1 - line.bbox.x0) * (left.length + 1)) / (text.length + 1));
+    return [
+      { ...line, text: left, bbox: { ...line.bbox, x1: cut - 1 } },
+      { ...line, text: right, bbox: { ...line.bbox, x0: cut } },
+    ];
+  }
+  return [line];
+}
+
+/**
+ * Lines top to bottom. Where pieces sit side by side, the left one's lines come first, then
+ * the right one's, so each piece's lines stay together.
+ */
+export function readingOrder(lines: OcrLine[]): OcrLine[] {
+  const rights = new Set<OcrLine>();
+  const all = lines.flatMap((l) => {
+    const parts = splitSideBySide(l);
+    if (parts.length === 2) rights.add(parts[1]);
+    return parts;
+  });
+  const byPosition = (a: OcrLine, b: OcrLine) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0;
+  all.sort(byPosition);
+  if (!rights.size) return all;
+  const right = [...rights];
+  const splitX = Math.min(...right.map((l) => l.bbox.x0)) - 10;
+  const rowHeight = Math.max(...right.map((l) => l.bbox.y1 - l.bbox.y0));
+  const top = Math.min(...right.map((l) => l.bbox.y0)) - rowHeight;
+  const bottom = Math.max(...right.map((l) => l.bbox.y1)) + rowHeight;
+  const inBand = (l: OcrLine) => l.bbox.y0 >= top && l.bbox.y0 <= bottom;
+  const before = all.filter((l) => l.bbox.y0 < top);
+  const band = all.filter(inBand);
+  const after = all.filter((l) => l.bbox.y0 > bottom);
+  const isRight = (l: OcrLine) => rights.has(l) || l.bbox.x0 >= splitX;
+  return [...before, ...band.filter((l) => !isRight(l)), ...band.filter(isRight), ...after];
 }
 
 /**
@@ -226,36 +326,45 @@ interface Draft {
  * details), and takes every detail line after it until the next name.
  */
 export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
-  const sorted = [...lines]
-    .filter((l) => l.text.trim() && (l.confidence ?? 100) >= 50 && !isPrintMark(l.text))
-    .sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0);
+  const sorted = readingOrder(
+    lines.filter((l) => l.text.trim() && (l.confidence ?? 100) >= 50 && !isPrintMark(l.text))
+  );
   const drafts: Draft[] = [];
   let current: Draft | null = null;
   let pendingName: OcrLine[] = [];
+  let status: string | undefined;
+  const start = (draft: Draft): Draft => {
+    draft.status = status;
+    status = undefined;
+    drafts.push(draft);
+    pendingName = [];
+    return draft;
+  };
 
   for (const line of sorted) {
-    const variant = readField(line.text) ? null : readVariantLine(line.text);
+    const variant = readCommaVariant(line.text) ?? (readField(line.text) ? null : readVariantLine(line.text));
     if (variant?.name) {
       // "NAME - SIZE / COLOUR" starts a piece by itself.
-      current = { nameLines: [{ ...line, text: variant.name }], fields: { size: variant.size, color: variant.color }, box: line.bbox };
-      drafts.push(current);
-      pendingName = [];
+      current = start({ nameLines: [{ ...line, text: variant.name }], fields: { size: variant.size, color: variant.color }, box: line.bbox });
       continue;
     }
     if (variant) {
       if (!current || pendingName.length > 0) {
-        current = { nameLines: pendingName, fields: {}, box: pendingName.reduce((box, l) => union(box, l.bbox), line.bbox) };
-        drafts.push(current);
-        pendingName = [];
+        current = start({ nameLines: pendingName, fields: {}, box: pendingName.reduce((box, l) => union(box, l.bbox), line.bbox) });
       }
       current.fields.size ??= variant.size;
       current.fields.color ??= variant.color;
+      if (variant.quantity) current.fields.quantity ??= variant.quantity;
       current.box = union(current.box, line.bbox);
       continue;
     }
     const found = readField(line.text);
     if (!found) {
-      if (isNameLike(line.text)) {
+      if (STATUS.test(line.text) || DEPARTMENT.test(line.text)) {
+        // Shown above a piece's name, so whatever came before isn't part of it.
+        if (STATUS.test(line.text)) status = line.text.trim();
+        pendingName = [];
+      } else if (isNameLike(line.text)) {
         pendingName.push(line);
         if (pendingName.length > 2) pendingName.shift();
       } else if (SKIP.test(line.text)) {
@@ -268,13 +377,11 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
       pendingName.length > 0 ||
       (found.field !== 'total' && found.field !== 'price' && current.fields[found.field] !== undefined);
     if (startsNew) {
-      current = {
+      current = start({
         nameLines: pendingName,
         fields: {},
         box: pendingName.reduce((box, l) => union(box, l.bbox), line.bbox),
-      };
-      drafts.push(current);
-      pendingName = [];
+      });
     }
     const draft = current as Draft;
     if (draft.fields[found.field] === undefined) draft.fields[found.field] = found.value;
@@ -321,13 +428,17 @@ function toItem(d: Draft, context: string): ParsedOrderItem | null {
   const nameLines = d.nameLines.filter((l) => nameLetters(l.text) >= 3);
   const name = cleanName(nameLines.map((l) => cleanName(l.text)).join(' '));
   if (details < 2 || (!name && !f.productCode)) return null;
-  const { colorCode, colorName } = splitColor(f.color ?? '');
-  const finalName = softenCaps(name) || `Item ${f.productCode}`;
+  const split = splitColor(f.color ?? '');
+  const storeItem = splitStoreItem(f.productCode);
+  const productCode = storeItem?.productCode ?? f.productCode;
+  const colorCode = split.colorCode ?? storeItem?.colorCode;
+  const colorName = split.colorName;
+  const finalName = softenCaps(name) || `Item ${productCode}`;
   const guessed = categorize(finalName, f.size, context);
   const price = f.price ?? f.total;
   return {
     name: finalName,
-    productCode: f.productCode,
+    productCode,
     colorCode,
     colorName,
     colors: colorName ? extractColorsFromText(colorName.toLowerCase().replace(/\bgrey\b/g, 'gray')) : [],
@@ -337,8 +448,18 @@ function toItem(d: Draft, context: string): ParsedOrderItem | null {
     quantity: f.quantity ? Number(f.quantity) : undefined,
     category: guessed.category,
     subcategory: guessed.subcategory,
+    ...(d.status && NOT_KEPT.test(d.status) ? { returned: true } : {}),
     box: d.box,
   };
+}
+
+/**
+ * Abercrombie's (and Hollister's) store item number ends in the colour code:
+ * "125-294-00426-900" is style 125-294-00426 in colour 900.
+ */
+export function splitStoreItem(code: string | undefined): { productCode: string; colorCode: string } | null {
+  const m = code?.match(/^(\d{3}-\d{3}-\d{5})-(\d{3})$/);
+  return m ? { productCode: m[1], colorCode: m[2] } : null;
 }
 
 /**
@@ -364,7 +485,14 @@ export function photoRegions(items: ParsedOrderItem[], columnLeft: number, image
     // The first piece's photo can start above its name (a product page's gallery), and the
     // last one's can run past its details. The photo is then picked out of the area.
     const top = prev ? Math.max(prev.box.y1, item.box.y0 - 40) : 0;
-    const bottom = next ? Math.max(item.box.y1, next.box.y0 - 40) : imageHeight;
+    let bottom = next ? Math.max(item.box.y1, next.box.y0 - 40) : imageHeight;
+    if (!next && prev) {
+      // The last piece in a list: about one piece's height down, not the rest of the page,
+      // where a banner or placeholder below can be bigger than its photo.
+      const height = item.box.y1 - item.box.y0;
+      const pitch = item.box.y0 - prev.box.y0;
+      bottom = Math.min(imageHeight, Math.max(item.box.y1, Math.min(item.box.y0 + pitch, item.box.y1 + height * 0.75)));
+    }
     return { x0: 0, y0: top, x1: Math.max(0, columnLeft - 8), y1: bottom };
   });
 }
@@ -382,6 +510,8 @@ const KNOWN_STORES: Array<[RegExp, string]> = [
   [/madewell/, 'Madewell'],
   [/levi/, "Levi's"],
   [/lululemon/, 'lululemon'],
+  [/abercrombie/, 'Abercrombie & Fitch'],
+  [/hollister/, 'Hollister'],
 ];
 
 /** The date and time a browser stamps on a printed page: "12/19/26, 9:41 PM". */
@@ -400,7 +530,7 @@ export function isPrintMark(text: string): boolean {
   // A page title ends with the store's name after a bar: "Details | UNIQLO US".
   const tail = text.match(/\|\s*([^|]{2,30}?)\s*$/)?.[1].toLowerCase();
   if (!tail) return false;
-  const store = tail.replace(/\s+(?:us|usa|uk|ca|eu|au|jp|official\s+(?:site|store)|online(?:\s+store)?)$/, '');
+  const store = tail.replace(/\.com$/, '').replace(/\s+(?:us|usa|uk|ca|eu|au|jp|official\s+(?:site|store)|online(?:\s+store)?)$/, '');
   return KNOWN_STORES.some(([re]) => re.test(store) && store.replace(re, '').trim() === '');
 }
 
@@ -429,7 +559,7 @@ const DATE_FORMATS: Array<{ re: RegExp; parts: 'mdy' | 'dmy' | 'ymd' | 'num' }> 
   { re: /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/, parts: 'num' },
 ];
 /** Words before a date that say it's when the order was placed. */
-const ORDER_DATE_LABEL = /\b(?:order(?:ed)?\s*(?:date|on|placed(?:\s+on)?)|date\s+(?:ordered|placed|of\s+(?:order|purchase))|placed\s+on|purchase(?:d)?\s*(?:date|on)?|order\s+date)\b/i;
+const ORDER_DATE_LABEL = /\b(?:order(?:ed)?\s*(?:date|on|placed(?:\s+on)?)|date\s+(?:ordered|placed|of\s+(?:order|purchase))|placed\s+on|purchase(?:d)?\s*(?:date|on)?|order\s+date)\b|\bplaced\s*:/i;
 /** Words before a date that say it's about shipping, not buying. */
 const OTHER_DATE_LABEL = /\b(?:deliver(?:y|ed)?|arriv(?:es?|ing|ed)|ship(?:s|ped|ping)?|estimated|expected|by|return(?:s|ed)?|refund(?:ed)?|exchange|cancel(?:l?ed)?|track|due|expires?|today)\b/i;
 
@@ -591,4 +721,24 @@ export function findMainBlock(mask: Uint8Array, w: number, h: number, gap = 6): 
     }
   }
   return box;
+}
+
+/**
+ * Whether a trim inside a photo's tinted panel found the panel itself as the background. A
+ * trim whose background is anything else (the page's white, or a white garment mixed with the
+ * panel) has latched onto the garment and would keep only part of it.
+ */
+export function isPanelTrim(bg: ArrayLike<number>, panel: ArrayLike<number>, page: ArrayLike<number>): boolean {
+  const diff = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  return diff(panel, page) > 24 && diff(bg, panel) <= 24;
+}
+
+/**
+ * True when a trimmed box sits centred in the picture it was cut from, as a product does on
+ * its panel. A box well off to one side has found only part of the garment (the bright half
+ * of a white tee whose shaded half matches the panel), so the whole picture is kept instead.
+ */
+export function isCentredIn(inner: Box, outer: Box): boolean {
+  const off = (a0: number, a1: number, b0: number, b1: number) => Math.abs((a0 + a1) / 2 - (b0 + b1) / 2) / Math.max(1, b1 - b0);
+  return off(inner.x0, inner.x1, outer.x0, outer.x1) <= 0.1 && off(inner.y0, inner.y1, outer.y0, outer.y1) <= 0.1;
 }

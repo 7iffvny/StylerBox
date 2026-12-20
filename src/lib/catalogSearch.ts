@@ -105,11 +105,11 @@ export function guessCategoryAndSub(text: string): {
     if (/necklace|bracelet|earring|ring/.test(s)) return { category: 'accessories', subcategory: 'Jewelry' };
     return { category: 'accessories', subcategory: 'Bag' };
   }
-  if (/(hoodie|hoody|sweatshirt|zip-up|zip up)/.test(s)) return { category: 'tops', subcategory: 'Hoodie' };
+  if (/(hoodie|hoody|sweatshirt|zip-up|zip up|popover)/.test(s)) return { category: 'tops', subcategory: 'Hoodie' };
   if (/(sweater|knit|pullover|crewneck)/.test(s)) return { category: 'tops', subcategory: 'Sweater' };
   if (/(cardigan)/.test(s)) return { category: 'tops', subcategory: 'Cardigan' };
   if (/(blouse)/.test(s)) return { category: 'tops', subcategory: 'Blouse' };
-  if (/(oxford|button-down|button down|poplin|flannel)/.test(s)) return { category: 'tops', subcategory: 'Button-Down' };
+  if (/(oxford|button-down|button down|button-up|button up|poplin|flannel)/.test(s)) return { category: 'tops', subcategory: 'Button-Down' };
   if (/(polo)/.test(s)) return { category: 'tops', subcategory: 'Polo' };
   if (/(tank|cami|camisole)/.test(s)) return { category: 'tops', subcategory: 'Tank Top' };
   if (/(long sleeve|long-sleeve)/.test(s)) return { category: 'tops', subcategory: 'Long Sleeve Tee' };

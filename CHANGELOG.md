@@ -41,6 +41,16 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order reads Abercrombie & Fitch (and Hollister) order pages: name, size,
+  colour and quantity from lines like "S, BLACK, Qty:1", the SKU, the store item
+  number as Product ID and colour code, the price and the "Placed" date. The
+  "Men's" and "Delivered" lines no longer join the name, and pieces the order
+  marks Returned, Refunded, Exchanged or Cancelled start unticked. Pieces shown
+  side by side are split apart, popovers count as hoodies and button-ups as
+  button-downs.
+- Photos cut from order screenshots: the last piece's photo no longer comes from
+  a banner further down the page, and a white tee on a grey panel is kept whole
+  instead of losing its shaded half.
 - Photos that aren't the store's 3:4 shape, like the wide '47 cap shots, show
   whole on wardrobe cards and in the detail view instead of losing both sides.
   The space above and below takes the photo's own backdrop colour.

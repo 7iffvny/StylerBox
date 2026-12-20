@@ -21,6 +21,8 @@ describe('guessCategoryAndSub', () => {
     ['Nylon running shorts', 'bottoms', 'Shorts'],
     ['Knit Zip Up Hoodie Hoodies', 'tops', 'Hoodie'],
     ['Coogi Zip Hoody', 'tops', 'Hoodie'],
+    ['YPB neoKNIT MAX Popover', 'tops', 'Hoodie'],
+    ['Relaxed Button-Up Shirt', 'tops', 'Button-Down'],
     ['Quilted puffer jacket', 'outerwear', 'Puffer'],
   ])('reads "%s" as %s / %s', (text, category, subcategory) => {
     expect(guessCategoryAndSub(text)).toEqual({ category, subcategory });
