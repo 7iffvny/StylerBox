@@ -2,6 +2,7 @@ import {
   CalendarCheck,
   ExternalLink,
   Heart,
+  ImageUp,
   Layers,
   Loader2,
   Pencil,
@@ -20,6 +21,7 @@ import {
 } from '../lib/constants';
 import { dataUrlToProcessedImages, getColorHexByName } from '../lib/vision';
 import { cleanPhoto } from '../lib/backgroundRemoval';
+import { canFetchStorePhoto, fetchStorePhoto } from '../lib/photoRepair';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { formatProductCodes } from '../lib/productCodes';
 
@@ -86,6 +88,21 @@ export function ItemDetailModal({
     }
   };
   const isSwatch = item.imageDataUrl.startsWith('data:image/svg');
+  const [fetchingStore, setFetchingStore] = useState(false);
+  const getStorePhoto = async () => {
+    if (fetchingStore) return;
+    setCleanError(null);
+    setFetchingStore(true);
+    try {
+      const next = await fetchStorePhoto(item);
+      if (next) await onUpdateItem(next);
+      else setCleanError("Couldn't find the store photo. Check the Product ID and Color Code.");
+    } catch {
+      setCleanError("Couldn't get the store photo. Try again when you're online.");
+    } finally {
+      setFetchingStore(false);
+    }
+  };
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
@@ -137,6 +154,17 @@ export function ItemDetailModal({
                     {item.originalImageDataUrl ? <Undo2 size={14} /> : <Wand2 size={14} />}
                     {item.originalImageDataUrl ? 'Original photo' : 'Clean background'}
                   </button>
+                  {canFetchStorePhoto(item) && (
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={getStorePhoto}
+                      disabled={fetchingStore || cleaning}
+                      title="Swap in the store's own sharp photo, found by Product ID and Color Code"
+                    >
+                      {fetchingStore ? <Loader2 size={14} className="spin" /> : <ImageUp size={14} />}
+                      Store photo
+                    </button>
+                  )}
                 </div>
               )}
               {cleanError && (

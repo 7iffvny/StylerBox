@@ -128,17 +128,160 @@ export async function fileToCompressedImages(file: File | Blob): Promise<{
   return dataUrlToProcessedImages(await blobToDataUrl(file));
 }
 
+/** Longest side of a saved photo, and of the thumbnail used in grids (sharp on retina screens). */
+export const PHOTO_MAX = 1400;
+export const THUMB_MAX = 720;
+
+export interface TrimBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Finds the photo inside a plain border: the white page around a photo cropped from a
+ * screenshot, or a lighter frame. A side is trimmed only when its plain strip stops at a
+ * different plain colour (the photo's own backdrop), so a product photo's uniform
+ * background is never eaten into. Returns null when there is nothing to trim.
+ */
+export function findTrimBox(data: ArrayLike<number>, w: number, h: number): TrimBox | null {
+  const px = (x: number, y: number): [number, number, number] => {
+    const i = (y * w + x) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  };
+  const close = (a: number[], b: number[], tol: number) =>
+    Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= tol;
+
+  // The box still being looked at; each side's lines only span it, so a strip along one
+  // side doesn't stop the side next to it from being seen as plain.
+  let x0 = 0;
+  let y0 = 0;
+  let x1 = w; // exclusive
+  let y1 = h;
+
+  /** The line's shared colour when nearly all of it is one plain colour, else null. */
+  const plainLine = (horizontal: boolean, index: number): number[] | null => {
+    const start = horizontal ? x0 : y0;
+    const end = horizontal ? x1 : y1;
+    const len = end - start;
+    if (len <= 0) return null;
+    const step = Math.max(1, Math.floor(len / 120));
+    const at = (k: number) => (horizontal ? px(k, index) : px(index, k));
+    const ref = [0, 0, 0];
+    let n = 0;
+    for (let k = start; k < end; k += step) {
+      const c = at(k);
+      ref[0] += c[0];
+      ref[1] += c[1];
+      ref[2] += c[2];
+      n++;
+    }
+    ref[0] /= n;
+    ref[1] /= n;
+    ref[2] /= n;
+    let match = 0;
+    for (let k = start; k < end; k += step) if (close(at(k), ref, 30)) match++;
+    return match / n >= 0.97 ? ref : null;
+  };
+
+  /**
+   * True when the line is mostly (85%+) one plain colour that isn't the border's: the photo's
+   * own backdrop starting. A garment running into the border doesn't count.
+   */
+  const differsMostly = (horizontal: boolean, index: number, edge: number[]): boolean => {
+    const start = horizontal ? x0 : y0;
+    const end = horizontal ? x1 : y1;
+    const len = end - start;
+    if (len <= 0) return false;
+    const at = (k: number) => (horizontal ? px(k, index) : px(index, k));
+    const step = Math.max(1, Math.floor(len / 120));
+    for (const frac of [0.5, 0.2, 0.8]) {
+      const ref = at(start + Math.floor(len * frac));
+      if (close(ref, edge, 18)) continue;
+      let n = 0;
+      let match = 0;
+      for (let k = start; k < end; k += step) {
+        n++;
+        if (close(at(k), ref, 30)) match++;
+      }
+      if (match / n >= 0.85) return true;
+    }
+    return false;
+  };
+
+  const trimSide = (horizontal: boolean, from: number, dir: 1 | -1, limit: number): number => {
+    const edge = plainLine(horizontal, from);
+    if (!edge) return 0;
+    let depth = 0;
+    while (depth < limit) {
+      const line = plainLine(horizontal, from + dir * (depth + 1));
+      if (!line || !close(line, edge, 18)) break;
+      depth++;
+    }
+    if (depth >= limit) return 0; // all plain: it's the photo's backdrop, not a border
+    // Trim only when the strip gives way to mostly something else (the photo itself).
+    return differsMostly(horizontal, from + dir * (depth + 1), edge) ? depth + 1 : 0;
+  };
+
+  for (let pass = 0; pass < 2; pass++) {
+    let changed = false;
+    const top = trimSide(true, y0, 1, Math.floor(h * 0.3) - y0);
+    if (top) { y0 += top; changed = true; }
+    const bottom = trimSide(true, y1 - 1, -1, Math.floor(h * 0.3) - (h - y1));
+    if (bottom) { y1 -= bottom; changed = true; }
+    const left = trimSide(false, x0, 1, Math.floor(w * 0.3) - x0);
+    if (left) { x0 += left; changed = true; }
+    const right = trimSide(false, x1 - 1, -1, Math.floor(w * 0.3) - (w - x1));
+    if (right) { x1 -= right; changed = true; }
+    if (!changed) break;
+  }
+  if (x0 === 0 && y0 === 0 && x1 === w && y1 === h) return null;
+  const box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return box.w > w * 0.4 && box.h > h * 0.4 ? box : null;
+}
+
+/** Where the photo sits once plain borders are trimmed, in the image's own pixels. */
+export function photoTrimBox(img: HTMLImageElement): TrimBox | null {
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  if (!W || !H) return null;
+  // Look at a smaller copy: borders are big, so this is plenty and quick.
+  const scale = Math.min(1, 400 / Math.max(W, H));
+  const w = Math.max(1, Math.round(W * scale));
+  const h = Math.max(1, Math.round(H * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  const box = findTrimBox(ctx.getImageData(0, 0, w, h).data, w, h);
+  if (!box) return null;
+  // Back to full size, pulling in a pixel so no border line is left behind.
+  const x = Math.min(W - 1, Math.ceil(box.x / scale) + (box.x ? 1 : 0));
+  const y = Math.min(H - 1, Math.ceil(box.y / scale) + (box.y ? 1 : 0));
+  const right = Math.max(x + 1, Math.floor((box.x + box.w) / scale) - (box.x + box.w < w ? 1 : 0));
+  const bottom = Math.max(y + 1, Math.floor((box.y + box.h) / scale) - (box.y + box.h < h ? 1 : 0));
+  return { x, y, w: right - x, h: bottom - y };
+}
+
 export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
   imageDataUrl: string;
   thumbnailDataUrl: string;
   fingerprint: VisualFingerprint;
 }> {
-  const img = await loadImageElement(dataUrl);
+  const loaded = await loadImageElement(dataUrl);
+  const box = photoTrimBox(loaded);
+  const srcW = box ? box.w : loaded.naturalWidth || 400;
+  const srcH = box ? box.h : loaded.naturalHeight || 400;
 
   const resize = (maxDim: number, quality: number) => {
-    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const w = Math.max(1, Math.round((img.naturalWidth || 400) * scale));
-    const h = Math.max(1, Math.round((img.naturalHeight || 400) * scale));
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH, 1));
+    const w = Math.max(1, Math.round(srcW * scale));
+    const h = Math.max(1, Math.round(srcH * scale));
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -146,14 +289,16 @@ export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
     if (ctx) {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
+      ctx.imageSmoothingQuality = 'high';
+      if (box) ctx.drawImage(loaded, box.x, box.y, box.w, box.h, 0, 0, w, h);
+      else ctx.drawImage(loaded, 0, 0, w, h);
     }
     return canvas.toDataURL('image/jpeg', quality);
   };
 
-  const imageDataUrl = resize(900, 0.82);
-  const thumbnailDataUrl = resize(360, 0.75);
-  const fingerprint = computeFingerprintFromImage(img);
+  const imageDataUrl = resize(PHOTO_MAX, 0.88);
+  const thumbnailDataUrl = resize(THUMB_MAX, 0.84);
+  const fingerprint = computeFingerprintFromImage(box ? await loadImageElement(imageDataUrl) : loaded);
 
   return { imageDataUrl, thumbnailDataUrl, fingerprint };
 }

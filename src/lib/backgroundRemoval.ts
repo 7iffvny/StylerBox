@@ -6,7 +6,7 @@
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 
 import type { VisualFingerprint } from '../types';
-import { dataUrlToProcessedImages, loadImageElement } from './vision';
+import { PHOTO_MAX, dataUrlToProcessedImages, loadImageElement } from './vision';
 
 /** The model's square input size. */
 const MODEL_SIZE = 320;
@@ -14,7 +14,7 @@ const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
 
 /** Longest side of the cleaned photo, matching the rest of the app. */
-const IMAGE_MAX = 900;
+const IMAGE_MAX = PHOTO_MAX;
 
 type OrtModule = typeof import('onnxruntime-web/wasm');
 type Session = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>;

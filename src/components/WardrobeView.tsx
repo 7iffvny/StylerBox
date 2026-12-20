@@ -3,6 +3,7 @@ import {
   Camera,
   FileText,
   Heart,
+  ImageUp,
   Plus,
   Link2,
   Search,
@@ -32,6 +33,9 @@ interface WardrobeViewProps {
   onSelectItem: (item: WardrobeItem) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
   onReguessSeasons: (items: WardrobeItem[]) => Promise<void>;
+  /** Uniqlo pieces with small, blurry photos that the store's own photo can replace. */
+  smallStorePhotos?: WardrobeItem[];
+  onFetchStorePhotos?: (items: WardrobeItem[]) => Promise<number>;
 }
 
 type SortKey = 'newest' | 'name' | 'mostWorn' | 'leastWorn';
@@ -45,7 +49,10 @@ export function WardrobeView({
   onSelectItem,
   onToggleFavorite,
   onReguessSeasons,
+  smallStorePhotos = [],
+  onFetchStorePhotos,
 }: WardrobeViewProps) {
+  const [fetchingPhotos, setFetchingPhotos] = useState(false);
   const [search, setSearch] = useState('');
   const [reguessing, setReguessing] = useState(false);
   const needSeasons = useMemo(() => itemsNeedingSeasonGuess(items), [items]);
@@ -162,6 +169,33 @@ export function WardrobeView({
           </div>
         </div>
       </div>
+
+      {smallStorePhotos.length > 0 && onFetchStorePhotos && (
+        <div className="card card-pad row-between" style={{ marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
+          <div className="row" style={{ gap: 10 }}>
+            <ImageUp size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+            <span className="text-sm">
+              {smallStorePhotos.length === 1 ? '1 Uniqlo piece has' : `${smallStorePhotos.length} Uniqlo pieces have`} a
+              small photo from a screenshot. Swap in Uniqlo's own sharp photo, found by Product ID and
+              Color Code. Your old photo is kept.
+            </span>
+          </div>
+          <button
+            className="btn btn-secondary"
+            disabled={fetchingPhotos}
+            onClick={async () => {
+              setFetchingPhotos(true);
+              try {
+                await onFetchStorePhotos(smallStorePhotos);
+              } finally {
+                setFetchingPhotos(false);
+              }
+            }}
+          >
+            {fetchingPhotos ? 'Getting photos…' : 'Get sharp photos'}
+          </button>
+        </div>
+      )}
 
       {needSeasons.length > 0 && (
         <div className="card card-pad row-between" style={{ marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
@@ -320,9 +354,10 @@ export function WardrobeView({
             >
               <div className="item-image-wrap">
                 <img
-                  src={item.thumbnailDataUrl || item.imageDataUrl}
+                  src={item.imageDataUrl || item.thumbnailDataUrl}
                   alt={item.name}
                   loading="lazy"
+                  decoding="async"
                 />
                 <button
                   className={`item-fav-btn ${item.favorite ? 'active' : ''}`}

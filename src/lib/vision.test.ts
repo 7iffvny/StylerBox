@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findTrimBox,
   compareFingerprints,
   computeVisualMatches,
   findNearestColorName,
@@ -59,5 +60,50 @@ describe('computeVisualMatches', () => {
 
     expect(result.verdict).toBe('yes');
     expect(result.matches[0].item.id).toBe(owned.id);
+  });
+});
+
+describe('findTrimBox', () => {
+  /** A w*h RGBA image filled by a colour function. */
+  const image = (w: number, h: number, colour: (x: number, y: number) => number[]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const [r, g, b] = colour(x, y);
+        data.set([r, g, b, 255], (y * w + x) * 4);
+      }
+    }
+    return data;
+  };
+  const WHITE = [255, 255, 255];
+  const GRAY = [235, 235, 238];
+  const SHIRT = [120, 170, 230];
+
+  it('trims a white strip on the right and bottom of a photo cropped from a screenshot', () => {
+    const data = image(100, 120, (x, y) => {
+      if (x >= 90 || y >= 110) return WHITE;
+      if (x > 30 && x < 60 && y > 20 && y < 80) return SHIRT;
+      return GRAY;
+    });
+    expect(findTrimBox(data, 100, 120)).toEqual({ x: 0, y: 0, w: 90, h: 110 });
+  });
+
+  it('trims a lighter frame all the way round', () => {
+    const data = image(100, 100, (x, y) => {
+      if (x < 6 || x >= 94 || y < 6 || y >= 94) return WHITE;
+      if (x > 40 && x < 60 && y > 30 && y < 70) return SHIRT;
+      return GRAY;
+    });
+    expect(findTrimBox(data, 100, 100)).toEqual({ x: 6, y: 6, w: 88, h: 88 });
+  });
+
+  it("leaves a product photo's plain backdrop alone", () => {
+    const data = image(100, 100, (x, y) => (x > 30 && x < 70 && y > 20 && y < 90 ? SHIRT : WHITE));
+    expect(findTrimBox(data, 100, 100)).toBeNull();
+  });
+
+  it('leaves a photo that fills the frame alone', () => {
+    const data = image(60, 60, (x, y) => [(x * 4) % 255, (y * 4) % 255, 90]);
+    expect(findTrimBox(data, 60, 60)).toBeNull();
   });
 });

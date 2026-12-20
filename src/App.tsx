@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
   Camera,
@@ -46,6 +46,13 @@ import {
   toLocalDateKey,
 } from './lib/db';
 import { WardrobeView } from './components/WardrobeView';
+import {
+  fetchStorePhoto,
+  findSmallStorePhotos,
+  markPhotoFixDone,
+  photoFixDone,
+  trimItemPhoto,
+} from './lib/photoRepair';
 import { CheckOwnedView } from './components/CheckOwnedView';
 import { OutfitsView } from './components/OutfitsView';
 import { DiaryView } from './components/DiaryView';
@@ -171,6 +178,56 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  // Once, after loading: trim the white strips left around photos cut from order
+  // screenshots. Then look for Uniqlo pieces whose photo is small enough to look blurry.
+  const [smallStorePhotos, setSmallStorePhotos] = useState<WardrobeItem[]>([]);
+  const photoCheckRan = useRef(false);
+  useEffect(() => {
+    if (loading || photoCheckRan.current || items.length === 0) return;
+    photoCheckRan.current = true;
+    (async () => {
+      let current = items;
+      if (!photoFixDone()) {
+        let fixed = 0;
+        for (const item of items) {
+          const trimmed = await trimItemPhoto(item).catch(() => null);
+          if (trimmed) {
+            await dbSaveItem(trimmed);
+            fixed++;
+          }
+        }
+        markPhotoFixDone();
+        if (fixed) {
+          current = await getAllItems();
+          setItems(current);
+          notify(`Tidied the photo edges on ${fixed} ${fixed === 1 ? 'piece' : 'pieces'}`);
+        }
+      }
+      setSmallStorePhotos(await findSmallStorePhotos(current));
+    })();
+  }, [loading, items]);
+
+  /** Swaps photos for the store's own sharp ones. Returns how many were found. */
+  const handleFetchStorePhotos = async (toUpdate: WardrobeItem[]) => {
+    let found = 0;
+    for (const item of toUpdate) {
+      const next = await fetchStorePhoto(item).catch(() => null);
+      if (next) {
+        await dbSaveItem(next);
+        found++;
+      }
+    }
+    await refreshAll();
+    const done = new Set(toUpdate.map((i) => i.id));
+    setSmallStorePhotos((prev) => prev.filter((i) => !done.has(i.id)));
+    notify(
+      found === toUpdate.length
+        ? `Got sharp store photos for ${found} ${found === 1 ? 'piece' : 'pieces'}`
+        : `Got ${found} of ${toUpdate.length} store photos; the rest couldn't be found`
+    );
+    return found;
+  };
 
   const handleSaveItem = async (item: WardrobeItem) => {
     await dbSaveItem(item);
@@ -472,6 +529,8 @@ export default function App() {
             onSelectItem={setSelectedItem}
             onToggleFavorite={handleToggleFavorite}
             onReguessSeasons={handleReguessSeasons}
+            smallStorePhotos={smallStorePhotos}
+            onFetchStorePhotos={handleFetchStorePhotos}
           />
         ) : tab === 'check' ? (
           <CheckOwnedView

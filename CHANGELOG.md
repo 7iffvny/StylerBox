@@ -5,6 +5,18 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Closet photos fill their cards: white strips left around photos cut from order
+  screenshots are trimmed when a photo is added, and once for pieces already in
+  the closet. A product photo's own plain background is left alone.
+- Sharper photos: cards now show the full photo instead of the small thumbnail,
+  and new photos are kept at up to 1400 px (thumbnails 720 px) instead of 900 px.
+  Uniqlo pieces with small screenshot photos get a "Get sharp photos" banner, and
+  any Uniqlo piece with a Product ID has a "Store photo" button, which swap in
+  Uniqlo's own photo by Product ID and Color Code. The old photo is kept and
+  "Original photo" puts it back.
+
 ### Added
 
 - Import Order takes several screenshots at once, for long orders: pick, drop or
