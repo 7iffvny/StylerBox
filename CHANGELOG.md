@@ -7,6 +7,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Import Order takes several screenshots at once, for long orders: pick, drop or
+  paste them together, or add more from the review screen. They're read one after
+  another and merged into one list, and a piece that shows up in two overlapping
+  screenshots is only listed once.
 - Clean photos: a Clean background button on any piece (in its details or while
   adding or editing) cuts it out onto a white square, like a store page. It runs
   on your device with a free, open-source model, so photos never leave the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WardrobeItem } from '../types';
-import { findDuplicates, findOwnedMatch, isSamePiece } from './orderMatch';
+import { findDuplicates, findOwnedMatch, isSameOrderLine, isSamePiece, mergeScreenshotPieces } from './orderMatch';
 
 const item = (over: Partial<WardrobeItem>) => ({ id: 'a', name: 'Cargo Shorts', ...over }) as WardrobeItem;
 
@@ -56,5 +56,40 @@ describe('findDuplicates', () => {
     const wardrobe = [item({ ...order[0] })];
     expect(findDuplicates(wardrobe, [{ ...order[0], colorCode: '57' }])).toEqual([{}]);
     expect(isSamePiece(order[0], { ...order[0], colorCode: '57' })).toBe(false);
+  });
+});
+
+describe('mergeScreenshotPieces', () => {
+  it('counts a piece once when two screenshots of one order overlap', () => {
+    // Screenshot 1 shows the first two pieces, screenshot 2 the last two.
+    const first = order.slice(0, 2);
+    const second = order.slice(1);
+    const { added, overlapping } = mergeScreenshotPieces(first, second);
+    expect(overlapping).toBe(1);
+    expect([...first, ...added].map((p) => p.productCode)).toEqual(['482942', '481582', '482936']);
+  });
+
+  it('keeps another colour of the same product from a second screenshot', () => {
+    // Tiffany's second screenshot: the same Cargo Shorts in 57 OLIVE.
+    const { added } = mergeScreenshotPieces(order, [{ ...order[0], colorCode: '57' }]);
+    expect(added).toHaveLength(1);
+  });
+
+  it('matches by name and price when there is no product ID', () => {
+    const shirt: { name: string; size?: string; price: number | string } = { name: 'Relaxed Linen Shirt', size: 'M', price: 58 };
+    expect(mergeScreenshotPieces([shirt], [{ ...shirt, price: '58.00' }]).overlapping).toBe(1);
+    expect(mergeScreenshotPieces([shirt], [{ ...shirt, price: 48 }]).overlapping).toBe(0);
+    expect(mergeScreenshotPieces([shirt], [{ name: 'Relaxed Linen Shirt', price: 58 }]).overlapping).toBe(1);
+  });
+
+  it('keeps repeats inside one screenshot for the duplicate check to flag', () => {
+    expect(mergeScreenshotPieces([], [order[0], order[0]]).added).toHaveLength(2);
+  });
+});
+
+describe('isSameOrderLine', () => {
+  it('needs matching colour codes when both have a product ID', () => {
+    expect(isSameOrderLine(order[0], { ...order[0], colorCode: '069' })).toBe(true);
+    expect(isSameOrderLine(order[0], { ...order[0], colorCode: undefined })).toBe(false);
   });
 });

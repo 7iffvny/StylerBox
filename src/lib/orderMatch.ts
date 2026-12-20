@@ -67,3 +67,39 @@ export function findDuplicates(items: WardrobeItem[], pieces: PieceKey[]): Dupli
     return repeatOf >= 0 ? { repeatOf } : {};
   });
 }
+
+export interface OverlapKey extends PieceKey {
+  price?: number | string;
+}
+
+function normPrice(p: number | string | undefined): string {
+  if (p === undefined || p === '') return '';
+  const n = Number(String(p).replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) ? n.toFixed(2) : '';
+}
+
+/**
+ * The same order line seen in two overlapping screenshots: same Product ID and colour code,
+ * or, without an ID, the same name and price (and size, when both show one).
+ */
+export function isSameOrderLine(a: OverlapKey, b: OverlapKey): boolean {
+  const codeA = normCode(a.productCode);
+  const codeB = normCode(b.productCode);
+  if (codeA && codeB) return codeA === codeB && normColor(a.colorCode) === normColor(b.colorCode);
+  const nameA = normText(a.name);
+  if (!nameA || nameA !== normText(b.name)) return false;
+  if (normPrice(a.price) !== normPrice(b.price)) return false;
+  const sizeA = normText(a.size);
+  const sizeB = normText(b.size);
+  return !sizeA || !sizeB || sizeA === sizeB;
+}
+
+/**
+ * Adds one screenshot's pieces to those from earlier screenshots of the same order, leaving
+ * out pieces the earlier ones already show (where screenshots overlap). Repeats within the
+ * one screenshot are kept, since an order can list the same piece twice.
+ */
+export function mergeScreenshotPieces<T extends OverlapKey>(earlier: OverlapKey[], incoming: T[]): { added: T[]; overlapping: number } {
+  const added = incoming.filter((piece) => !earlier.some((seen) => isSameOrderLine(seen, piece)));
+  return { added, overlapping: incoming.length - added.length };
+}

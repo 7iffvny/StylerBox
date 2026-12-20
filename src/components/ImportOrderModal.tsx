@@ -12,8 +12,8 @@ import {
 import { generateId } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
 import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
-import { readOrderScreenshot } from '../lib/orderOcr';
-import { findDuplicates } from '../lib/orderMatch';
+import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
+import { findDuplicates, mergeScreenshotPieces } from '../lib/orderMatch';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface ImportOrderModalProps {
@@ -78,57 +78,106 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
     }
   };
 
-  const handleScreenshot = async (file: Blob) => {
-    if (!file.type.startsWith('image/')) {
+  const [overlapCount, setOverlapCount] = useState(0);
+  const [screenshotCount, setScreenshotCount] = useState(0);
+
+  const toRow = (item: ReadOrderResult['items'][number], include: boolean, n: number): Row => ({
+    key: `row_${n}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    include,
+    name: item.name,
+    category: item.category,
+    subcategory: item.subcategory,
+    size: item.size ?? '',
+    price: item.price !== undefined ? item.price.toFixed(2) : '',
+    productCode: item.productCode ?? '',
+    colorCode: item.colorCode ?? '',
+    colorName: item.colorName ?? '',
+    colors: item.colors,
+    sku: item.sku ?? '',
+    screenshotPhoto: item.screenshotPhoto,
+    storePhoto: null,
+    useScreenshotPhoto: false,
+    findingPhoto: false,
+  });
+
+  /**
+   * Reads one or more screenshots of an order, one after another, and merges them into one
+   * list. With `append`, adds to the pieces already on the review screen.
+   */
+  const handleScreenshots = async (picked: Blob[], append = false) => {
+    const files = picked.filter((f) => f.type.startsWith('image/'));
+    if (!files.length) {
       setError('That file isn\'t an image. Drop a screenshot (PNG or JPG).');
       return;
     }
     setError(null);
+    const keptRows = append ? rows : [];
+    let storeName = append ? store : '';
+    let texts = append ? readText : '';
+    let overlaps = append ? overlapCount : 0;
+    let failed = 0;
+    const newRows: Row[] = [];
     setStage('reading');
-    try {
-      const dataUrl = await blobToDataUrl(file);
-      const result = await readOrderScreenshot(dataUrl, (label, fraction) => setProgress({ label, fraction }));
-      setReadText(result.text);
-      const storeName = result.store ?? '';
-      // Pieces already in the wardrobe, or repeated in this screenshot, start unticked.
-      const dupes = findDuplicates(existingItems, result.items);
-      const list: Row[] = result.items.map((item, i) => ({
-        key: `row_${i}_${Date.now()}`,
-        include: !dupes[i].owned && dupes[i].repeatOf === undefined,
-        name: item.name,
-        category: item.category,
-        subcategory: item.subcategory,
-        size: item.size ?? '',
-        price: item.price !== undefined ? item.price.toFixed(2) : '',
-        productCode: item.productCode ?? '',
-        colorCode: item.colorCode ?? '',
-        colorName: item.colorName ?? '',
-        colors: item.colors,
-        sku: item.sku ?? '',
-        screenshotPhoto: item.screenshotPhoto,
-        storePhoto: null,
-        useScreenshotPhoto: false,
-        findingPhoto: false,
-      }));
-      setStore(storeName);
-      setRows(list);
-      setStage('review');
-      findStorePhotos(list, storeName);
-    } catch (err) {
-      console.error(err);
-      setError('Couldn\'t read that screenshot. Check you\'re online the first time you use this, then try again.');
-      setStage('pick');
+    for (let i = 0; i < files.length; i++) {
+      const prefix = files.length > 1 ? `Screenshot ${i + 1} of ${files.length}: ` : '';
+      try {
+        const dataUrl = await blobToDataUrl(files[i]);
+        const result = await readOrderScreenshot(dataUrl, (label, fraction) =>
+          setProgress({ label: prefix + label, fraction: (i + fraction) / files.length })
+        );
+        texts = [texts, result.text].filter(Boolean).join('\n\n');
+        if (!storeName && result.store) storeName = result.store;
+        // Where screenshots overlap, a piece already read from an earlier one is counted once.
+        const earlier = [...keptRows, ...newRows];
+        const { added, overlapping } = mergeScreenshotPieces(earlier, result.items);
+        overlaps += overlapping;
+        // Pieces already in the wardrobe, or repeated in the order, start unticked.
+        const dupes = findDuplicates(existingItems, [...earlier, ...added]).slice(earlier.length);
+        added.forEach((item, j) =>
+          newRows.push(toRow(item, !dupes[j].owned && dupes[j].repeatOf === undefined, earlier.length + j))
+        );
+      } catch (err) {
+        console.error(err);
+        failed++;
+      }
     }
+    setReadText(texts);
+    setOverlapCount(overlaps);
+    setScreenshotCount((c) => (append ? c : 0) + files.length - failed);
+    if (failed === files.length && !append) {
+      setError(
+        files.length > 1
+          ? "Couldn't read those screenshots. Check you're online the first time you use this, then try again."
+          : "Couldn't read that screenshot. Check you're online the first time you use this, then try again."
+      );
+      setStage('pick');
+      return;
+    }
+    if (failed) setError(`Couldn't read ${failed} of ${files.length} screenshots. The rest are below.`);
+    setStore(storeName);
+    setRows([...keptRows, ...newRows]);
+    setStage('review');
+    findStorePhotos(newRows, storeName);
+  };
+
+  const startOver = () => {
+    setRows([]);
+    setStore('');
+    setReadText('');
+    setOverlapCount(0);
+    setScreenshotCount(0);
+    setError(null);
+    setStage('pick');
   };
 
   // Paste a screenshot straight from the clipboard.
   useEffect(() => {
-    if (stage !== 'pick') return;
+    if (stage === 'reading') return;
     const onPaste = (e: ClipboardEvent) => {
-      const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'));
-      if (file) {
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+      if (files.length) {
         e.preventDefault();
-        void handleScreenshot(file);
+        void handleScreenshots(files, stage === 'review' && rows.length > 0);
       }
     };
     window.addEventListener('paste', onPaste);
@@ -218,6 +267,19 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
           </button>
         </div>
 
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            if (files.length) void handleScreenshots(files, stage === 'review' && rows.length > 0);
+            e.target.value = '';
+          }}
+        />
+
         <div className="modal-body stack-md">
           {error && <div className="alert-banner error">{error}</div>}
 
@@ -232,35 +294,25 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
               onDrop={(e) => {
                 e.preventDefault();
                 setDragging(false);
-                const file = e.dataTransfer.files?.[0];
-                if (file) void handleScreenshot(file);
+                const files = Array.from(e.dataTransfer.files ?? []);
+                if (files.length) void handleScreenshots(files);
               }}
             >
               <div className="empty-icon" style={{ margin: 0, background: 'var(--surface)' }}>
                 <FileText size={24} />
               </div>
               <div>
-                <div className="fw-600">Drop a screenshot of your order</div>
+                <div className="fw-600">Drop screenshots of your order</div>
                 <div className="text-xs muted" style={{ marginTop: 3 }}>
-                  From an order email or the store's order page. Upload it, drop it here, or press Ctrl/Cmd+V to paste.
-                  Each piece is filled in for you to check before adding.
+                  From an order email or the store's order page. For a long order, pick all its screenshots at once;
+                  pieces that show up in two screenshots are only counted once. Upload, drop, or press Ctrl/Cmd+V to
+                  paste. Each piece is filled in for you to check before adding.
                 </div>
               </div>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => fileInputRef.current?.click()}>
-                <Upload size={14} /> Upload screenshot
+                <Upload size={14} /> Upload screenshots
               </button>
-              <div className="text-xs muted">Read on your device. The screenshot isn't sent anywhere.</div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleScreenshot(file);
-                  e.target.value = '';
-                }}
-              />
+              <div className="text-xs muted">Read on your device. Screenshots aren't sent anywhere.</div>
             </div>
           )}
 
@@ -290,7 +342,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                   <pre className="order-read-text">{readText}</pre>
                 </details>
               )}
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStage('pick')}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={startOver}>
                 Try another screenshot
               </button>
             </div>
@@ -300,7 +352,14 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
             <>
               <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                 <div className="text-sm">
-                  Found <strong>{rows.length}</strong> {rows.length === 1 ? 'piece' : 'pieces'}. Check the details, then add.
+                  Found <strong>{rows.length}</strong> {rows.length === 1 ? 'piece' : 'pieces'}
+                  {screenshotCount > 1 ? ` in ${screenshotCount} screenshots` : ''}. Check the details, then add.
+                  {overlapCount > 0 && (
+                    <div className="text-xs muted" style={{ marginTop: 3 }}>
+                      {overlapCount} {overlapCount === 1 ? 'piece was' : 'pieces were'} in more than one screenshot and{' '}
+                      {overlapCount === 1 ? 'is' : 'are'} only listed once.
+                    </div>
+                  )}
                 </div>
                 <label className="field order-store">
                   <span className="field-label">Store</span>
@@ -474,8 +533,16 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
         {stage === 'review' && rows.length > 0 && (
           <div className="modal-footer">
             {missingName && <span className="text-xs muted">Every piece needs a name.</span>}
-            <button type="button" className="btn btn-ghost" onClick={() => setStage('pick')} disabled={saving}>
-              Use another screenshot
+            <button type="button" className="btn btn-ghost" onClick={startOver} disabled={saving}>
+              Start over
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={saving}
+            >
+              <Upload size={16} /> Add more screenshots
             </button>
             <button
               type="button"
