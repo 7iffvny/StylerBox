@@ -11,7 +11,7 @@ import {
   saveItem,
   saveOutfit,
 } from './db';
-import { clearLedger, loadLedger, photoPath, runSync, saveLedger, type RemoteRow, type SyncRemote } from './cloudSync';
+import { loadLedger, photoPath, runSync, saveLedger, type RemoteRow, type SyncRemote } from './cloudSync';
 import { onDataChange } from './dataEvents';
 import { recordKey, type Ledger } from './syncPlan';
 import { makeDay, makeItem } from '../test/factories';
@@ -203,12 +203,6 @@ describe('runSync', () => {
     const result = await runSync(cloud.remote, USER);
     expect(result.pushed).toBe(2);
     expect(cloud.rows.size).toBe(3);
-  });
-
-  it('clearLedger forgets sync memory', () => {
-    saveLedger(USER, { 'items:a': { local: 'x', remote: 'y' } });
-    clearLedger();
-    expect(loadLedger(USER)).toEqual({});
   });
 
   describe('trips', () => {

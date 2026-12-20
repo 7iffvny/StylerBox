@@ -126,11 +126,6 @@ function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
   return ctx;
 }
 
-/** True once the model has been loaded in this visit, so the next cut-out is quick. */
-export function isBackgroundRemoverReady(): boolean {
-  return sessionPromise !== null;
-}
-
 /**
  * Cuts the piece out of the photo and puts it, centred, on a clean white square
  * background. Returns a JPEG data URL like the app's other photos.

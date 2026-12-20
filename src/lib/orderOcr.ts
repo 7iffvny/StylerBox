@@ -88,28 +88,6 @@ export function edgeColor(data: ArrayLike<number>, w: number, h: number): [numbe
 }
 
 /**
- * Rows of a photo block: given which rows have photo in them, the run of rows (small gaps
- * allowed) that holds the anchor row, or the run nearest to it.
- */
-export function photoRowRun(rows: boolean[], anchor: number, maxGap = 3): [number, number] | null {
-  const runs: Array<[number, number]> = [];
-  let start = -1;
-  let last = -1;
-  rows.forEach((has, r) => {
-    if (!has) return;
-    if (start < 0 || r - last > maxGap + 1) {
-      if (start >= 0) runs.push([start, last]);
-      start = r;
-    }
-    last = r;
-  });
-  if (start >= 0) runs.push([start, last]);
-  if (!runs.length) return null;
-  const dist = ([a, b]: [number, number]) => (anchor < a ? a - anchor : anchor > b ? anchor - b : 0);
-  return runs.reduce((best, run) => (dist(run) < dist(best) ? run : best));
-}
-
-/**
  * A copy made for reading: on a light page, light grey text (SKUs, sizes) is darkened and the
  * background turned white, so faint lines aren't skipped. Photos are cut from the original.
  */

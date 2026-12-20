@@ -29,6 +29,7 @@ import {
   weatherLabel,
   type Place,
 } from '../lib/weather';
+import { OutfitCollage } from './OutfitCollage';
 import { PlacePicker } from './PlacePicker';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -167,18 +168,6 @@ export function TripsView({ items, profile, onSaveOutfit, onSelectItem, onNotify
     });
   };
 
-  const renderCollage = (pieces: WardrobeItem[]) => {
-    const shown = pieces.slice(0, 4);
-    const countClass = shown.length === 1 ? 'count-1' : shown.length === 3 ? 'count-3' : '';
-    return (
-      <div className={`outfit-collage ${countClass}`}>
-        {shown.map((it) => (
-          <img key={it.id} src={it.thumbnailDataUrl || it.imageDataUrl} alt={it.name} style={{ cursor: 'pointer' }} onClick={() => onSelectItem(it)} />
-        ))}
-      </div>
-    );
-  };
-
   // ---- One trip ----
   if (openTrip) {
     const pieces = openTrip.itemIds.map((id) => itemById.get(id)).filter((i): i is WardrobeItem => Boolean(i));
@@ -293,7 +282,7 @@ export function TripsView({ items, profile, onSaveOutfit, onSelectItem, onNotify
                 const dayPieces = d.itemIds.map((id) => itemById.get(id)).filter((x): x is WardrobeItem => Boolean(x));
                 return (
                   <article key={d.date} className="outfit-card">
-                    {dayPieces.length > 0 && renderCollage(dayPieces)}
+                    {dayPieces.length > 0 && <OutfitCollage pieces={dayPieces} onSelectItem={onSelectItem} />}
                     <div className="outfit-card-body">
                       <div className="row-between">
                         <h4 className="section-title" style={{ fontSize: 19, margin: 0 }}>

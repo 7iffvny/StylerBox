@@ -34,6 +34,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Pasting another screenshot on Import Order's review screen no longer throws
+  away edits made there. All the paste-to-add spots now share one listener that
+  always sees the current screen.
 - Photos that older edge trims had shaved a strip off (pants cut off at one side,
   narrow model shots) are offered in "Get sharp photos" to swap back to the whole
   store photo, and the edge trim no longer touches whole store photos at all.

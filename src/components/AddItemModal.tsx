@@ -45,6 +45,7 @@ import { canReguessSeasons, guessSeasons, sortSeasons } from '../lib/seasons';
 import { CameraCapture } from './CameraCapture';
 import { normalizeSize } from '../lib/orderParse';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { usePasteListener } from '../hooks/usePasteListener';
 import {
   fetchImageAsDataUrl,
   importProductLink,
@@ -188,26 +189,18 @@ export function AddItemModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialImageDataUrl]);
 
-  // Clipboard paste support
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          const blob = item.getAsFile();
-          if (blob) {
-            e.preventDefault();
-            handleImageFile(blob);
-            break;
-          }
-        }
+  // Paste a photo straight from the clipboard.
+  usePasteListener((e) => {
+    for (const item of e.clipboardData?.items ?? []) {
+      if (!item.type.startsWith('image/')) continue;
+      const blob = item.getAsFile();
+      if (blob) {
+        e.preventDefault();
+        handleImageFile(blob);
+        break;
       }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    }
+  });
 
   // Update default subcategory when switching category
   const handleCategoryChange = (cat: Category) => {

@@ -111,10 +111,6 @@ export function isSnowCode(code: number): boolean {
   return (code >= 71 && code <= 77) || code === 85 || code === 86;
 }
 
-export function isWetCode(code: number): boolean {
-  return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
-}
-
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {

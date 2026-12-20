@@ -57,7 +57,6 @@ so a new model needs a new file name.
 - **Trips:** `stylerbox_trips_v1` (synced as kind `trips`; `onTripsChange` refreshes the Trips screen)
 - **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default)
 - **Store photos:** `stylerbox_store_photo_missed_v1` (lookups that found nothing, keyed `id|productCode|colorCode`)
-- **First run:** `stylerbox_seeded_v1`
 
 ### One-time migrations
 

@@ -37,6 +37,7 @@ import { buildStyleProfile, describeTone, feedbackFromOutfit } from '../lib/styl
 import { isAIConfigured, styleTipsWithAI } from '../lib/ai';
 import { StyleBoard } from './StyleBoard';
 import { TodayWeather } from './TodayWeather';
+import { OutfitCollage } from './OutfitCollage';
 import { TripsView } from './TripsView';
 import { generateWeatherOutfits, type WeatherOutfit } from '../lib/weatherStyle';
 
@@ -216,25 +217,6 @@ export function OutfitsView({
   const toggleBuilderItem = (id: string) => {
     setBuilderIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
-  const renderCollage = (collageItems: WardrobeItem[]) => {
-    const shown = collageItems.slice(0, 4);
-    const countClass =
-      shown.length === 1 ? 'count-1' : shown.length === 3 ? 'count-3' : '';
-    return (
-      <div className={`outfit-collage ${countClass}`}>
-        {shown.map((it) => (
-          <img
-            key={it.id}
-            src={it.thumbnailDataUrl || it.imageDataUrl}
-            alt={it.name}
-            style={{ cursor: 'pointer' }}
-            onClick={() => onSelectItem(it)}
-          />
-        ))}
-      </div>
     );
   };
 
@@ -438,7 +420,7 @@ export function OutfitsView({
                         <Sun size={13} /> Outfit of the day
                       </div>
                     )}
-                    {renderCollage(s.items)}
+                    <OutfitCollage pieces={s.items} onSelectItem={onSelectItem} />
                     <div className="outfit-card-body">
                       <div className="row-between">
                         <h3 className="section-title" style={{ fontSize: 21 }}>
@@ -564,7 +546,7 @@ export function OutfitsView({
                   .filter((i): i is WardrobeItem => Boolean(i));
                 return (
                   <article key={outfit.id} className="outfit-card">
-                    {oItems.length > 0 && renderCollage(oItems)}
+                    {oItems.length > 0 && <OutfitCollage pieces={oItems} onSelectItem={onSelectItem} />}
                     <div className="outfit-card-body">
                       <div className="row-between">
                         <h3 className="section-title" style={{ fontSize: 22 }}>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { usePasteListener } from '../hooks/usePasteListener';
 import {
   ArrowLeftRight,
   Camera,
@@ -59,30 +60,18 @@ export function CheckOwnedView({
 
   const aiReady = isAIConfigured(settings);
 
-  // Global paste listener while on the Check tab
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
-        // Still intercept image pastes even when focused on input
+  // Paste a photo anywhere on the Check tab, even with a text box focused.
+  usePasteListener((e) => {
+    for (const item of e.clipboardData?.items ?? []) {
+      if (!item.type.startsWith('image/')) continue;
+      const blob = item.getAsFile();
+      if (blob) {
+        e.preventDefault();
+        handleImage(blob);
+        break;
       }
-      const clipItems = e.clipboardData?.items;
-      if (!clipItems) return;
-      for (const ci of clipItems) {
-        if (ci.type.startsWith('image/')) {
-          const blob = ci.getAsFile();
-          if (blob) {
-            e.preventDefault();
-            handleImage(blob);
-            break;
-          }
-        }
-      }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, queryText, categoryHint, settings]);
+    }
+  });
 
   const runCheck = async (
     fp: VisualFingerprint | null,

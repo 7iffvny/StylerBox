@@ -355,27 +355,6 @@ describe('edgeColor', () => {
   });
 });
 
-describe('photoRowRun', () => {
-  it('picks the photo block beside the text, not the next piece', async () => {
-    const { photoRowRun } = await import('./orderOcr');
-    const rows = Array.from({ length: 100 }, (_, r) => (r >= 5 && r < 40) || (r >= 55 && r < 95));
-    expect(photoRowRun(rows, 20)).toEqual([5, 39]);
-    expect(photoRowRun(rows, 47)).toEqual([5, 39]);
-    expect(photoRowRun(rows, 80)).toEqual([55, 94]);
-  });
-
-  it('bridges a thin gap inside a photo', async () => {
-    const { photoRowRun } = await import('./orderOcr');
-    const rows = Array.from({ length: 30 }, (_, r) => r >= 2 && r < 28 && r !== 15 && r !== 16);
-    expect(photoRowRun(rows, 10)).toEqual([2, 27]);
-  });
-
-  it('returns null with no photo', async () => {
-    const { photoRowRun } = await import('./orderOcr');
-    expect(photoRowRun([false, false], 1)).toBeNull();
-  });
-});
-
 describe('findMainBlock', () => {
   const draw = (w: number, h: number, rects: Array<[number, number, number, number]>) => {
     const mask = new Uint8Array(w * h);

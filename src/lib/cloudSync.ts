@@ -141,10 +141,6 @@ export function saveLedger(userId: string, entries: Ledger): void {
   localStorage.setItem(LEDGER_KEY, JSON.stringify({ userId, entries } satisfies StoredLedger));
 }
 
-export function clearLedger(): void {
-  localStorage.removeItem(LEDGER_KEY);
-}
-
 export interface SyncResult {
   pushed: number;
   pulled: number;

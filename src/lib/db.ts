@@ -19,7 +19,6 @@ const STORE_DIARY = 'diary';
 const STORE_INSPIRATION = 'inspiration';
 const STORE_FEEDBACK = 'styleFeedback';
 const SETTINGS_KEY = 'stylerbox_settings_v1';
-const SEEDED_KEY = 'stylerbox_seeded_v1';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -195,10 +194,6 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(settings: AppSettings): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-}
-
-export function markSeeded(): void {
-  localStorage.setItem(SEEDED_KEY, '1');
 }
 
 export function generateId(prefix = 'item'): string {

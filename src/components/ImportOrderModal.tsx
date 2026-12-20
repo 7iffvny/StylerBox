@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, Check, FileText, Loader2, Upload, X } from 'lucide-react';
 import type { AppSettings, Category, WardrobeItem } from '../types';
 import { CATEGORIES, NAMED_COLORS, SUBCATEGORIES } from '../lib/constants';
@@ -9,7 +9,7 @@ import {
   inferColorsFromFingerprint,
   swatchImage,
 } from '../lib/vision';
-import { generateId } from '../lib/db';
+import { generateId, toLocalDateKey } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
 import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
@@ -18,6 +18,7 @@ import { normalizeSize, piecesFromAI } from '../lib/orderParse';
 import { extractOrderPiecesWithAI, isAIConfigured } from '../lib/ai';
 import { fillMissingDetails, findDuplicates, mergeScreenshotPieces, missingDetails } from '../lib/orderMatch';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { usePasteListener } from '../hooks/usePasteListener';
 
 interface ImportOrderModalProps {
   existingItems: WardrobeItem[];
@@ -51,12 +52,6 @@ interface Row {
 }
 
 type Stage = 'pick' | 'reading' | 'review';
-
-/** Today as YYYY-MM-DD in local time, the latest day a piece can have been bought. */
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 function titleCase(s: string): string {
   return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -248,20 +243,14 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     setStage('pick');
   };
 
-  // Paste a screenshot straight from the clipboard.
-  useEffect(() => {
-    if (stage === 'reading') return;
-    const onPaste = (e: ClipboardEvent) => {
-      const files = Array.from(e.clipboardData?.files ?? []).filter(isOrderFile);
-      if (files.length) {
-        e.preventDefault();
-        void handleScreenshots(files, stage === 'review' && rows.length > 0);
-      }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
+  // Paste a screenshot or PDF straight from the clipboard (not while one is being read).
+  usePasteListener((e) => {
+    const files = Array.from(e.clipboardData?.files ?? []).filter(isOrderFile);
+    if (files.length) {
+      e.preventDefault();
+      void handleScreenshots(files, stage === 'review' && rows.length > 0);
+    }
+  }, stage !== 'reading');
 
   const photoFor = (row: Row) => (row.useScreenshotPhoto ? row.screenshotPhoto : row.storePhoto ?? row.screenshotPhoto);
 
@@ -607,7 +596,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                           <input
                             className="input"
                             type="date"
-                            max={todayIso()}
+                            max={toLocalDateKey()}
                             value={row.purchasedAt}
                             onChange={(e) => updateRow(row.key, { purchasedAt: e.target.value })}
                           />

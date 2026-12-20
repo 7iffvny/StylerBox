@@ -4,6 +4,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RemoteMeta, SyncKind, SyncRecord } from './syncPlan';
 import type { RemoteRow, SyncRemote } from './cloudSync';
+import { blobToDataUrl as readAsDataUrl } from './vision';
 
 const CLOUD_KEY = 'stylerbox_cloud_v1';
 export const TABLE = 'wardrobe_records';
@@ -187,14 +188,10 @@ export function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([dataUrl], { type: 'text/plain' });
 }
 
+/** A downloaded photo back as a data URL; anything stored as text comes back as that text. */
 export async function blobToDataUrl(blob: Blob): Promise<string> {
   if (blob.type.startsWith('text/plain')) return blob.text();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+  return readAsDataUrl(blob);
 }
 
 interface DbRow {

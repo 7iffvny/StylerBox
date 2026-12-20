@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { usePasteListener } from '../hooks/usePasteListener';
 import { ImagePlus, Link2, Loader2, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import type { AppSettings, InspirationPhoto } from '../types';
 import { NAMED_COLORS, PATTERN_LABEL } from '../lib/constants';
@@ -128,27 +129,22 @@ export function StyleBoard({
     }
   };
 
-  // Paste a photo (or a photo link) anywhere on this tab.
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
-      if (files.length) {
-        e.preventDefault();
-        void addFiles(files);
-        return;
-      }
-      const text = e.clipboardData?.getData('text') ?? '';
-      if (isImageLink(text)) {
-        e.preventDefault();
-        void addFromLink(text);
-      }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings]);
+  // Paste a photo (or a photo link) anywhere on this tab, outside text boxes.
+  usePasteListener((e) => {
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+    if (files.length) {
+      e.preventDefault();
+      void addFiles(files);
+      return;
+    }
+    const text = e.clipboardData?.getData('text') ?? '';
+    if (isImageLink(text)) {
+      e.preventDefault();
+      void addFromLink(text);
+    }
+  });
 
   const removeColor = (photo: InspirationPhoto, color: string) =>
     onSave({ ...photo, colors: photo.colors.filter((c) => c !== color) });

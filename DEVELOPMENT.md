@@ -1,6 +1,6 @@
 # Developing StylerBox
 
-**Stack:** React 18 + TypeScript, Vite, lucide-react icons. No backend: data lives in the browser (IndexedDB for wardrobe, outfits and diary; localStorage for settings). Optional AI calls go straight from the browser to Gemini or OpenAI with the user's own key. Clothes search and link import use only free, keyless services.
+**Stack:** React 18 + TypeScript, Vite, lucide-react icons. No backend: data lives in the browser (IndexedDB for wardrobe, outfits, diary and the style board; localStorage for settings and trips), with optional free cloud sync to the user's own Supabase project. Optional AI calls go straight from the browser to Gemini or OpenAI with the user's own key. Link import and store photos use only free, keyless services.
 
 ## Quick start
 
@@ -36,13 +36,13 @@ The site is served from a subfolder (`/StylerBox/`), which is why `vite.config.t
 ## Project structure
 
 - `src/App.tsx` — app shell, tabs and the shared state for items, outfits and diary.
-- `src/components/` — one file per screen or modal (Wardrobe, Check, Outfits, Diary, Settings, Add item, Find online, Import order, Item detail, Camera).
+- `src/components/` — one file per screen, modal or card (Wardrobe, Stats, Check, Outfits, Trips, Style board, Diary, Settings, Add item, Add from link, Import order, Item detail, Camera, Cloud sync).
 - `src/lib/` — no React here:
   - storage and backups (`db.ts`), photo processing and duplicate matching (`vision.ts`), outfit suggestions (`outfits.ts`), AI calls (`ai.ts`), constants;
-  - clothes search: the brand stores (`shopSearch.ts`), result filters (`shopFilters.ts`), text helpers and brand list (`catalogSearch.ts`);
-  - product links and codes (`linkImport.ts`, `productCodes.ts`);
-  - order screenshots: reading the text (`orderOcr.ts`), turning it into pieces (`orderParse.ts`), spotting pieces you already own (`orderMatch.ts`).
-- `src/hooks/` — reusable hooks (modal behaviour and more).
+  - product links and codes (`linkImport.ts`, `productCodes.ts`), with text helpers and the brand list in `catalogSearch.ts`;
+  - order screenshots and PDFs: reading the text (`orderOcr.ts`), PDF pages (`orderPdf.ts`), turning it into pieces (`orderParse.ts`), spotting pieces you already own (`orderMatch.ts`);
+  - photo fixes (`photoRepair.ts`), background removal (`backgroundRemoval.ts`), weather, trips and packing (`weather.ts`, `weatherStyle.ts`, `trips.ts`, `packing.ts`), cloud sync (`cloudSync.ts`, `supabaseSync.ts`, `syncPlan.ts`).
+- `src/hooks/` — reusable hooks: modal behaviour, cloud sync, and paste listening.
 - `src/test/` — test setup and helpers (`factories.ts` makes test wardrobe items).
 - `public/` — icons, web manifest, and the offline service worker (`sw.js`).
 - `design/` — the icon generator script.

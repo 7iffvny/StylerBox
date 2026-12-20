@@ -36,7 +36,6 @@ import {
   getAllOutfits,
   getAllStyleFeedback,
   loadSettings,
-  markSeeded,
   saveDiaryEntry as dbSaveDiaryEntry,
   saveInspiration as dbSaveInspiration,
   saveStyleFeedback as dbSaveStyleFeedback,
@@ -154,7 +153,6 @@ export default function App() {
           loadedOutfits = loadedOutfits.filter(
             (o) => !o.id.startsWith('outfit_seed_')
           );
-          markSeeded();
         }
         if (active) {
           setItems(loadedItems);
@@ -449,7 +447,6 @@ export default function App() {
       clearAllInspiration(),
       clearAllStyleFeedback(),
     ]);
-    markSeeded();
     await refreshAll();
     notify('All wardrobe data cleared');
   };

@@ -3,7 +3,7 @@
 //    falling back to the cached shell when offline.
 //  - Hashed Vite build assets (./assets/*): cache-first (content never changes per hash).
 //  - Same-origin static icons/manifest: stale-while-revalidate.
-//  - Cross-origin API calls (Gemini/OpenAI/Serper/Shopify): never intercepted.
+//  - Cross-origin calls (Gemini, OpenAI, Supabase, Open-Meteo, store links): never intercepted.
 
 const CACHE_VERSION = 'v3';
 const SHELL_CACHE = `stylerbox-shell-${CACHE_VERSION}`;
