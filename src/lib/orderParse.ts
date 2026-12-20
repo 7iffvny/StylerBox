@@ -77,9 +77,23 @@ const SIZE_TOKEN = /^(?:XXS|XS|S|M|L|XL|XXL|XXXL|[2-5]XL|OSF|OSFA|OS|O\/S|ONE\s+
 const BUTTON_TEXT =
   /\b(?:write\s+a\s+review|leave\s+a\s+review|rate\s+(?:this\s+)?(?:item|product)|reviews?|buy\s+(?:it\s+)?again|reorder|add\s+to\s+(?:cart|bag|basket|wish\s*list|favou?rites)|view\s+(?:item|product|details|order)|see\s+(?:details|item)|item\s+details|product\s+details|track\s+(?:package|order|shipment)|return\s+(?:or\s+replace\s+)?items?|start\s+a\s+return|cancel\s+item|remove|move\s+to\s+wish\s*list|save\s+for\s+later)\b/gi;
 
+/** Store notices shown on or next to a piece ("This product is discontinued.", "Sold out"). */
+const STORE_NOTICE =
+  /\b(?:this\s+(?:product|item)\s+(?:is|has\s+been)\s+(?:discontinued|sold\s+out|unavailable|no\s+longer\s+available)|(?:product\s+|item\s+)?(?:discontinued|sold\s+out|out\s+of\s+stock|no\s+longer\s+available|currently\s+unavailable)|only\s+\d+\s+left|low\s+in\s+stock|low\s+stock|final\s+sale|back\s+in\s+stock|new\s+arrival|online\s+exclusive)\b[.!:]?/gi;
+
+/** Brand words the text reader often gets wrong ("AlIRism" → "AIRism"). */
+function fixKnownWords(text: string): string {
+  return text.replace(/\bA[lI1|]{1,3}R[il1]sm\b/g, 'AIRism').replace(/\bHEATTECH\b/gi, 'HEATTECH');
+}
+
+/** Removes store notices from a saved name, leaving the rest as it was. */
+export function stripStoreNotices(name: string): string {
+  return fixKnownWords(name.replace(STORE_NOTICE, ' ')).replace(/\s+/g, ' ').replace(/^[\s.,:;|–—-]+|[\s,:;|–—-]+$/g, '').trim();
+}
+
 /** Drops button and link text from a line; empty when the line was only that. */
 export function stripButtonText(text: string): string {
-  return text.replace(BUTTON_TEXT, ' ').replace(/\s+/g, ' ').trim();
+  return stripStoreNotices(text.replace(BUTTON_TEXT, ' ')).replace(/\s+/g, ' ').trim();
 }
 
 function moneyValues(text: string): number[] {
@@ -329,12 +343,12 @@ function toItem(d: Draft, context: string): ParsedOrderItem | null {
 
 /**
  * Where the text column starts, when product photos sit to its left (as in Uniqlo orders).
- * Found from the detail lines, which line up on one left edge. Null when the text isn't
+ * Found from the clearly read lines, which line up on one left edge. Null when the text isn't
  * clearly to the right of something.
  */
 export function findTextColumnLeft(lines: OcrLine[], imageWidth: number): number | null {
   const lefts = lines
-    .filter((l) => (l.confidence ?? 100) >= 80 && readField(l.text))
+    .filter((l) => (l.confidence ?? 100) >= 80 && /[a-z0-9]{3}/i.test(l.text))
     .map((l) => l.bbox.x0)
     .sort((a, b) => a - b);
   if (lefts.length < 2) return null;
@@ -346,8 +360,11 @@ export function findTextColumnLeft(lines: OcrLine[], imageWidth: number): number
 export function photoRegions(items: ParsedOrderItem[], columnLeft: number, imageHeight: number): Box[] {
   return items.map((item, i) => {
     const next = items[i + 1];
-    const top = Math.max(0, item.box.y0 - 40);
-    const bottom = next ? Math.max(item.box.y1, next.box.y0 - 40) : Math.min(imageHeight, item.box.y1 + (item.box.y1 - item.box.y0) * 0.6);
+    const prev = items[i - 1];
+    // The first piece's photo can start above its name (a product page's gallery), and the
+    // last one's can run past its details. The photo is then picked out of the area.
+    const top = prev ? Math.max(prev.box.y1, item.box.y0 - 40) : 0;
+    const bottom = next ? Math.max(item.box.y1, next.box.y0 - 40) : imageHeight;
     return { x0: 0, y0: top, x1: Math.max(0, columnLeft - 8), y1: bottom };
   });
 }
@@ -419,4 +436,62 @@ export function piecesFromAI(raw: unknown[], context = ''): ParsedOrderItem[] {
       return item;
     })
     .filter((i): i is ParsedOrderItem => i !== null);
+}
+
+function runs(counts: number[], min: number, gap: number): Array<[number, number, number]> {
+  const out: Array<[number, number, number]> = [];
+  let start = -1;
+  let last = -1;
+  let sum = 0;
+  counts.forEach((c, i) => {
+    if (c >= min) {
+      if (start >= 0 && i - last > gap) {
+        out.push([start, last, sum]);
+        start = -1;
+      }
+      if (start < 0) {
+        start = i;
+        sum = 0;
+      }
+      last = i;
+      sum += c;
+    }
+  });
+  if (start >= 0) out.push([start, last, sum]);
+  return out;
+}
+
+/**
+ * The main picture in an area of a screenshot, from a mask of pixels that differ from the
+ * page background. Picks the biggest block separated by plain gaps, so a divider line or a
+ * second gallery photo beside it isn't included.
+ */
+export function findMainBlock(mask: Uint8Array, w: number, h: number, gap = 6): Box | null {
+  const biggest = (list: Array<[number, number, number]>) => list.reduce<[number, number, number] | null>((a, b) => (!a || b[2] > a[2] ? b : a), null);
+  const rowCounts = (x0: number, x1: number, y0: number, y1: number) => {
+    const counts: number[] = Array.from({ length: h }, () => 0);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) counts[y] += mask[y * w + x];
+    return counts;
+  };
+  const colCounts = (x0: number, x1: number, y0: number, y1: number) => {
+    const counts: number[] = Array.from({ length: w }, () => 0);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) counts[x] += mask[y * w + x];
+    return counts;
+  };
+  let box: Box = { x0: 0, y0: 0, x1: w - 1, y1: h - 1 };
+  // Rows, then columns, then rows again to tighten.
+  for (let pass = 0; pass < 3; pass++) {
+    if (pass % 2 === 0) {
+      const minRow = Math.max(3, Math.round((box.x1 - box.x0 + 1) * 0.02));
+      const r = biggest(runs(rowCounts(box.x0, box.x1, box.y0, box.y1), minRow, gap));
+      if (!r) return null;
+      box = { ...box, y0: r[0], y1: r[1] };
+    } else {
+      const minCol = Math.max(3, Math.round((box.y1 - box.y0 + 1) * 0.02));
+      const c = biggest(runs(colCounts(box.x0, box.x1, box.y0, box.y1), minCol, gap));
+      if (!c) return null;
+      box = { ...box, x0: c[0], x1: c[1] };
+    }
+  }
+  return box;
 }

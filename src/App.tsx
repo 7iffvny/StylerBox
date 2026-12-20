@@ -55,6 +55,7 @@ import {
   tidyNewPhotos,
   type StorePhotoResult,
 } from './lib/photoRepair';
+import { cleanStoredNames } from './lib/nameRepair';
 import { CheckOwnedView } from './components/CheckOwnedView';
 import { OutfitsView } from './components/OutfitsView';
 import { DiaryView } from './components/DiaryView';
@@ -191,7 +192,12 @@ export default function App() {
     photoCheckRunning.current = true;
     (async () => {
       let current = items;
-      const fixed = await tidyNewPhotos(items, dbSaveItem).catch(() => 0);
+      // Once: names that picked up store notices ("This product is discontinued.").
+      if (await cleanStoredNames(items, dbSaveItem).catch(() => 0)) {
+        current = await getAllItems();
+        setItems(current);
+      }
+      const fixed = await tidyNewPhotos(current, dbSaveItem).catch(() => 0);
       if (fixed) {
         current = await getAllItems();
         setItems(current);

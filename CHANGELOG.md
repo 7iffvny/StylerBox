@@ -5,6 +5,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's
+  details.
+
 ### Fixed
 
 - The white band on the right (and sometimes the bottom) of photos is really gone
@@ -12,13 +17,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
   bottom of the photo was half garment, half backdrop, and that also stopped it
   trimming the right side. It now trims any white or black page band that clearly
   stops, and never cuts into a photo's own backdrop.
-
-### Changed
-
-- Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's
-  details.
-
-
+- Import Order names drop store notices like "This product is discontinued." or
+  "Sold out", and "AlIRism" is read as AIRism. Names already saved with a notice
+  are cleaned once.
 - Photos from an order screenshot no longer get white bands on the right and
   bottom. The cut-out used the screen's top-left pixel as the page colour, which
   is inside the photo when it sits against the screen edge, so the white page was
@@ -26,6 +27,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   rows and columns. The edge trim also handles off-white and noisy bands, and every
   new, synced or existing piece gets its edges checked once.
 
+- Import Order photos and SKUs: each piece's photo is the picture next to it,
+  trimmed to the product and never spanning two gallery photos (order history
+  thumbnails used to show "No photo"). Faint grey text such as '47's SKU line is
+  now read, so the SKU fills in.
 - Import Order reads more stores, not just Uniqlo: order lines like "NAME - OSF /
   BLACK / A", SKU lines, and product pages with the price beside the name (e.g.
   '47 hats, now saved as Accessories > Hat). OSF, OS, O/S and One Size Fits All

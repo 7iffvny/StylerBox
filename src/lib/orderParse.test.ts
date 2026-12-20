@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanName,
   detectStore,
+  findMainBlock,
   findTextColumnLeft,
   parseOrderLines,
   photoRegions,
@@ -10,6 +11,7 @@ import {
   readField,
   readVariantLine,
   splitColor,
+  stripStoreNotices,
   type OcrLine,
 } from './orderParse';
 
@@ -298,9 +300,9 @@ describe('photo areas', () => {
   it('gives each piece the area left of its text, down to the next piece', () => {
     const items = parseOrderLines(uniqloOrder);
     const regions = photoRegions(items, 386, 1660);
-    expect(regions[0]).toEqual({ x0: 0, y0: 21, x1: 378, y1: 588 });
-    expect(regions[1].y1).toBe(1157);
-    expect(regions[2].y1).toBeLessThanOrEqual(1660);
+    expect(regions[0]).toEqual({ x0: 0, y0: 0, x1: 378, y1: 588 });
+    expect(regions[1]).toMatchObject({ y0: 588, y1: 1157 });
+    expect(regions[2].y1).toBe(1660);
   });
 });
 
@@ -370,5 +372,49 @@ describe('photoRowRun', () => {
   it('returns null with no photo', async () => {
     const { photoRowRun } = await import('./orderOcr');
     expect(photoRowRun([false, false], 1)).toBeNull();
+  });
+});
+
+describe('findMainBlock', () => {
+  const draw = (w: number, h: number, rects: Array<[number, number, number, number]>) => {
+    const mask = new Uint8Array(w * h);
+    for (const [x0, y0, x1, y1] of rects) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mask[y * w + x] = 1;
+    return mask;
+  };
+
+  it('picks one of two gallery photos side by side, not both and the gap', () => {
+    const mask = draw(200, 100, [[0, 10, 89, 90], [100, 10, 159, 90]]);
+    expect(findMainBlock(mask, 200, 100, 3)).toEqual({ x0: 0, y0: 10, x1: 89, y1: 90 });
+  });
+
+  it('leaves out a divider line under the photo', () => {
+    const mask = draw(100, 200, [[10, 10, 80, 100], [0, 150, 99, 151]]);
+    expect(findMainBlock(mask, 100, 200, 3)).toEqual({ x0: 10, y0: 10, x1: 80, y1: 100 });
+  });
+
+  it('finds nothing on a blank area', () => {
+    expect(findMainBlock(new Uint8Array(50 * 50), 50, 50)).toBeNull();
+  });
+});
+
+describe('store notices in names', () => {
+  it('drops notices like "This product is discontinued." and fixes AIRism', () => {
+    expect(stripStoreNotices('This product is discontinued. AlIRism Cotton Oversized T-Shirt | Half-Sleeve')).toBe(
+      'AIRism Cotton Oversized T-Shirt | Half-Sleeve'
+    );
+    expect(stripStoreNotices('Sold out Wide Cargo Pants')).toBe('Wide Cargo Pants');
+    expect(stripStoreNotices('Ultra Light Down Jacket - Only 2 left')).toBe('Ultra Light Down Jacket');
+    expect(stripStoreNotices('AIRism Cotton T-Shirt | Sleeveless')).toBe('AIRism Cotton T-Shirt | Sleeveless');
+  });
+
+  it('keeps notices out of imported names', () => {
+    const items = parseOrderLines([
+      L('This product is discontinued.', 386, 0),
+      L('AIRism Cotton Oversized T-Shirt | Half-Sleeve', 386, 30),
+      L('Product ID: 475355', 386, 60),
+      L('Color: 09 BLACK', 386, 90),
+      L('$14.90', 386, 120),
+    ]);
+    expect(items[0].name).toBe('AIRism Cotton Oversized T-Shirt | Half-Sleeve');
   });
 });
