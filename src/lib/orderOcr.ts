@@ -7,6 +7,7 @@ import {
   isStatusLine,
   isCentredIn,
   isPanelTrim,
+  photoMargin,
   parseOrderLines,
   photoRegions,
   splitSideBySide,
@@ -194,12 +195,14 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null
   const ow = outer.x1 - outer.x0 + 1;
   const oh = outer.y1 - outer.y0 + 1;
   const panel = edgeColor(ctx.getImageData(outer.x0, outer.y0, ow, oh).data, ow, oh);
+  const outerFound = found;
   for (const inset of [4, 10, 18]) {
     const inner = mainBlockIn(ctx, outer.x0, outer.y0, ow, oh, inset);
     // Only a centred trim that sees the panel as its background counts, or a white tee loses half.
     if (inner && isPanelTrim(inner.bg, panel, pageBg) && isCentredIn(inner.box, outer) && area(inner.box) > area(outer) * 0.15 && area(inner.box) < area(found.box) * 0.92) found = inner;
   }
-  const pad = Math.max(6, Math.round(Math.min(found.box.x1 - found.box.x0, found.box.y1 - found.box.y0) * 0.04));
+  const onPanel = isPanelTrim(panel, panel, pageBg);
+  const pad = photoMargin(found.box, found !== outerFound, onPanel);
   const bx = Math.max(x, found.box.x0 - pad);
   const by = Math.max(y, found.box.y0 - pad);
   const cw = Math.min(x + w - 1, found.box.x1 + pad) - bx;
@@ -213,7 +216,13 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null
     const bg = found.bg;
     octx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
     octx.fillRect(0, 0, out.width, out.height);
-    octx.drawImage(source, bx, by, cw + 1, ch + 1, 0, 0, cw + 1, ch + 1);
+    // Only the photo itself is copied; the margin round it is the background colour, so
+    // nothing next to the photo on the page (a status tab, the page's white) comes along.
+    const fx = Math.max(bx, found.box.x0);
+    const fy = Math.max(by, found.box.y0);
+    const fw = Math.min(bx + cw, found.box.x1) - fx + 1;
+    const fh = Math.min(by + ch, found.box.y1) - fy + 1;
+    octx.drawImage(source, fx, fy, fw, fh, fx - bx, fy - by, fw, fh);
   }
   return out.toDataURL('image/jpeg', 0.88);
 }

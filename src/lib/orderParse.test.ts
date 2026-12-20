@@ -5,6 +5,7 @@ import {
   findMainBlock,
   isCentredIn,
   isPanelTrim,
+  photoMargin,
   findOrderDate,
   isPrintMark,
   findTextColumnLeft,
@@ -607,5 +608,21 @@ describe('isCentredIn', () => {
 
   it('turns down a trim to the bright half of a white tee', () => {
     expect(isCentredIn({ x0: 397, y0: 600, x1: 499, y1: 745 }, panel)).toBe(false);
+  });
+});
+
+describe('photoMargin', () => {
+  const box = { x0: 0, y0: 0, x1: 200, y1: 250 };
+
+  it('leaves a little room round a product trimmed inside its panel', () => {
+    expect(photoMargin(box, true, true)).toBe(8);
+  });
+
+  it("adds no margin round a whole panel, so the status tab above isn't copied in", () => {
+    expect(photoMargin(box, false, true)).toBe(0);
+  });
+
+  it('keeps the margin for a photo straight on the page', () => {
+    expect(photoMargin(box, false, false)).toBe(8);
   });
 });
