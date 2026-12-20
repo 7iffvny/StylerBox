@@ -15,6 +15,7 @@ import {
   findOrderDate,
   isPrintMark,
   findTextColumnLeft,
+  isColourwayLine,
   parseOrderLines,
   photoRegions,
   normalizeSize,
@@ -902,5 +903,54 @@ describe('findNameLines', () => {
       { x0: 487, y0: 725, x1: 1100, y1: 755 },
       null,
     ]);
+  });
+});
+
+describe('Nike order layout', () => {
+  // Product line and price first, then description, colourway, size and style; read as on her screenshots.
+  const at = (text: string, y: number, confidence = 95) => ({ text, confidence, bbox: { x0: 490, y0: y, x1: 1100, y1: y + 30 } });
+
+  it('keeps the product line, price and the details below them as one piece', () => {
+    const items = parseOrderLines([
+      at('Nike Swoosh', 550),
+      at('$26.99 $75-66', 600),
+      at("Men's Dri-FIT Fleece Fitness Joggers", 650),
+      at('Aegean Storm/Aegean Storm', 700),
+      at('Size S', 750),
+      at('Style FV9946-494', 800),
+      at('Nike Sportswear Tech Fleece', 1050),
+      at('$22.49 $166-66', 1100),
+      at("Women's Pants", 1150),
+      at('Alligator/Black', 1200),
+      at('Size S', 1250),
+      at('Style CW4292-334', 1300),
+    ]);
+    expect(items.map((i) => [i.name, i.category, i.subcategory, i.price, i.size, i.colors])).toEqual([
+      ['Nike Swoosh Dri-FIT Fleece Fitness Joggers', 'bottoms', 'Sweatpants', 26.99, 'S', ['Blue']],
+      ['Nike Sportswear Tech Fleece Pants', 'bottoms', 'Trousers', 22.49, 'S', ['Green', 'Black']],
+    ]);
+  });
+
+  it('reads a shoe order: shipment heading left out, pale colourway and size kept', () => {
+    const [item] = parseOrderLines([
+      at('Shipment 1 of 1', 640),
+      at('Air Jordan 1 Retro High OG "Black Toe"', 726),
+      at('$180.00', 771),
+      at("Men's Shoes", 823),
+      at('White/ Varsity Red/Sail/Black', 871, 15),
+      at('a Size M7/W 8.5', 919, 19),
+      at('Style DZ5485-106', 967),
+    ]);
+    expect(item.name).toBe('Air Jordan 1 Retro High OG "Black Toe"');
+    expect(item.size).toBe('M7/W 8.5');
+    expect(item.colors).toEqual(['White', 'Red', 'Cream', 'Black']);
+    expect(item.price).toBe(180);
+  });
+
+  it('knows a colourway line from a name', () => {
+    expect(isColourwayLine('Aegean Storm/Aegean Storm')).toBe(true);
+    expect(isColourwayLine('Alligator/Black')).toBe(true);
+    expect(isColourwayLine('Shirt/Jacket')).toBe(false);
+    expect(isColourwayLine('S/M')).toBe(false);
   });
 });

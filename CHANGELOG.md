@@ -87,6 +87,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Nike orders read right without the AI key: the product line and price above the
+  description stay one piece (the price was lost), the colourway line fills Color instead of
+  the name ("Aegean Storm" is Blue, "Alligator" Green), pale grey size and colour lines are
+  kept, and "Shipment 1 of 1" stays out of names.
+- "Fleece" no longer makes joggers or pants a jacket.
+
 - A square photo on a shaded studio backdrop (Nike's) no longer shows flat bands above and
   below it in the detail view and grid: each gap takes the colour of the edge it touches.
 - The detail view's Palette shows the piece's colours, not a shaded grey backdrop's. It's

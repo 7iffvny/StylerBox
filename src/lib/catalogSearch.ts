@@ -75,7 +75,9 @@ export function guessCategoryAndSub(text: string): {
     if (/jumpsuit|romper/.test(s)) return { category: 'dresses', subcategory: 'Jumpsuit' };
     return { category: 'dresses', subcategory: 'Midi Dress' };
   }
-  if (/(trench|blazer|coat|jacket|puffer|parka|vest|windbreaker|fleece)/.test(s)) {
+  // Fleece is a fabric: "Tech Fleece Pants" are pants, and only a fleece on its own is a jacket.
+  const fleeceGarment = /fleece/.test(s) && !/(pant|jogger|sweatpant|short|legging|hoodie|sweatshirt|crew|pullover|tee|top)/.test(s);
+  if (/(trench|blazer|coat|jacket|puffer|parka|vest|windbreaker)/.test(s) || fleeceGarment) {
     if (/blazer/.test(s)) return { category: 'outerwear', subcategory: 'Blazer' };
     if (/trench/.test(s)) return { category: 'outerwear', subcategory: 'Trench Coat' };
     if (/denim/.test(s)) return { category: 'outerwear', subcategory: 'Denim Jacket' };

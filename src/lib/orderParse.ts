@@ -64,7 +64,10 @@ const PRODUCT_CODE =
   /\b(?:product\s*(?:id|no\.?|number|code|#)|item\s*(?:id|no\.?|number|code|#)|style\s*(?:no\.?|number|code|#)|style|article\s*(?:no\.?|number)?|model\s*(?:no\.?|number)|store\s*item(?:\s*(?:no\.?|number|#))?)\s*[:#.]?\s*((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{3,})/i;
 const SKU = /\bsku\s*[:#.]?\s*((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{2,})/i;
 const COLOR = /\bcolou?r\s*[:-]\s*(.+)$/i;
-const SIZE = /\bsize\s*[:-]\s*(.+)$|^\s*size\s+([a-z0-9/.]+(?:\s[a-z0-9/.]+)?)\s*$/i;
+// "Size M", "Size M 7 / W 8.5", with a stray mark or two the reader picks up from a photo edge.
+const SIZE = /\bsize\s*[:-]\s*(.+)$|^\s*(?:\S{1,2}\s+)?size\s+([a-z0-9/.]+(?:\s*[a-z0-9/.]+){0,4})\s*$/i;
+/** Shipment headings above a group of pieces ("Shipment 1 of 1", "Arrives by Mon, Feb 24"). */
+const SHIPMENT = /^\s*(?:(?:shipment|package|parcel)\s+\d+\s+of\s+\d+|arrives?\s+(?:by|on)\b.*|arriving\b.*)\s*$/i;
 const QUANTITY = /\b(?:quantity|qty)\s*[:.-]?\s*(\d{1,3})\b/i;
 const TOTAL = /\b(?:sub\s*total|total|amount)\b/i;
 // "$19.90", "USD 19.90", "S19.90" when the reader mistakes the $ for an S, or "19.90 USD" as
@@ -230,7 +233,8 @@ const STORE_COLOR_WORDS: Array<[RegExp, string]> = [
   [/\b(?:sandalwood|camel|caramel|khaki|toffee|cognac)\b/, 'Tan'],
   [/\b(?:sand|oat(?:meal)?|stone|taupe|mushroom|latte)\b/, 'Beige'],
   [/\b(?:ivory|ecru|bone|natural|vanilla|sail|coconut milk|summit white|phantom)\b/, 'Cream'],
-  [/\b(?:moss|army|forest|hunter|pine|camper)\b/, 'Green'],
+  [/\b(?:moss|army|forest|hunter|pine|camper|alligator|sequoia|oil green)\b/, 'Green'],
+  [/\b(?:aegean|ocean|lagoon|cobalt|azure|marina)\b/, 'Blue'],
   [/\b(?:heather|ash|slate|pewter)\b/, 'Gray'],
   [/\b(?:jet|onyx|ink)\b/, 'Black'],
 ];
@@ -407,7 +411,14 @@ export function readingOrder(lines: OcrLine[]): OcrLine[] {
  */
 export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
   const sorted = readingOrder(
-    lines.filter((l) => l.text.trim() && (l.confidence ?? 100) >= 50 && !isPrintMark(l.text))
+    lines.filter(
+      (l) =>
+        l.text.trim() &&
+        // Pale grey details (Nike's colourway and size) read with low confidence; lines this
+        // exact in shape are kept anyway.
+        ((l.confidence ?? 100) >= 50 || isColourwayLine(l.text) || SIZE.test(l.text)) &&
+        !isPrintMark(l.text)
+    )
   );
   const drafts: Draft[] = [];
   let current: Draft | null = null;
@@ -440,7 +451,7 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
     }
     const found = readField(line.text);
     if (!found) {
-      if (isDateOnlyLine(line.text) || isButtonOnly(line.text)) {
+      if (isDateOnlyLine(line.text) || isButtonOnly(line.text) || SHIPMENT.test(line.text)) {
         // Arrival dates or a "Track Order" button: whatever came before isn't part of a name.
         pendingName = [];
       } else if (STATUS.test(line.text) || DEPARTMENT.test(line.text)) {
@@ -449,7 +460,8 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
         pendingName = [];
       } else if (isNameLike(line.text)) {
         pendingName.push(line);
-        if (pendingName.length > 2) pendingName.shift();
+        // A colourway line ("White/Varsity Red/Sail/Black") doesn't count toward the two name lines kept.
+        if (pendingName.length > (pendingName.some((l) => isColourwayLine(l.text)) ? 3 : 2)) pendingName.shift();
       } else if (SKIP.test(line.text)) {
         pendingName = [];
       }
@@ -459,6 +471,16 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
       // An order summary far below the last piece ("Merchandise:", "Tax:", "Order Total:") isn't its price.
       const lineHeight = Math.max(1, line.bbox.y1 - line.bbox.y0);
       if (line.bbox.y0 - current.box.y1 > lineHeight * 6) continue;
+    }
+    // A product line and price first, then the description, colour and size (Nike): the lines
+    // after the price belong to the same piece, not a new one.
+    if (current && pendingName.length > 0 && hasOnlyPrice(current) && current.nameLines.length > 0) {
+      const lineHeight = Math.max(1, pendingName[0].bbox.y1 - pendingName[0].bbox.y0);
+      if (pendingName[0].bbox.y0 - current.box.y1 < lineHeight * 3) {
+        current.nameLines.push(...pendingName);
+        current.box = pendingName.reduce((box, l) => union(box, l.bbox), current.box);
+        pendingName = [];
+      }
     }
     const startsNew =
       !current ||
@@ -505,8 +527,30 @@ export function softenCaps(name: string): string {
   return name.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, pre: string, c: string) => pre + c.toUpperCase());
 }
 
+function hasOnlyPrice(d: Draft): boolean {
+  const set = (Object.keys(d.fields) as Field[]).filter((k) => d.fields[k] !== undefined);
+  return set.length > 0 && set.every((k) => k === 'price');
+}
+
+/**
+ * A colourway on a line of its own: "Aegean Storm/Aegean Storm", "White/Varsity Red/Sail/Black".
+ * Slash-separated words with no digits, where a part is a colour or the parts repeat.
+ */
+export function isColourwayLine(text: string): boolean {
+  const parts = text.split('/').map((p) => p.trim());
+  if (parts.length < 2 || parts.length > 4 || parts.some((p) => !/^[a-z][a-z '’.-]{1,24}$/i.test(p))) return false;
+  return new Set(parts.map((p) => p.toLowerCase())).size === 1 || colorsFromStoreName(text).length > 0;
+}
+
 function toItem(d: Draft, context: string): ParsedOrderItem | null {
   const f = d.fields;
+  if (f.color === undefined) {
+    const colourway = d.nameLines.find((l) => isColourwayLine(l.text));
+    if (colourway) {
+      f.color = colourway.text.trim();
+      d = { ...d, nameLines: d.nameLines.filter((l) => l !== colourway) };
+    }
+  }
   f.size = sizeWithoutColor(f.size, f.color);
   const details = [f.productCode, f.color, f.size, f.price ?? f.total, f.sku].filter(Boolean).length;
   // A price on the name line ("Wide Cargo Pants $49.90").
@@ -514,8 +558,21 @@ function toItem(d: Draft, context: string): ParsedOrderItem | null {
     const prices = d.nameLines.flatMap((l) => moneyValues(l.text));
     if (prices.length) f.price = String(Math.min(...prices));
   }
-  const nameLines = d.nameLines.filter((l) => nameLetters(l.text) >= 3);
-  const name = cleanName(nameLines.map((l) => cleanName(l.text)).join(' '));
+  const withoutDept = (text: string) => text.replace(/^\s*(?:men|women|kid|boy|girl)s?['’]?s?\s+/i, '');
+  const nameLines = d.nameLines.filter((l, i) => {
+    if (nameLetters(l.text) < 3) return false;
+    // "Men's Shoes" under "Air Jordan 1 Retro High OG": one word the name already says.
+    const rest = withoutDept(l.text).trim();
+    if (i > 0 && /^[a-z]+$/i.test(rest)) {
+      const first = guessCategoryAndSub(d.nameLines[0].text).category;
+      if (guessCategoryAndSub(rest).category === first && first !== 'tops') return false;
+    }
+    return true;
+  });
+  // "Nike Swoosh" + "Men's Dri-FIT Fleece Fitness Joggers": the department adds nothing once joined.
+  const name = cleanName(
+    nameLines.map((l, i) => cleanName(i > 0 ? withoutDept(l.text) : l.text)).join(' ')
+  );
   if (details < 2 || (!name && !f.productCode)) return null;
   const split = splitColor(f.color ?? '');
   const storeItem = splitStoreItem(f.productCode);
