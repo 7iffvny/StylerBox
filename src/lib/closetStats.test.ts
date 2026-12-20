@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeClosetStats, costPerWear } from './closetStats';
+import { boughtAt, computeClosetStats, costPerWear } from './closetStats';
 import { makeItem } from '../test/factories';
 
 const now = new Date(2026, 11, 15, 12);
@@ -57,6 +57,23 @@ describe('computeClosetStats', () => {
     expect(stats.spendByMonth).toHaveLength(12);
     expect(stats.spendByMonth[11].key).toBe('2026-12');
     expect(stats.spendByMonth.reduce((s, m) => s + m.value, 0)).toBe(160); // coat is older than a year
+  });
+
+  it('uses the purchase date over the day a piece was added', () => {
+    const now = new Date(2026, 11, 20);
+    const bought = makeItem({ price: 35, createdAt: '2026-12-19T20:00:00Z', purchasedAt: '2026-03-01' });
+    const months = computeClosetStats([bought], now).spendByMonth;
+    expect(months.find((m) => m.key === '2026-03')?.value).toBe(35);
+    expect(months.find((m) => m.key === '2026-12')?.value).toBe(0);
+    // Too old for the 12-month chart even though it was added this month.
+    const old = makeItem({ price: 35, createdAt: '2026-12-19T20:00:00Z', purchasedAt: '2024-12-04' });
+    expect(computeClosetStats([old], now).spendByMonth.reduce((s, m) => s + m.value, 0)).toBe(0);
+  });
+
+  it('reads a purchase date as a local day', () => {
+    const d = boughtAt({ purchasedAt: '2026-12-01', createdAt: '2026-12-19T00:00:00Z' });
+    expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 11, 1]);
+    expect(boughtAt({ purchasedAt: 'soon', createdAt: '2026-05-02T12:00:00Z' }).getUTCMonth()).toBe(4);
   });
 
   it('handles an empty closet', () => {

@@ -301,6 +301,17 @@ export function ItemDetailModal({
                 </div>
               )}
 
+              {item.purchasedAt && (
+                <div className="text-sm secondary">
+                  Bought{' '}
+                  {new Date(`${item.purchasedAt}T12:00:00`).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </div>
+              )}
+
               {item.purchaseUrl && (
                 <a
                   href={item.purchaseUrl}

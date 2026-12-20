@@ -217,7 +217,7 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
           title={`Never worn (${stats.neverWorn.length})`}
           hint="Waiting longest first"
           items={stats.neverWorn.slice(0, 5)}
-          detail={(i) => `Added ${shortDate(i.createdAt)}`}
+          detail={(i) => (i.purchasedAt ? `Bought ${shortDate(i.purchasedAt + 'T12:00:00')}` : `Added ${shortDate(i.createdAt)}`)}
           empty="You've worn everything you own. Nice!"
           onSelectItem={onSelectItem}
         />
@@ -274,7 +274,7 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
               : `${money(yearSpend)} total`}
           </span>
         </div>
-        <p className="text-xs muted stats-panel-hint">By the month each piece was added, with an average of {stats.averagePrice !== undefined ? money(stats.averagePrice) : '—'} per piece.</p>
+        <p className="text-xs muted stats-panel-hint">By the month each piece was bought (or added, when it has no purchase date), with an average of {stats.averagePrice !== undefined ? money(stats.averagePrice) : '—'} per piece.</p>
         {asTable ? (
           <table className="stats-table">
             <thead>

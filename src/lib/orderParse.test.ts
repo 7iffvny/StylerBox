@@ -3,6 +3,7 @@ import {
   cleanName,
   detectStore,
   findMainBlock,
+  findOrderDate,
   findTextColumnLeft,
   parseOrderLines,
   photoRegions,
@@ -416,5 +417,46 @@ describe('store notices in names', () => {
       L('$14.90', 386, 120),
     ]);
     expect(items[0].name).toBe('AIRism Cotton Oversized T-Shirt | Half-Sleeve');
+  });
+});
+
+describe('findOrderDate', () => {
+  const now = new Date(2026, 11, 20);
+
+  it("reads the date on a '47 order", () => {
+    const text = [
+      "NEW YORK YANKEES '47 CLEAN UP - OSF / BLACK/WHITE / A",
+      'D OSF / BLACK /A',
+      'Dec 04, 2024',
+      'Track Shipment',
+      '30% off sitewide! (-$9.00)',
+    ].join('\n');
+    expect(findOrderDate(text, now)).toBe('2024-12-04');
+  });
+
+  it('prefers a labelled order date over delivery dates', () => {
+    const text = 'Delivered Dec 10, 2024\nOrder placed: December 3, 2024\nOrder #123456';
+    expect(findOrderDate(text, now)).toBe('2024-12-03');
+    expect(findOrderDate('Order date\n2025/06/14', now)).toBe('2025-06-14');
+    expect(findOrderDate('Ordered on 14 June 2025', now)).toBe('2025-06-14');
+    expect(findOrderDate('Order Date: 11/02/2025', now)).toBe('2025-11-02');
+    expect(findOrderDate('Purchase date 2025.07.09', now)).toBe('2025-07-09');
+  });
+
+  it('skips shipping and delivery dates when nothing is labelled', () => {
+    expect(findOrderDate('Arriving Dec 22, 2026\nEstimated delivery 12/23/2026', now)).toBeUndefined();
+    expect(findOrderDate('Shipped Nov 2, 2025\nNov 1, 2025', now)).toBe('2025-11-01');
+    expect(findOrderDate('Delivered\nNov 5, 2025', now)).toBeUndefined();
+  });
+
+  it('ignores future, impossible and missing dates', () => {
+    expect(findOrderDate('Order date: Jan 5, 2027', now)).toBeUndefined();
+    expect(findOrderDate('Order date: Feb 30, 2025', now)).toBeUndefined();
+    expect(findOrderDate('PRODUCT ID 482942 COLOR 57 OLIVE SIZE MEN M $19.90', now)).toBeUndefined();
+    expect(findOrderDate('', now)).toBeUndefined();
+  });
+
+  it('reads a day-first date when the first number can only be a day', () => {
+    expect(findOrderDate('Order date 25/03/2025', now)).toBe('2025-03-25');
   });
 });

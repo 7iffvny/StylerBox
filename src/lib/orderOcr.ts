@@ -1,5 +1,5 @@
 import type { Box, OcrLine, ParsedOrderItem } from './orderParse';
-import { detectStore, findMainBlock, findTextColumnLeft, parseOrderLines, photoRegions } from './orderParse';
+import { detectStore, findMainBlock, findOrderDate, findTextColumnLeft, parseOrderLines, photoRegions } from './orderParse';
 import { loadImageElement } from './vision';
 
 /**
@@ -12,6 +12,8 @@ import { loadImageElement } from './vision';
 export interface ReadOrderResult {
   items: Array<ParsedOrderItem & { screenshotPhoto: string | null }>;
   store?: string;
+  /** The day the order was placed, as YYYY-MM-DD, when the screenshot shows it. */
+  orderDate?: string;
   /** All the text that was read, shown when no pieces were found. */
   text: string;
 }
@@ -267,7 +269,12 @@ export async function readOrderScreenshot(dataUrl: string, onProgress?: Progress
       ...item,
       screenshotPhoto: regions[i] ? cropPhoto(canvas, regions[i]) : null,
     }));
-    return { items, store: detectStore(first.text, parsed), text: first.text.trim() };
+    return {
+      items,
+      store: detectStore(first.text, parsed),
+      orderDate: findOrderDate(first.text),
+      text: first.text.trim(),
+    };
   } finally {
     await worker.terminate();
   }

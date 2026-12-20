@@ -38,6 +38,8 @@ interface Row {
   colorName: string;
   colors: string[];
   sku: string;
+  /** The day it was bought, YYYY-MM-DD, or '' when the screenshot didn't show it. */
+  purchasedAt: string;
   screenshotPhoto: string | null;
   storePhoto: string | null;
   useScreenshotPhoto: boolean;
@@ -45,6 +47,12 @@ interface Row {
 }
 
 type Stage = 'pick' | 'reading' | 'review';
+
+/** Today as YYYY-MM-DD in local time, the latest day a piece can have been bought. */
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function titleCase(s: string): string {
   return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
@@ -86,7 +94,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   const [aiReadCount, setAiReadCount] = useState(0);
   const aiReady = isAIConfigured(settings);
 
-  const toRow = (item: ReadOrderResult['items'][number], include: boolean, n: number): Row => ({
+  const toRow = (item: ReadOrderResult['items'][number], include: boolean, n: number, purchasedAt = ''): Row => ({
     key: `row_${n}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     include,
     name: item.name,
@@ -99,6 +107,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     colorName: item.colorName ?? '',
     colors: item.colors,
     sku: item.sku ?? '',
+    purchasedAt,
     screenshotPhoto: item.screenshotPhoto,
     storePhoto: null,
     useScreenshotPhoto: false,
@@ -123,6 +132,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     let failed = 0;
     let aiReads = 0;
     const newRows: Row[] = [];
+    // A long order's later screenshots often don't show the date, so they take the first one found.
+    let batchDate = append ? keptRows.find((r) => r.purchasedAt)?.purchasedAt ?? '' : '';
     setStage('reading');
     for (let i = 0; i < files.length; i++) {
       const prefix = files.length > 1 ? `Screenshot ${i + 1} of ${files.length}: ` : '';
@@ -146,6 +157,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
           }
         }
         if (!storeName && result.store) storeName = result.store;
+        if (!batchDate && result.orderDate) batchDate = result.orderDate;
+        const screenshotDate = result.orderDate ?? '';
         // Where screenshots overlap, a piece already read from an earlier one is counted once.
         const earlier = [...keptRows, ...newRows];
         const { added, overlapping } = mergeScreenshotPieces(earlier, result.items);
@@ -153,7 +166,9 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         // Pieces already in the wardrobe, or repeated in the order, start unticked.
         const dupes = findDuplicates(existingItems, [...earlier, ...added]).slice(earlier.length);
         added.forEach((item, j) =>
-          newRows.push(toRow(item, !dupes[j].owned && dupes[j].repeatOf === undefined, earlier.length + j))
+          newRows.push(
+            toRow(item, !dupes[j].owned && dupes[j].repeatOf === undefined, earlier.length + j, screenshotDate)
+          )
         );
       } catch (err) {
         console.error(err);
@@ -175,6 +190,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     }
     if (failed) setError(`Couldn't read ${failed} of ${files.length} screenshots. The rest are below.`);
     setStore(storeName);
+    for (const row of newRows) if (!row.purchasedAt) row.purchasedAt = batchDate;
     setRows([...keptRows, ...newRows]);
     setStage('review');
     findStorePhotos(newRows, storeName);
@@ -241,6 +257,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       productCode: row.productCode.trim() || undefined,
       colorCode: row.colorCode.trim() || undefined,
       sku: row.sku.trim() || undefined,
+      purchasedAt: /^\d{4}-\d{2}-\d{2}$/.test(row.purchasedAt) ? row.purchasedAt : undefined,
       imageDataUrl: image,
       thumbnailDataUrl: processed?.thumbnailDataUrl ?? image,
       fingerprint: processed?.fingerprint ?? {
@@ -472,7 +489,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                       </label>
                     </div>
                     <div className="order-fields stack-sm">
-                      <div className="order-grid order-grid-2">
+                      <div className="order-grid order-grid-3">
                         <label className="field">
                           <span className="field-label">Category</span>
                           <select
@@ -503,6 +520,16 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                               </option>
                             ))}
                           </select>
+                        </label>
+                        <label className="field">
+                          <span className="field-label">Bought on</span>
+                          <input
+                            className="input"
+                            type="date"
+                            max={todayIso()}
+                            value={row.purchasedAt}
+                            onChange={(e) => updateRow(row.key, { purchasedAt: e.target.value })}
+                          />
                         </label>
                       </div>
                       <div className="order-grid order-grid-3">

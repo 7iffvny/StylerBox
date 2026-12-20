@@ -160,6 +160,7 @@ export function AddItemModal({
   const colorCodeRef = useRef(colorCode);
   colorCodeRef.current = colorCode;
   const [sku, setSku] = useState(editItem?.sku || '');
+  const [purchasedAt, setPurchasedAt] = useState(editItem?.purchasedAt || '');
   const variants = initialProduct?.variants ?? [];
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupMessage, setLookupMessage] = useState<string | null>(null);
@@ -491,6 +492,7 @@ export function AddItemModal({
       productCode: productCode.trim() || undefined,
       colorCode: colorCode.trim() || undefined,
       sku: sku.trim() || undefined,
+      purchasedAt: /^\d{4}-\d{2}-\d{2}$/.test(purchasedAt) ? purchasedAt : undefined,
       imageDataUrl: finalImage,
       thumbnailDataUrl: thumbnailDataUrl || finalImage,
       originalImageDataUrl: imageDataUrl && originalImage ? originalImage : undefined,
@@ -835,6 +837,17 @@ export function AddItemModal({
                     />
                   </label>
                 </div>
+
+                <label className="field">
+                  <span className="field-label">Bought on</span>
+                  <input
+                    className="input"
+                    type="date"
+                    max={new Date().toLocaleDateString('en-CA')}
+                    value={purchasedAt}
+                    onChange={(e) => setPurchasedAt(e.target.value)}
+                  />
+                </label>
               </div>
 
               <div className="form-grid form-grid-3">

@@ -5,6 +5,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Added
+
+- Pieces have a "Bought on" date. Import Order reads the order date from the
+  screenshot ("Dec 04, 2024", "Order date: 11/02/2025", "Ordered on 14 June
+  2025"…), skipping shipping and delivery dates. Later screenshots of the same
+  order take the first date found. It can be changed in the import review and in
+  Add and Edit, shows on the piece, syncs, and Stats' spending by month uses it
+  when it's set.
+
 ### Changed
 
 - Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's

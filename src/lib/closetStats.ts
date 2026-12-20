@@ -87,6 +87,16 @@ function tally<K extends string>(
     .sort((a, b) => b.count - a.count || b.value - a.value || a.label.localeCompare(b.label));
 }
 
+/**
+ * When the piece was bought: the purchase date when it has one (read as a local day, so
+ * Dec 1 stays in December everywhere), otherwise the day it was added.
+ */
+export function boughtAt(item: Pick<WardrobeItem, 'purchasedAt' | 'createdAt'>): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.purchasedAt ?? '');
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return new Date(time(item.createdAt));
+}
+
 function time(iso?: string): number {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(t) ? 0 : t;
@@ -153,7 +163,7 @@ export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()
   }
   const monthIndex = new Map(spendByMonth.map((m, i) => [m.key, i]));
   for (const item of priced) {
-    const d = new Date(time(item.createdAt));
+    const d = boughtAt(item);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const idx = monthIndex.get(key);
     if (idx === undefined) continue;

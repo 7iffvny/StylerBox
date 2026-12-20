@@ -393,6 +393,78 @@ export function detectStore(allText: string, items: ParsedOrderItem[]): string |
   return uniqloLike ? 'Uniqlo' : undefined;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_WORD = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+/** Dates as order pages write them, each with the order of its parts. */
+const DATE_FORMATS: Array<{ re: RegExp; parts: 'mdy' | 'dmy' | 'ymd' | 'num' }> = [
+  // Dec 04, 2024 · December 4 2024
+  { re: new RegExp(`\\b${MONTH_WORD}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i'), parts: 'mdy' },
+  // 4 Dec 2024 · 04 December, 2024
+  { re: new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH_WORD},?\\s+(\\d{4})\\b`, 'i'), parts: 'dmy' },
+  // 2024-12-04 · 2024/12/04 · 2024.12.04
+  { re: /\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/, parts: 'ymd' },
+  // 12/04/2024 · 12/04/24 (US order: month first)
+  { re: /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/, parts: 'num' },
+];
+/** Words before a date that say it's when the order was placed. */
+const ORDER_DATE_LABEL = /\b(?:order(?:ed)?\s*(?:date|on|placed(?:\s+on)?)|date\s+(?:ordered|placed|of\s+(?:order|purchase))|placed\s+on|purchase(?:d)?\s*(?:date|on)?|order\s+date)\b/i;
+/** Words before a date that say it's about shipping, not buying. */
+const OTHER_DATE_LABEL = /\b(?:deliver(?:y|ed)?|arriv(?:es?|ing|ed)|ship(?:s|ped|ping)?|estimated|expected|by|return(?:s|ed)?|refund(?:ed)?|exchange|cancel(?:l?ed)?|track|due|expires?|today)\b/i;
+
+function isoDate(y: number, m: number, d: number): string | undefined {
+  if (m < 1 || m > 12 || d < 1 || d > 31) return undefined;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCMonth() !== m - 1) return undefined;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** The first date in a line of text, as YYYY-MM-DD, and where it starts. */
+function dateIn(text: string): { iso: string; index: number } | undefined {
+  for (const { re, parts } of DATE_FORMATS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    let iso: string | undefined;
+    if (parts === 'mdy') iso = isoDate(Number(m[3]), MONTHS.indexOf(m[1].toLowerCase().slice(0, 3)) + 1, Number(m[2]));
+    else if (parts === 'dmy') iso = isoDate(Number(m[3]), MONTHS.indexOf(m[2].toLowerCase().slice(0, 3)) + 1, Number(m[1]));
+    else if (parts === 'ymd') iso = isoDate(Number(m[1]), Number(m[2]), Number(m[3]));
+    else {
+      const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      // Month first, as US stores write it, unless the first number can only be a day.
+      iso = a > 12 ? isoDate(year, b, a) : isoDate(year, a, b);
+    }
+    if (iso) return { iso, index: m.index };
+  }
+  return undefined;
+}
+
+/**
+ * When the order was placed, as YYYY-MM-DD, read from the screenshot's text. A date next to
+ * "Order date" or "Ordered on" wins. Otherwise the first date that isn't about shipping or
+ * delivery. Dates in the future or before 2000 are ignored.
+ */
+export function findOrderDate(allText: string, now: Date = new Date()): string | undefined {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const ok = (iso: string) => iso >= '2000-01-01' && iso <= today;
+  const lines = allText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let fallback: string | undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const found = dateIn(lines[i]);
+    if (!found || !ok(found.iso)) continue;
+    const before = lines[i].slice(0, found.index);
+    // The label can sit on the line above, as in "Order date" / "Dec 04, 2024".
+    const above = before.trim() ? '' : lines[i - 1] ?? '';
+    const label = `${above} ${before}`;
+    if (ORDER_DATE_LABEL.test(label) && !/\b(?:deliver|arriv|ship)/i.test(before)) return found.iso;
+    const aboveIsOther = !before.trim() && OTHER_DATE_LABEL.test(above) && !/[$£€]|\d/.test(above);
+    if (!fallback && !aboveIsOther && !OTHER_DATE_LABEL.test(lines[i])) {
+      fallback = found.iso;
+    }
+  }
+  return fallback;
+}
+
 const VALID_CATEGORIES: Category[] = ['tops', 'bottoms', 'outerwear', 'dresses', 'shoes', 'accessories'];
 
 /**

@@ -57,6 +57,8 @@ export interface WardrobeItem {
   notes?: string;
   price?: number;
   purchaseUrl?: string;
+  /** The day it was bought, as YYYY-MM-DD, e.g. read from the order screenshot. */
+  purchasedAt?: string;
   /** The brand's product or style number, e.g. Uniqlo "E485162-000". */
   productCode?: string;
   /** The brand's colour code, e.g. Uniqlo "57" for 57 OLIVE. */
