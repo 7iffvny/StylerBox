@@ -178,6 +178,38 @@ async function localPhotoHashes(kind: SyncKind, entry: LocalEntry): Promise<Reco
 
 const CHUNK = 50;
 
+/** Fewer cloud deletes than this in one sync never need asking about. */
+export const MASS_DELETE_MIN = 6;
+
+/**
+ * Whether a sync would delete so much from the cloud that it should ask first: at least
+ * MASS_DELETE_MIN records and half or more of what's there. That's what a wiped or broken
+ * device looks like (its records gone, its sync memory still there), not everyday tidying.
+ */
+export function isMassDelete(deletes: number, inCloud: number): boolean {
+  return deletes >= MASS_DELETE_MIN && deletes * 2 >= inCloud;
+}
+
+/** A sync stopped before changing anything, because it would delete most of the cloud copy. */
+export class MassDeleteError extends Error {
+  constructor(
+    readonly count: number,
+    readonly inCloud: number
+  ) {
+    super(
+      `This device no longer has ${count} of the ${inCloud} things in your cloud copy, so syncing would delete them there too. Nothing was changed. Choose what to do in Settings > Cloud sync.`
+    );
+    this.name = 'MassDeleteError';
+  }
+}
+
+/**
+ * What to do with records this device no longer has but the cloud does: delete them in the
+ * cloud too ('push', the normal way), bring them back from the cloud ('restore'), or 'ask'
+ * first (MassDeleteError) when it's most of the cloud copy.
+ */
+export type CloudDeletes = 'ask' | 'push' | 'restore';
+
 /**
  * One full sync. Safe to run again at any time: if it stops halfway, the next run
  * picks up where it left off, because progress is saved after each record.
@@ -185,16 +217,25 @@ const CHUNK = 50;
 export async function runSync(
   remote: SyncRemote,
   userId: string,
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (done: number, total: number) => void,
+  deletes: CloudDeletes = 'ask'
 ): Promise<SyncResult> {
   const ledger = loadLedger(userId);
   const [local, remoteMeta] = await Promise.all([readLocal(), remote.listMeta()]);
   const remoteMap = new Map(remoteMeta.map((m) => [recordKey(m.kind, m.id), m]));
-  const actions = planSync(
+  let actions = planSync(
     [...local.values()].map((e) => e.meta),
     remoteMeta,
     ledger
   );
+  const cloudDeletes = actions.filter((a) => a.type === 'pushDelete').length;
+  if (deletes === 'ask' && isMassDelete(cloudDeletes, remoteMeta.filter((m) => !m.deleted).length)) {
+    throw new MassDeleteError(cloudDeletes, remoteMeta.filter((m) => !m.deleted).length);
+  }
+  if (deletes === 'restore') {
+    // Bring them back: fetch them like any record that's new in the cloud.
+    actions = actions.map((a) => (a.type === 'pushDelete' ? { type: 'pull', kind: a.kind, id: a.id } : a));
+  }
   const result: SyncResult = { pushed: 0, pulled: 0, deletedHere: 0, deletedInCloud: 0 };
   const total = actions.length;
   let done = 0;

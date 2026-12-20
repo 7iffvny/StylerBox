@@ -259,7 +259,40 @@ export function CloudSyncCard({ cloud, onNotify }: CloudSyncCardProps) {
           Signed in as <strong>{cloud.user.email ?? 'you'}</strong>. {statusText}
         </span>
       </div>
-      {errorBanner(cloud.lastError)}
+      {cloud.massDelete ? (
+        <div className="alert-banner error text-xs stack-sm" role="alert">
+          <div>
+            <strong>Sync is paused to keep your cloud copy safe.</strong> This device is missing{' '}
+            {cloud.massDelete.count} of the {cloud.massDelete.inCloud} things in your cloud copy, so
+            syncing would delete them there too. That usually means this browser's data was cleared.
+          </div>
+          <div className="row-wrap">
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={cloud.status === 'syncing'}
+              onClick={async () => {
+                const result = await cloud.resolveMassDelete('restore');
+                if (result) onNotify(`Brought back ${result.pulled} from the cloud`);
+              }}
+            >
+              <RefreshCw size={14} /> Bring them back
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              disabled={cloud.status === 'syncing'}
+              onClick={async () => {
+                if (!window.confirm(`Delete ${cloud.massDelete?.count} things from your cloud copy too? This can't be undone.`)) return;
+                const result = await cloud.resolveMassDelete('push');
+                if (result) onNotify(`Deleted ${result.deletedInCloud} from the cloud`);
+              }}
+            >
+              Delete them from the cloud
+            </button>
+          </div>
+        </div>
+      ) : (
+        errorBanner(cloud.lastError)
+      )}
       <p className="text-xs muted" style={{ margin: 0 }}>
         Changes sync on their own a few seconds after you make them. Only your account can read
         your closet. Your AI keys stay on this device and are never uploaded.

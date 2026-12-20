@@ -17,8 +17,11 @@ import {
   saveItem,
   saveSettings,
   toLocalDateKey,
+  txPromise,
+  writeError,
   type BackupPayload,
 } from './db';
+import { onDataChange } from './dataEvents';
 import { DEFAULT_SETTINGS } from './constants';
 import { makeFingerprint, makeItem } from '../test/factories';
 
@@ -221,3 +224,35 @@ describe('trip backups', () => {
     expect(loadTrips().map((t) => t.id)).toEqual(['keep_me']);
   });
 });
+
+describe('a write that fails when it commits', () => {
+  // The browser accepts the write (the request succeeds), then the commit fails, as it does
+  // when storage is full. That used to be reported as saved.
+  const putThenFailCommit = (item: ReturnType<typeof makeItem>) =>
+    txPromise('items', 'readwrite', (s) => {
+      const req = s.put(item);
+      req.addEventListener('success', () => s.transaction.abort());
+      return req;
+    });
+
+  it('is an error, and nothing is saved', async () => {
+    await expect(putThenFailCommit(makeItem({ id: 'lost' }))).rejects.toThrow();
+    expect((await getAllItems()).map((i) => i.id)).not.toContain('lost');
+  });
+
+  it("doesn't tell sync that anything changed", async () => {
+    let changes = 0;
+    const stop = onDataChange(() => changes++);
+    await putThenFailCommit(makeItem()).catch(() => undefined);
+    await saveItem(makeItem());
+    stop();
+    expect(changes).toBe(1);
+  });
+
+  it('says plainly when storage is full', () => {
+    const full = new DOMException('quota', 'QuotaExceededError');
+    expect(writeError(full).message).toMatch(/out of storage/);
+    expect(writeError(full).cause).toBe(full);
+  });
+});
+
