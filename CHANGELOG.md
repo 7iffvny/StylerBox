@@ -63,6 +63,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order now stops duplicates: pieces already in your wardrobe (same Product ID
+  and color) start unticked with a clear warning, and so does the same piece listed
+  twice in one screenshot. Before, it only showed a small note and added them anyway.
 - AI Auto-Tag now tags the piece you're adding, not the whole outfit in the
   photo. Store photos often show a full look (a shirt over the shorts you
   bought), so the AI is told the piece's name, category, type and color code,
