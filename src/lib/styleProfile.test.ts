@@ -113,3 +113,20 @@ describe('tasteScore', () => {
     expect(tasteScore(liked, profile)).toBeGreaterThan(0.64);
   });
 });
+
+describe('hearted pieces', () => {
+  it('learns colours from hearted pieces and ranks outfits that use them higher', () => {
+    const olive = makeItem({ category: 'tops', colors: ['Olive'], favorite: true });
+    const black = makeItem({ category: 'tops', colors: ['Black'] });
+    const pants = makeItem({ category: 'bottoms', colors: ['Cream'] });
+    const profile = buildStyleProfile([], [], [olive, black, pants]);
+    expect(profile.signals).toBeGreaterThan(0);
+    expect(profile.favoriteIds).toEqual([olive.id]);
+    expect(profile.colorWeights.olive).toBeGreaterThan(0);
+    expect(tasteScore([olive, pants], profile)).toBeGreaterThan(tasteScore([black, pants], profile));
+  });
+
+  it('learns nothing when no piece is hearted', () => {
+    expect(buildStyleProfile([], [], [makeItem()])).toBe(EMPTY_PROFILE);
+  });
+});

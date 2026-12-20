@@ -173,7 +173,8 @@ export function StyleBoard({
             <h3 className="section-title">Your Style So Far</h3>
           </div>
           <span className="text-xs muted">
-            {photos.length} photo{photos.length === 1 ? '' : 's'} · {feedbackCount} saved or skipped
+            {photos.length} photo{photos.length === 1 ? '' : 's'} · {feedbackCount} saved or skipped ·{' '}
+            {profile.favoriteIds.length} hearted
           </span>
         </div>
 
@@ -181,7 +182,7 @@ export function StyleBoard({
           <p className="text-sm secondary" style={{ margin: 0 }}>
             Paste or upload photos of outfits you love. StylerBox reads their colors on your
             device, learns your favorite combos, and leans Ideas toward looks from your own
-            closet that match. Saving or skipping ideas teaches it too.
+            closet that match. Saving or skipping ideas, and hearting pieces, teaches it too.
           </p>
         ) : (
           <div className="stack-sm text-sm">

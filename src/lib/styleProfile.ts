@@ -9,11 +9,11 @@ import { findNearestColorName, hexToHsl } from './vision';
 
 /**
  * What the app has learned about Tiffany's taste, built on her device from the
- * outfit photos she pastes in and the ideas she saves or skips. Everything here
+ * outfit photos she pastes in, the ideas she saves or skips, and the pieces she hearts. Everything here
  * is plain counting: no model is trained and nothing leaves the device.
  */
 export interface StyleProfile {
-  /** How many photos and saved or skipped ideas the profile is built from. */
+  /** How many photos, saved or skipped ideas and hearted pieces the profile is built from. */
   signals: number;
   /** Lowercase colour name to a liking from -1 (avoid) to 1 (love). */
   colorWeights: Record<string, number>;
@@ -29,6 +29,8 @@ export interface StyleProfile {
   keyPieces: string[];
   /** Outfit keys she skipped, so they don't come back. */
   skippedKeys: string[];
+  /** Pieces she hearted; ideas that use them rank higher. */
+  favoriteIds: string[];
 }
 
 export const EMPTY_PROFILE: StyleProfile = {
@@ -42,6 +44,7 @@ export const EMPTY_PROFILE: StyleProfile = {
   silhouettes: [],
   keyPieces: [],
   skippedKeys: [],
+  favoriteIds: [],
 };
 
 const PLAIN_PATTERNS: Pattern[] = ['solid', 'denim', 'knit', 'textured'];
@@ -121,9 +124,12 @@ function topLabels(lists: string[][], max = 6): string[] {
 
 export function buildStyleProfile(
   photos: InspirationPhoto[],
-  feedback: StyleFeedback[]
+  feedback: StyleFeedback[],
+  /** Her wardrobe; the pieces she hearted count as liking their colours. */
+  items: WardrobeItem[] = []
 ): StyleProfile {
-  if (photos.length === 0 && feedback.length === 0) return EMPTY_PROFILE;
+  const favorites = items.filter((i) => i.favorite);
+  if (photos.length === 0 && feedback.length === 0 && favorites.length === 0) return EMPTY_PROFILE;
 
   const colorMap: Record<string, number> = {};
   const pairMap: Record<string, number> = {};
@@ -156,9 +162,16 @@ export function buildStyleProfile(
     }
   }
 
+  // A hearted piece says she likes its colours, a little less than a saved outfit does.
+  for (const item of favorites) {
+    addColorsAndPairs(item.colors, colorMap, pairMap, 0.4, 0.2);
+    patternMap[item.pattern] = (patternMap[item.pattern] || 0) + 0.3;
+  }
+
   const withCues = photos.filter((p) => p.cues);
   return {
-    signals: photos.length + feedback.length,
+    // Two hearts teach about as much as one saved idea.
+    signals: photos.length + feedback.length + Math.ceil(favorites.length / 2),
     colorWeights: normalize(colorMap) as Record<string, number>,
     pairWeights: normalize(pairMap) as Record<string, number>,
     patternWeights: normalize(patternMap),
@@ -168,6 +181,7 @@ export function buildStyleProfile(
     silhouettes: topLabels(withCues.map((p) => p.cues!.silhouettes)),
     keyPieces: topLabels(withCues.map((p) => p.cues!.keyPieces), 8),
     skippedKeys,
+    favoriteIds: favorites.map((i) => i.id),
   };
 }
 
@@ -242,8 +256,15 @@ export function tasteScore(items: WardrobeItem[], profile: StyleProfile): number
     cuePart = 0.5 + 0.5 * (hits / items.length);
   }
 
-  const score =
+  let score =
     colorPart * 0.33 + pairPart * 0.3 + tonePart * 0.15 + patternPart * 0.1 + cuePart * 0.12;
+
+  // Pieces she hearted: an outfit made of them fits her best.
+  const favorites = profile.favoriteIds ?? [];
+  if (favorites.length) {
+    const hearted = items.filter((i) => favorites.includes(i.id)).length;
+    score = score * 0.8 + (0.4 + 0.6 * (hearted / items.length)) * 0.2;
+  }
   return Number(Math.max(0, Math.min(1, score)).toFixed(3));
 }
 

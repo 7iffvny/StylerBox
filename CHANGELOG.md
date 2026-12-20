@@ -7,6 +7,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Hearted pieces now teach My Style: their colours count as colours you like, and outfit
+  ideas that use them rank higher.
 - Add from Link says why a link brought no photo: the store blocks link readers
   (Abercrombie, Hollister), the free link reader is used up for the day, or the page
   had none. Then it offers to add the piece without a photo, instead of quietly

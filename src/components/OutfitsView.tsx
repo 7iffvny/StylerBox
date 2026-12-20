@@ -122,8 +122,8 @@ export function OutfitsView({
   const shownBuilderSeasons = builderSeasons ?? builderAutoSeasons;
 
   const profile = useMemo(
-    () => buildStyleProfile(inspiration, styleFeedback),
-    [inspiration, styleFeedback]
+    () => buildStyleProfile(inspiration, styleFeedback, items),
+    [inspiration, styleFeedback, items]
   );
 
   // Outfit of the day: when today's weather is known and the switch is on, Ideas follow it.
@@ -353,8 +353,9 @@ export function OutfitsView({
             {profile.signals > 0 ? (
               <span>
                 Leaning toward your style, learned from {inspiration.length} photo
-                {inspiration.length === 1 ? '' : 's'} and {styleFeedback.length} saved or
-                skipped idea{styleFeedback.length === 1 ? '' : 's'}.
+                {inspiration.length === 1 ? '' : 's'}, {styleFeedback.length} saved or skipped
+                idea{styleFeedback.length === 1 ? '' : 's'} and {profile.favoriteIds.length} hearted
+                piece{profile.favoriteIds.length === 1 ? '' : 's'}.
               </span>
             ) : (
               <span>Ideas are based on color harmony.</span>
