@@ -1,0 +1,89 @@
+# StylerBox: notes for Claude
+
+StylerBox is Tiffany's wardrobe and outfit PWA, live at https://7iffvny.github.io/StylerBox/
+(repo `7iffvny/StylerBox`, branch `main`). For setup, scripts and the folder layout, see
+`DEVELOPMENT.md`. This file holds the standing rules and the facts that aren't obvious from the code.
+
+## Rules
+
+- **Completely free.** No paid APIs, and no services that have paid tiers (Serper, SerpApi
+  and Channel3 were all turned down). Use free on-device code or keyless free services first.
+- **Small fixes go straight to `main`**, after `npm run lint && npm test && npm run build` pass
+  locally. Then check that the "Deploy StylerBox to GitHub Pages" run for the commit passed.
+- **Open PRs only for big features or big changes.** Keep only one open at a time. Before saying
+  it's ready, bring it up to date with `main`, make sure it has no conflicts and CI is green.
+  Tiffany merges PRs herself.
+- **Check fixes by eye on real data before saying they're fixed.** Use her own screenshots
+  or photos, at the sizes she sees them (grid card and detail view). Unit tests alone have
+  claimed fixes that weren't real.
+- **Never print, log or commit keys.** Gemini, OpenAI and Supabase keys belong in the user's
+  Settings (localStorage) or in repo variables, never in code.
+- When you fix a bug, add a test that would have caught it, next to the file as `*.test.ts`.
+- Don't bring back store search (Find Clothes). It was removed at her request, because her
+  brands aren't on Shopify.
+- `thetvbox.github.io` is a friend's repo, used only as a best-practice reference. Never edit it.
+
+## Stack
+
+React 18 + TypeScript, Vite 8, lucide-react, Vitest (jsdom + fake-indexeddb) and oxlint.
+Node 22+. There's no backend. Data lives in IndexedDB (`stylerbox_db`): items, outfits, diary,
+inspiration and styleFeedback. Settings live in localStorage. Offline support comes from
+`public/sw.js`. Bump `CACHE_VERSION` when the pre-cache list changes. `/bg/` is cache-first,
+so a new model needs a new file name.
+
+## Main `src/lib` modules
+
+| File | What it does |
+| --- | --- |
+| `db.ts` | IndexedDB storage and backups. Writes fire `dataEvents` so sync notices them. |
+| `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints and duplicate matching |
+| `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" Uniqlo swap, store-photo misses |
+| `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
+| `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` | Order screenshot import: Tesseract.js OCR, photo crops, parsing, owned-piece check |
+| `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
+| `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
+| `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |
+| `outfits.ts` / `styleProfile.ts` | Outfit suggestions, My Style board profile |
+| `weather.ts` / `weatherStyle.ts` / `trips.ts` / `packing.ts` | Open-Meteo outfit of the day, trips and packing |
+| `cloudSync.ts` / `supabaseSync.ts` / `syncPlan.ts` | Optional Supabase sync. `PHOTO_FIELDS` are stored as files. |
+| `closetStats.ts` / `storageReport.ts` / `dataSafety.ts` | Stats tab, Settings > Storage, backup reminders, `storage.persist` |
+
+## localStorage keys
+
+- **Settings and keys:** `stylerbox_settings_v1`, `stylerbox_cloud_v1` (Supabase URL and anon key)
+- **Sync:** `stylerbox_sync_ledger_v1`
+- **Backup reminders:** `stylerbox_data_safety_v1`
+- **Weather:** `stylerbox_weather_v1`, `stylerbox_weather_cache_v1`, `stylerbox_weather_ideas_v1`
+- **Trips:** `stylerbox_trips_v1` (trips don't sync yet)
+- **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default)
+- **Store photos:** `stylerbox_store_photo_missed_v1` (lookups that found nothing, keyed `id|productCode|colorCode`)
+- **First run:** `stylerbox_seeded_v1`
+
+### One-time migrations
+
+Each of these runs once, guarded by its key. To run one again, bump the key's version.
+
+- `stylerbox_photo_checked_v3`: trims photo edges once per `id@updatedAt`. This covers new,
+  synced and existing pieces.
+- `stylerbox_store_photo_originals_dropped_v1`: dropped the originals kept from store-photo
+  swaps. Swaps now replace the photo outright to save space. Background removal still keeps
+  the original.
+- `stylerbox_names_cleaned_v1`: cleaned names that were already saved with store notices.
+
+## Free-service notes
+
+- **Gemini:** this uses the user's own free AI Studio key, sent in the `x-goog-api-key` header.
+  Only free models are used (`GEMINI_FREE_MODELS`, default 3.5 Flash-Lite). A 404, 429, 5xx or a
+  45 s timeout moves on to the next model. Google Search grounding is not free, so don't use it.
+- **images.weserv.nl:** a free image proxy with no daily limit. Use it for `image.uniqlo.com`,
+  which sends no CORS headers. Uniqlo photo URL:
+  `image.uniqlo.com/UQ/ST3/us/imagesgoods/{ID}/item/usgoods_{color}_{ID}_3x4.jpg`.
+  Discontinued colors return 404.
+- **Microlink:** free, with no key, about 50 calls a day. On a 429, stop calling it for the rest
+  of the session. Only accept an og:image whose URL contains `/imagesgoods/{productCode}/`.
+- **Supabase:** Tiffany's own free project (limits: 500 MB database, 1 GB storage). The table
+  `wardrobe_records` and the private bucket `photos` are owner-only through RLS. The schema is in
+  `supabase/schema.sql` and the guide is in `docs/cloud-sync.md`. Keep photos small, because free
+  storage is tight.
+- **Open-Meteo:** free and needs no key. **Tesseract.js** and the **U²-Net** model are
+  self-hosted at build time by `scripts/`.
