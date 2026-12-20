@@ -19,6 +19,7 @@
     "icons": "node design/generate-icons.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "@tesseract.js-data/eng": "^1.0.0",
     "lucide-react": "^0.460.0",
     "onnxruntime-web": "^1.31.1",

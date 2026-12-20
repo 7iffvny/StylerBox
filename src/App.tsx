@@ -55,6 +55,9 @@ import { withGuessedSeasons } from './lib/seasons';
 import { ImportOrderModal } from './components/ImportOrderModal';
 import { FindOnlineModal } from './components/FindOnlineModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
+import { BackupReminderBanner } from './components/BackupReminderBanner';
+import { useCloudSync } from './hooks/useCloudSync';
+import { requestPersistentStorage } from './lib/dataSafety';
 
 function BrandMark() {
   return (
@@ -117,6 +120,9 @@ export default function App() {
     setStyleFeedback(loadedFeedback);
   }, []);
 
+  // Optional cloud sync. Does nothing until it's set up and signed in.
+  const cloud = useCloudSync(refreshAll);
+
   useEffect(() => {
     let active = true;
     async function boot() {
@@ -145,6 +151,8 @@ export default function App() {
           setOutfits(loadedOutfits);
           setDiaryEntries(loadedDiary);
         }
+        // Once there's a closet worth keeping, ask the browser not to clear it.
+        if (loadedItems.length > 0) void requestPersistentStorage();
         // The style board loads on its own so a problem there never blocks the closet.
         const [loadedInspiration, loadedFeedback] = await Promise.all([
           getAllInspiration(),
@@ -166,6 +174,7 @@ export default function App() {
 
   const handleSaveItem = async (item: WardrobeItem) => {
     await dbSaveItem(item);
+    if (items.length === 0) void requestPersistentStorage();
     await refreshAll();
     setShowAddModal(false);
     setEditItem(null);
@@ -441,6 +450,13 @@ export default function App() {
       </header>
 
       <main className="main-content">
+        {!loading && tab !== 'settings' && (
+          <BackupReminderBanner
+            itemCount={items.length}
+            lastCloudSyncAt={cloud.user && !cloud.lastError ? cloud.lastSyncAt : undefined}
+            onNotify={notify}
+          />
+        )}
         {loading ? (
           <div className="empty-state">
             <Loader2 size={28} className="spin" style={{ margin: '0 auto 12px' }} />
@@ -501,6 +517,7 @@ export default function App() {
             onClearAll={handleClearAll}
             onImported={refreshAll}
             onNotify={notify}
+            cloud={cloud}
           />
         )}
       </main>

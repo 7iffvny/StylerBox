@@ -17,6 +17,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
   worn in 90 days; best value and priciest per wear; average cost per wear;
   breakdowns by color, category, pattern and brand; and spending over the last
   12 months, with a table view of every chart.
+- Keep your closet safe: StylerBox now asks the browser to keep its data even
+  when the device runs low on space, and Settings shows whether it agreed.
+  A backup reminder appears after 14 days or 10 new pieces without a backup
+  (both adjustable, with "Remind me later"), and downloading a backup resets it.
+- Optional free cloud sync (Settings > Cloud Sync) through your own Supabase
+  project: sign in with the password you set there, and your pieces, outfits, diary and
+  style board sync across devices, photos included. Only your account can read
+  them. It is off until you set it up, and StylerBox still works fully offline
+  and without an account. Setup guide: docs/cloud-sync.md.
 - Polka dot and Colorblock patterns. Pick them when adding a piece; AI Auto-Tag
   and My Style now recognise them (including spellings like "polka dots" or
   "color-block"), outfit ideas treat them as prints so they are not stacked
