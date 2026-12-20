@@ -5,8 +5,16 @@ import {
   computeVisualMatches,
   findNearestColorName,
   getColorHexByName,
+  percentArticle,
 } from './vision';
 import { makeFingerprint, makeItem } from '../test/factories';
+
+describe('percentArticle', () => {
+  it('says "an 84% match", not "a 84% match"', () => {
+    expect([8, 11, 18, 80, 84, 89].map(percentArticle)).toEqual(['an', 'an', 'an', 'an', 'an', 'an']);
+    expect([1, 7, 59, 68, 90, 100].map(percentArticle)).toEqual(['a', 'a', 'a', 'a', 'a', 'a']);
+  });
+});
 
 describe('findNearestColorName', () => {
   it('matches an exact palette colour', () => {

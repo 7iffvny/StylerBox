@@ -3,13 +3,21 @@ import {
   brandFromUrl,
   cleanProductTitle,
   fetchImageAsDataUrl,
+  findUniqloPhoto,
   importProductLink,
   proxiedImageUrl,
   titleFromSlug,
   uniqloCodesFromUrl,
   uniqloImageUrl,
+  uniqloImageUrls,
   uniqloProductUrl,
 } from './linkImport';
+
+// jsdom's FileReader can't read the Blobs Node's fetch returns, so stand in for it.
+vi.mock('./vision', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./vision')>()),
+  blobToDataUrl: async (blob: Blob) => `data:${blob.type};base64,AQID`,
+}));
 
 const UNIQLO_LINK = 'https://www.uniqlo.com/us/en/products/E482942-000/00?colorDisplayCode=57&sizeDisplayCode=004';
 
@@ -28,6 +36,13 @@ describe('uniqlo codes', () => {
       'https://image.uniqlo.com/UQ/ST3/us/imagesgoods/482942/item/usgoods_57_482942_3x4.jpg'
     );
     expect(uniqloImageUrl({ productCode: '482942' })).toContain('/WesternCommon/imagesgoods/482942/item/goods_482942_3x4.jpg');
+  });
+
+  it('also tries the shared Western photo, which many basics only have', () => {
+    expect(uniqloImageUrls({ productCode: '475355', colorCode: '0' })).toEqual([
+      'https://image.uniqlo.com/UQ/ST3/us/imagesgoods/475355/item/usgoods_00_475355_3x4.jpg',
+      'https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/475355/item/goods_00_475355_3x4.jpg',
+    ]);
   });
 
   it('builds a product page link from the codes', () => {
@@ -100,6 +115,46 @@ describe('importProductLink', () => {
   it('rejects things that are not web links', async () => {
     await expect(importProductLink('not a link')).rejects.toThrow();
     await expect(importProductLink('javascript:alert(1)')).rejects.toThrow();
+  });
+});
+
+/** A store with photos only at the shared Western path, like 475355 AIRism Oversized T-Shirt. */
+function westernOnlyStore() {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      calls.push(url);
+      return decodeURIComponent(url).includes('/WesternCommon/imagesgoods/475355/item/goods_00_475355_3x4.jpg')
+        ? new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } })
+        : new Response('nope', { status: 404 });
+    })
+  );
+  return calls;
+}
+
+describe('findUniqloPhoto', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('finds the shared Western photo when the US one is missing', async () => {
+    westernOnlyStore();
+    const found = await findUniqloPhoto({ productCode: '475355', colorCode: '00' });
+    expect(found?.url).toContain('/WesternCommon/imagesgoods/475355/item/goods_00_475355_3x4.jpg');
+    expect(found?.dataUrl).toMatch(/^data:image\/jpeg;base64,/);
+  });
+
+  it('is used by Add from Link too', async () => {
+    westernOnlyStore();
+    const { product, imageDataUrl } = await importProductLink(
+      'https://www.uniqlo.com/us/en/products/E475355-000/00?colorDisplayCode=00'
+    );
+    expect(product.imageUrl).toContain('/WesternCommon/');
+    expect(imageDataUrl).toMatch(/^data:image\/jpeg/);
+  });
+
+  it('gives up when neither place has it', async () => {
+    westernOnlyStore();
+    expect(await findUniqloPhoto({ productCode: '999999', colorCode: '09' })).toBeNull();
   });
 });
 

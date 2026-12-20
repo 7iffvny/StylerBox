@@ -149,7 +149,7 @@ export function StorageCard({ cloud, itemCount }: { cloud: CloudSync; itemCount:
               <Meter
                 used={device.dataBytes}
                 total={FREE_DATABASE_BYTES}
-                label="Database, about (everything but photos)"
+                label="Database (everything but photos, estimated)"
               />
             )}
             {cloudError && (

@@ -11,7 +11,7 @@ import {
 } from '../lib/vision';
 import { generateId, toLocalDateKey } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
-import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl, uniqloProductUrl } from '../lib/linkImport';
+import { findUniqloPhoto, isUniqlo, uniqloProductUrl } from '../lib/linkImport';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
 import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages } from '../lib/orderPdf';
 import { normalizeSize, piecesFromAI } from '../lib/orderParse';
@@ -82,8 +82,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     for (const row of list) {
       if (!/^\d{6}$/.test(row.productCode)) continue;
       updateRow(row.key, { findingPhoto: true });
-      fetchImageAsDataUrl(uniqloImageUrl({ productCode: row.productCode, colorCode: row.colorCode || undefined }))
-        .then((photo) => updateRow(row.key, { storePhoto: photo, findingPhoto: false }))
+      findUniqloPhoto({ productCode: row.productCode, colorCode: row.colorCode || undefined })
+        .then((found) => updateRow(row.key, { storePhoto: found?.dataUrl ?? null, findingPhoto: false }))
         .catch(() => updateRow(row.key, { findingPhoto: false }));
     }
   };

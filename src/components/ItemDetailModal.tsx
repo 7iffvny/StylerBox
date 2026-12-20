@@ -24,6 +24,8 @@ import { cleanPhoto } from '../lib/backgroundRemoval';
 import { canFetchStorePhoto, fetchStorePhoto } from '../lib/photoRepair';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { formatProductCodes } from '../lib/productCodes';
+import { costPerWear } from '../lib/closetStats';
+import { formatMoney } from '../lib/money';
 
 interface ItemDetailModalProps {
   item: WardrobeItem;
@@ -193,12 +195,14 @@ export function ItemDetailModal({
                 <h2 className="page-title" style={{ fontSize: 32 }}>
                   {item.name}
                 </h2>
-                <div className="row-wrap muted text-sm" style={{ marginTop: 6 }}>
-                  {item.brand && <span>{item.brand}</span>}
-                  {item.size && <span>· Size {item.size}</span>}
-                  {typeof item.price === 'number' && (
-                    <span>· ${item.price.toFixed(0)}</span>
-                  )}
+                <div className="muted text-sm" style={{ marginTop: 6 }}>
+                  {[
+                    item.brand,
+                    item.size && `Size ${item.size}`,
+                    typeof item.price === 'number' && formatMoney(item.price, true),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </div>
               </div>
 
@@ -230,9 +234,10 @@ export function ItemDetailModal({
                 <div className="stat-card" style={{ padding: '10px 12px' }}>
                   <div className="stat-label">Cost / Wear</div>
                   <div className="stat-value" style={{ fontSize: 22 }}>
-                    {typeof item.price === 'number'
-                      ? `$${(item.price / Math.max(1, item.wearCount)).toFixed(0)}`
-                      : '—'}
+                    {(() => {
+                      const cpw = costPerWear(item);
+                      return cpw === undefined ? '—' : formatMoney(cpw, cpw < 10);
+                    })()}
                   </div>
                 </div>
                 <div className="stat-card" style={{ padding: '10px 12px' }}>

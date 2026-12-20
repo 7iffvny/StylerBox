@@ -423,14 +423,14 @@ img {
 /* Stats Strip */
 .stats-strip {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 22px;
 }
 
 @media (min-width: 640px) {
   .stats-strip {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
   }
 }
@@ -452,6 +452,8 @@ img {
 
 .stat-value {
   font-family: var(--font-display);
+  /* The display font's old-style figures make 1 look like I and 0 like o. */
+  font-variant-numeric: lining-nums;
   font-size: 28px;
   font-weight: 600;
   line-height: 1.1;
@@ -630,9 +632,12 @@ img {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.3;
+  /* Two lines, so "AIRism Cotton T-Shirt | Long Sleeve" and "| Sleeveless" tell apart. */
+  min-height: 2.6em;
   color: var(--ink);
   display: -webkit-box;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1160,6 +1165,9 @@ img {
   gap: 2px;
   background: var(--border);
   aspect-ratio: 1 / 1;
+  /* Rows share the square evenly, so a collage never grows taller to fit its photos. */
+  grid-auto-rows: minmax(0, 1fr);
+  overflow: hidden;
 }
 
 .outfit-collage img {
@@ -1173,9 +1181,10 @@ img {
   grid-template-columns: 1fr;
 }
 
+/* Three pieces: the first tall on the left, two stacked on the right, so no photo is
+   squashed into a wide strip. */
 .outfit-collage.count-3 img:first-child {
-  grid-column: span 2;
-  aspect-ratio: 2 / 1;
+  grid-row: span 2;
 }
 
 .outfit-card-body {

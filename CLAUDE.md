@@ -56,7 +56,8 @@ so a new model needs a new file name.
 - **Weather:** `stylerbox_weather_v1`, `stylerbox_weather_cache_v1`, `stylerbox_weather_ideas_v1`
 - **Trips:** `stylerbox_trips_v1` (synced as kind `trips`; `onTripsChange` refreshes the Trips screen)
 - **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default)
-- **Store photos:** `stylerbox_store_photo_missed_v1` (lookups that found nothing, keyed `id|productCode|colorCode`)
+- **Store photos:** `stylerbox_store_photo_missed_v2` (lookups that found nothing, keyed `id|productCode|colorCode`;
+  v2 retried every miss once the WesternCommon path was added)
 
 ### One-time migrations
 
@@ -75,9 +76,11 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
   Only free models are used (`GEMINI_FREE_MODELS`, default 3.5 Flash-Lite). A 404, 429, 5xx or a
   45 s timeout moves on to the next model. Google Search grounding is not free, so don't use it.
 - **images.weserv.nl:** a free image proxy with no daily limit. Use it for `image.uniqlo.com`,
-  which sends no CORS headers. Uniqlo photo URL:
-  `image.uniqlo.com/UQ/ST3/us/imagesgoods/{ID}/item/usgoods_{color}_{ID}_3x4.jpg`.
-  Discontinued colors return 404.
+  which sends no CORS headers. Uniqlo photo URLs, tried in order by `findUniqloPhoto`:
+  `image.uniqlo.com/UQ/ST3/us/imagesgoods/{ID}/item/usgoods_{color}_{ID}_3x4.jpg`, then
+  `image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/{ID}/item/goods_{color}_{ID}_3x4.jpg`.
+  Many basics (AIRism, DRY tanks, older cargo pants) only have the WesternCommon one, so a
+  404 on the US path doesn't mean the colour is gone.
 - **Microlink:** free, with no key, about 50 calls a day. On a 429, stop calling it for the rest
   of the session. Only accept an og:image whose URL contains `/imagesgoods/{productCode}/`.
 - **Supabase:** Tiffany's own free project (limits: 500 MB database, 1 GB storage). The table

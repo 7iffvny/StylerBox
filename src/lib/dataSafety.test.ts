@@ -89,6 +89,8 @@ describe('saved state', () => {
 
 it('formats storage sizes', () => {
   expect(formatBytes(500)).toBe('1 KB');
-  expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+  expect(formatBytes(5 * 1024 * 1024)).toBe('5 MB');
+  expect(formatBytes(500 * 1024 * 1024)).toBe('500 MB');
+  expect(formatBytes(3.2 * 1024 * 1024)).toBe('3.2 MB');
   expect(formatBytes(2.5 * 1024 ** 3)).toBe('2.5 GB');
 });

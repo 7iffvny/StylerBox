@@ -46,13 +46,7 @@ import { CameraCapture } from './CameraCapture';
 import { normalizeSize } from '../lib/orderParse';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { usePasteListener } from '../hooks/usePasteListener';
-import {
-  fetchImageAsDataUrl,
-  importProductLink,
-  isUniqlo,
-  uniqloImageUrl,
-  uniqloProductUrl,
-} from '../lib/linkImport';
+import { findUniqloPhoto, importProductLink, isUniqlo, uniqloProductUrl } from '../lib/linkImport';
 import { skuForSize } from '../lib/productCodes';
 import { cleanPhoto, loadAutoClean, saveAutoClean } from '../lib/backgroundRemoval';
 
@@ -413,7 +407,7 @@ export function AddItemModal({
       // An exact Uniqlo colour photo from the codes wins over the page's default photo.
       const exact =
         uniqloByCode && colorCode.trim()
-          ? await fetchImageAsDataUrl(uniqloImageUrl({ productCode: code, colorCode: colorCode.trim() }))
+          ? (await findUniqloPhoto({ productCode: code, colorCode: colorCode.trim() }))?.dataUrl
           : null;
       const photo = exact || found;
       const fromPage = product.title && !product.title.endsWith(' Item');

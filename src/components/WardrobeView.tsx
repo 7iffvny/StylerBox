@@ -13,6 +13,7 @@ import {
 import type { Category, Season, WardrobeItem } from '../types';
 import { CATEGORIES, CATEGORY_LABEL, PATTERN_LABEL, SEASONS } from '../lib/constants';
 import { getColorHexByName } from '../lib/vision';
+import { formatMoney } from '../lib/money';
 import { itemsNeedingSeasonGuess } from '../lib/seasons';
 import {
   NO_BRAND,
@@ -169,9 +170,7 @@ export function WardrobeView({
         </div>
         <div className="stat-card">
           <div className="stat-label">Closet Value</div>
-          <div className="stat-value">
-            ${totalValue.toLocaleString()}
-          </div>
+          <div className="stat-value">{formatMoney(totalValue)}</div>
         </div>
       </div>
 

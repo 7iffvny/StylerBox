@@ -146,7 +146,7 @@ function LogWearModal({
 
           <div className="field">
             <span className="field-label">
-              Or pick individual pieces ({selectedItemIds.length} selected)
+              {outfits.length > 0 ? 'Or pick individual pieces' : 'Pick pieces'} ({selectedItemIds.length} selected)
             </span>
             {items.length === 0 ? (
               <div className="text-sm muted">
@@ -365,7 +365,7 @@ export function DiaryView({
           <div className="stat-value">
             {monthStats.streak}
             <span className="text-sm muted" style={{ marginLeft: 4 }}>
-              d
+              {monthStats.streak === 1 ? 'day' : 'days'}
             </span>
           </div>
         </div>
@@ -379,9 +379,10 @@ export function DiaryView({
             className="text-sm fw-600"
             style={{
               marginTop: 10,
-              whiteSpace: 'nowrap',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
               overflow: 'hidden',
-              textOverflow: 'ellipsis',
             }}
           >
             {monthStats.topItem?.name || '—'}

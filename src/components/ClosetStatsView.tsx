@@ -2,20 +2,15 @@ import { useMemo, useState } from 'react';
 import { BarChart3, Table2 } from 'lucide-react';
 import type { WardrobeItem } from '../types';
 import { computeClosetStats, costPerWear, type Share } from '../lib/closetStats';
+import { formatMoney } from '../lib/money';
 
 interface ClosetStatsViewProps {
   items: WardrobeItem[];
   onSelectItem: (item: WardrobeItem) => void;
 }
 
-function money(value: number, cents = false): string {
-  return value.toLocaleString(undefined, {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: cents && value < 10 ? 2 : 0,
-    minimumFractionDigits: 0,
-  });
-}
+/** Whole dollars; with `cents`, small amounts (like a cost per wear) keep theirs. */
+const money = (value: number, cents = false) => formatMoney(value, cents && value < 10);
 
 function shortDate(iso?: string): string {
   if (!iso) return '';

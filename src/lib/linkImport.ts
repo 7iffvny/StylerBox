@@ -104,14 +104,37 @@ export function uniqloCodesFromUrl(url: URL): UniqloCodes | null {
   return { productCode, colorCode: colorCode?.padStart(2, '0'), region };
 }
 
+type UniqloPhotoCodes = Partial<UniqloCodes> & { productCode: string };
+
 /**
  * Uniqlo photos follow a fixed pattern, so the product ID and colour code from an order
  * are enough to find the exact photo, with no page access at all.
  */
-export function uniqloImageUrl({ productCode, colorCode, region = 'us' }: Partial<UniqloCodes> & { productCode: string }): string {
-  return colorCode
-    ? `https://image.uniqlo.com/UQ/ST3/${region}/imagesgoods/${productCode}/item/${region}goods_${colorCode.padStart(2, '0')}_${productCode}_3x4.jpg`
-    : `https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/${productCode}/item/goods_${productCode}_3x4.jpg`;
+export function uniqloImageUrl(codes: UniqloPhotoCodes): string {
+  return uniqloImageUrls(codes)[0];
+}
+
+/**
+ * Every place the photo can be, best first. Newer products have a photo per region; many
+ * others (basics, older lines) only have the shared Western one under the same colour.
+ */
+export function uniqloImageUrls({ productCode, colorCode, region = 'us' }: UniqloPhotoCodes): string[] {
+  const base = 'https://image.uniqlo.com/UQ/ST3';
+  if (!colorCode) return [`${base}/WesternCommon/imagesgoods/${productCode}/item/goods_${productCode}_3x4.jpg`];
+  const color = colorCode.padStart(2, '0');
+  return [
+    `${base}/${region}/imagesgoods/${productCode}/item/${region}goods_${color}_${productCode}_3x4.jpg`,
+    `${base}/WesternCommon/imagesgoods/${productCode}/item/goods_${color}_${productCode}_3x4.jpg`,
+  ];
+}
+
+/** Downloads the first of a Uniqlo product's photos that exists. */
+export async function findUniqloPhoto(codes: UniqloPhotoCodes): Promise<{ url: string; dataUrl: string } | null> {
+  for (const url of uniqloImageUrls(codes)) {
+    const dataUrl = await fetchImageAsDataUrl(url);
+    if (dataUrl) return { url, dataUrl };
+  }
+  return null;
 }
 
 export function uniqloProductUrl(productCode: string, colorCode?: string): string {
@@ -220,7 +243,9 @@ export async function importProductLink(raw: string): Promise<ImportedLink> {
     titleFromSlug(url) ||
     `${brand} Item`;
   // For Uniqlo, the photo of the exact colour beats the page's default share photo.
-  const imageUrl = (uniqlo?.colorCode ? uniqloImageUrl(uniqlo) : preview?.imageUrl) || (uniqlo ? uniqloImageUrl(uniqlo) : undefined);
+  const exact = uniqlo?.colorCode ? await findUniqloPhoto(uniqlo) : null;
+  const imageUrl =
+    exact?.url ?? (uniqlo?.colorCode ? uniqloImageUrl(uniqlo) : preview?.imageUrl || (uniqlo ? uniqloImageUrl(uniqlo) : undefined));
   const guessed = guessCategoryAndSub(title.replace(/^kids\s+/i, ''));
 
   return {
@@ -237,6 +262,6 @@ export async function importProductLink(raw: string): Promise<ImportedLink> {
       productCode: uniqlo?.productCode,
       colorCode: uniqlo?.colorCode,
     },
-    imageDataUrl: imageUrl ? await fetchImageAsDataUrl(imageUrl) : null,
+    imageDataUrl: exact?.dataUrl ?? (imageUrl && !uniqlo?.colorCode ? await fetchImageAsDataUrl(imageUrl) : null),
   };
 }

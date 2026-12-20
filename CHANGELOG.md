@@ -34,6 +34,25 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- "Get sharp photos", Import Order, Add from Link and the Product ID lookup now
+  find Uniqlo photos that only live under the store's shared Western folder. That
+  covers most AIRism tees, DRY tanks, polos and older cargo pants, so all 27 of
+  the closet's small photos (the two "discontinued" colours included) can be
+  swapped without the daily-limited Microlink lookup. Earlier misses are retried.
+- Three-piece outfit collages no longer squash the first photo into a wide strip
+  (a white tee showed as a blank band); every collage is the same square.
+- Prices show their cents ($49.90, not $50) and Closet Value is whole dollars
+  ($1,452, not $1,451.8).
+- Stat numbers use lining figures, so 1 no longer reads as I and 0 as o.
+- Stat boxes on phones split evenly instead of one narrow column; Diary's top
+  piece wraps instead of being cut off.
+- Closet card names get two lines, so pieces like "AIRism Cotton T-Shirt | Long
+  Sleeve" and "| Sleeveless" can be told apart.
+- "Style any piece" shows each piece's colour next to its name.
+- Wording: "1 piece" (not "1 pieces"), "1 day" streak (not "1 d"), "an 84%
+  match", "Pick pieces" when there are no saved outfits to pick instead, "500 MB"
+  (not "500.0 MB"), and Settings no longer says everything stays on the device
+  now that cloud sync exists.
 - Pasting another screenshot on Import Order's review screen no longer throws
   away edits made there. All the paste-to-add spots now share one listener that
   always sees the current screen.

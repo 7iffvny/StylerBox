@@ -334,6 +334,7 @@ export function OutfitsView({
               {items.map((it) => (
                 <option key={it.id} value={it.id}>
                   Around: {it.name}
+                  {it.colors[0] ? ` · ${it.colors[0]}` : ''}
                 </option>
               ))}
             </select>
@@ -725,7 +726,7 @@ export function OutfitsView({
               className="btn btn-primary"
               disabled={builderIds.length < 2}
             >
-              <Bookmark size={15} /> Save Outfit ({builderIds.length} pieces)
+              <Bookmark size={15} /> Save Outfit ({builderIds.length} {builderIds.length === 1 ? 'piece' : 'pieces'})
             </button>
           </form>
 

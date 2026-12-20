@@ -8,7 +8,7 @@ import {
   fetchLinkPreview,
   linkPreviewLimitReached,
   isUniqlo,
-  uniqloImageUrl,
+  findUniqloPhoto,
   uniqloProductUrl,
 } from './linkImport';
 
@@ -109,8 +109,8 @@ export function canFetchStorePhoto(item: WardrobeItem): boolean {
 export async function findStorePhoto(productCode: string, colorCode?: string): Promise<string | null> {
   const color = colorCode?.trim().match(/\d{1,3}/)?.[0]?.slice(-2);
   if (color) {
-    const exact = await fetchImageAsDataUrl(uniqloImageUrl({ productCode, colorCode: color }));
-    if (exact) return exact;
+    const exact = await findUniqloPhoto({ productCode, colorCode: color });
+    if (exact) return exact.dataUrl;
   }
   const preview = await fetchLinkPreview(uniqloProductUrl(productCode, color));
   // Only trust the page's photo when it's this product's own (a missing product's page
@@ -119,7 +119,7 @@ export async function findStorePhoto(productCode: string, colorCode?: string): P
     const shown = await fetchImageAsDataUrl(preview.imageUrl);
     if (shown) return shown;
   }
-  return fetchImageAsDataUrl(uniqloImageUrl({ productCode }));
+  return (await findUniqloPhoto({ productCode }))?.dataUrl ?? null;
 }
 
 export interface StorePhotoResult {
@@ -129,7 +129,8 @@ export interface StorePhotoResult {
   later: WardrobeItem[];
 }
 
-const MISSED_KEY = 'stylerbox_store_photo_missed_v1';
+// v2: misses from before the shared Western photo was tried get another go.
+const MISSED_KEY = 'stylerbox_store_photo_missed_v2';
 
 /** The codes a lookup was tried with, so a miss is only retried once the codes change. */
 function missKey(item: WardrobeItem): string {

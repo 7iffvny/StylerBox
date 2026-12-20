@@ -172,6 +172,8 @@ export async function storageUse(): Promise<StorageUse | null> {
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  // One decimal, minus a trailing ".0": "500 MB", not "500.0 MB".
+  const short = (n: number) => n.toFixed(1).replace(/\.0$/, '');
+  if (bytes < 1024 * 1024 * 1024) return `${short(bytes / (1024 * 1024))} MB`;
+  return `${short(bytes / (1024 * 1024 * 1024))} GB`;
 }

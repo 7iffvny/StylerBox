@@ -428,7 +428,7 @@ export function TripsView({ items, profile, onSaveOutfit, onSelectItem, onNotify
                   )}
                 </div>
                 <span className="text-xs secondary">
-                  {dateRange(t)} · {total} pieces · {outfitCount(t)} outfits{past ? ' · past' : ''}
+                  {dateRange(t)} · {total} {total === 1 ? 'piece' : 'pieces'} · {outfitCount(t)} {outfitCount(t) === 1 ? 'outfit' : 'outfits'}{past ? ' · past' : ''}
                 </span>
                 <div className="row" style={{ gap: 4 }}>
                   {t.days.slice(0, 8).map((d) => (

@@ -284,7 +284,7 @@ export function StyleBoard({
           >
             <input
               className="input"
-              style={{ height: 36, minWidth: 200 }}
+              style={{ height: 36, minWidth: 250 }}
               placeholder="or paste a photo or Pinterest link"
               value={link}
               onChange={(e) => setLink(e.target.value)}

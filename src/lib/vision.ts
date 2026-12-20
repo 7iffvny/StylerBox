@@ -597,6 +597,11 @@ function tokenize(text: string): string[] {
     .filter((w) => w.length > 1 && !['the', 'and', 'for', 'with', 'this', 'own', 'have', 'shirt', 'top', 'item'].includes(w));
 }
 
+/** "an" before percentages read with a vowel sound (8, 11, 18, 80–89), "a" before the rest. */
+export function percentArticle(n: number): 'a' | 'an' {
+  return /^(8\d?|11|18)$/.test(String(Math.round(n))) ? 'an' : 'a';
+}
+
 export function computeVisualMatches(
   queryFingerprint: VisualFingerprint | null,
   queryText: string,
@@ -727,14 +732,14 @@ export function computeVisualMatches(
   if (top && top.score >= threshold) {
     verdict = 'yes';
     headline = `Yes — you likely already own this`;
-    explanation = `"${top.item.name}" is a ${top.score}% match${
+    explanation = `"${top.item.name}" is ${percentArticle(top.score)} ${top.score}% match${
       top.reasons.length ? ` (${top.reasons.join(' · ').toLowerCase()})` : ''
     }.`;
     confidence = Math.min(98, top.score);
   } else if (top && top.score >= maybeThreshold) {
     verdict = 'maybe';
     headline = 'Maybe — you own something similar';
-    explanation = `"${top.item.name}" is a ${top.score}% partial match. Compare them side by side below to decide if you need another.`;
+    explanation = `"${top.item.name}" is ${percentArticle(top.score)} ${top.score}% partial match. Compare them side by side below to decide if you need another.`;
     confidence = top.score;
   }
 

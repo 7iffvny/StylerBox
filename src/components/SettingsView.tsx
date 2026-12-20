@@ -79,8 +79,8 @@ export function SettingsView({
         <div>
           <h1 className="page-title">Settings</h1>
           <p className="page-subtitle">
-            Everything stays locally on your device. Optionally plug in an AI key for
-            smart auto-tagging and visual duplicate checks.
+            Your closet lives on this device, with optional free cloud sync. Plug in an AI
+            key for smart auto-tagging and visual duplicate checks.
           </p>
         </div>
         {savedFlag && (
