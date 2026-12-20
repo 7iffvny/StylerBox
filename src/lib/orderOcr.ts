@@ -135,7 +135,7 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null
   const h = Math.min(source.height, regionBottom + reach) - y;
   const { data } = ctx.getImageData(x, y, w, h);
   const differs = (i: number) =>
-    Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) > 36;
+    Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) > 18;
 
   const rows: boolean[] = [];
   for (let py = 0; py < h; py++) {

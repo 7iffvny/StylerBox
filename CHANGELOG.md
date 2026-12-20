@@ -7,6 +7,18 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- The white band on the right (and sometimes the bottom) of photos is really gone
+  now, including on pieces already in the closet. The edge trim gave up when the
+  bottom of the photo was half garment, half backdrop, and that also stopped it
+  trimming the right side. It now trims any white or black page band that clearly
+  stops, and never cuts into a photo's own backdrop.
+
+### Changed
+
+- Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's
+  details.
+
+
 - Photos from an order screenshot no longer get white bands on the right and
   bottom. The cut-out used the screen's top-left pixel as the page colour, which
   is inside the photo when it sits against the screen edge, so the white page was

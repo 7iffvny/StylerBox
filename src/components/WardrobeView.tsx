@@ -438,7 +438,6 @@ export function WardrobeView({
                     ))}
                     <span>{item.brand || item.subcategory}</span>
                   </div>
-                  <span className="text-xs">{item.wearCount}×</span>
                 </div>
               </div>
             </article>

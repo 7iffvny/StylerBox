@@ -141,4 +141,23 @@ describe('findTrimBox with real-world noise', () => {
     });
     expect(findTrimBox(data, 100, 100)).toEqual({ x: 0, y: 0, w: 90, h: 92 });
   });
+  it('trims a tall white page band under a garment that runs to the bottom of the photo', () => {
+    // Like an order screenshot crop: the photo's bottom rows are half dark trousers, half
+    // gray backdrop, then a deep white band, plus a white band down the right.
+    const data = image(100, 140, (x, y) => {
+      if (x >= 92 || y >= 100) return [255, 255, 255];
+      if (x > 25 && x < 70 && y > 10) return [25, 25, 26]; // model, to the photo's bottom
+      return [231, 231, 233];
+    });
+    expect(findTrimBox(data, 100, 140)).toEqual({ x: 0, y: 0, w: 92, h: 100 });
+  });
+
+  it('leaves a product on a white backdrop alone', () => {
+    const data = image(120, 160, (x, y) => {
+      const dx = (x - 60) / 40;
+      const dy = (y - 82) / 58;
+      return dx * dx + dy * dy <= 1 ? [40, 40, 40] : [255, 255, 255];
+    });
+    expect(findTrimBox(data, 120, 160)).toBeNull();
+  });
 });

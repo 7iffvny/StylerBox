@@ -195,30 +195,40 @@ export function findTrimBox(data: ArrayLike<number>, w: number, h: number): Trim
     let match = 0;
     for (let k = start; k < end; k += step) {
       n++;
-      if (close(horizontal ? px(k, index) : px(index, k), color, 30)) match++;
+      if (close(horizontal ? px(k, index) : px(index, k), color, 18)) match++;
     }
     return match / n;
   };
 
   /**
-   * True when the line is mostly (80%+) one plain colour that isn't the border's: the photo's
-   * own backdrop starting. A garment running into the border doesn't count.
+   * True where the border clearly stops: the next few lines are mostly (65%+) not the
+   * border colour. That's the photo's own backdrop, or a garment running right up to the
+   * edge. A product on a backdrop the same colour as the border fades in gradually, so
+   * it keeps its backdrop.
    */
-  const differsMostly = (horizontal: boolean, index: number, edge: number[]): boolean => {
-    const mode = lineMode(horizontal, index);
-    return !!mode && mode.share >= 0.8 && !close(mode.color, edge, 24);
+  const borderEnds = (horizontal: boolean, index: number, dir: 1 | -1, edge: number[]): boolean => {
+    for (let k = 0; k < 3; k++) {
+      const line = index + dir * k;
+      if (line < 0 || line >= (horizontal ? h : w)) break;
+      if (lineShare(horizontal, line, edge) >= 0.35) return false;
+    }
+    return true;
   };
 
   /**
    * How many lines to cut from one side. The border is the edge line's main colour; lines
    * count as border while 90% of them is that colour, and up to 3 odd lines in a row (a
-   * divider, a bit of text) are skipped over. It's cut only where the photo's own plain
-   * backdrop begins, and never when the plain colour runs on (that's the backdrop itself).
+   * divider, a bit of text) are skipped over. It's cut only where the border clearly
+   * stops, and never when the plain colour runs on (that's the backdrop itself).
    */
   const trimSide = (horizontal: boolean, from: number, dir: 1 | -1, limit: number): number => {
     const edgeMode = lineMode(horizontal, from);
     if (!edgeMode || edgeMode.share < 0.9) return 0;
     const edge = edgeMode.color;
+    // Only a page colour (near white, or near black in dark mode) counts as a border, so a
+    // photo's own gray or coloured backdrop is never cut into.
+    const pageLike = Math.min(...edge) >= 238 || Math.max(...edge) <= 24;
+    if (!pageLike) return 0;
     let lastBorder = 0; // lines from the edge that are border, counting the edge line
     let gap = 0;
     let depth = 1;
@@ -230,20 +240,20 @@ export function findTrimBox(data: ArrayLike<number>, w: number, h: number): Trim
         break;
       }
     }
-    if (depth >= limit) return 0; // all border colour: it's the photo's backdrop
+    if (lastBorder >= limit - 1) return 0; // all border colour: it's the photo's backdrop
     const cut = lastBorder + 1;
-    return differsMostly(horizontal, from + dir * cut, edge) ? cut : 0;
+    return borderEnds(horizontal, from + dir * cut, dir, edge) ? cut : 0;
   };
 
   for (let pass = 0; pass < 2; pass++) {
     let changed = false;
-    const top = trimSide(true, y0, 1, Math.floor(h * 0.3) - y0);
+    const top = trimSide(true, y0, 1, Math.floor(h * 0.45) - y0);
     if (top) { y0 += top; changed = true; }
-    const bottom = trimSide(true, y1 - 1, -1, Math.floor(h * 0.3) - (h - y1));
+    const bottom = trimSide(true, y1 - 1, -1, Math.floor(h * 0.45) - (h - y1));
     if (bottom) { y1 -= bottom; changed = true; }
-    const left = trimSide(false, x0, 1, Math.floor(w * 0.3) - x0);
+    const left = trimSide(false, x0, 1, Math.floor(w * 0.45) - x0);
     if (left) { x0 += left; changed = true; }
-    const right = trimSide(false, x1 - 1, -1, Math.floor(w * 0.3) - (w - x1));
+    const right = trimSide(false, x1 - 1, -1, Math.floor(w * 0.45) - (w - x1));
     if (right) { x1 -= right; changed = true; }
     if (!changed) break;
   }

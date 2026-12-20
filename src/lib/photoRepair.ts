@@ -15,7 +15,7 @@ import {
 /** Photos narrower than this look soft on a phone's sharp screen. */
 export const SMALL_PHOTO_PX = 700;
 
-const CHECKED_KEY = 'stylerbox_photo_checked_v2';
+const CHECKED_KEY = 'stylerbox_photo_checked_v3';
 const DROP_KEY = 'stylerbox_store_photo_originals_dropped_v1';
 
 /** "id@updatedAt" of photos already checked for borders, so each version is checked once. */
