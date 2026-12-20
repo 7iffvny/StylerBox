@@ -2,6 +2,7 @@ import type { Occasion, Season, WardrobeItem } from '../types';
 import { colorHarmonyScore, generateOutfitSuggestions, type SuggestedOutfit } from './outfits';
 import { outfitSeasons } from './seasons';
 import type { StyleProfile } from './styleProfile';
+import type { TasteModel } from './tasteModel';
 import { isSnowCode, type DayWeather } from './weather';
 
 export type TempBand = 'freezing' | 'cold' | 'cool' | 'mild' | 'warm' | 'hot';
@@ -135,6 +136,8 @@ export interface WeatherOutfitOptions {
   profile?: StyleProfile;
   /** Pieces the ideas on screen already use; a shuffle passes over them when it can. */
   avoidIds?: ReadonlySet<string>;
+  tasteModel?: TasteModel | null;
+  likeness?: ReadonlyMap<string, number>;
 }
 
 export interface WeatherOutfit extends SuggestedOutfit {
@@ -163,6 +166,8 @@ export function generateWeatherOutfits(
     seedOffset: options.seedOffset,
     profile: options.profile,
     avoidIds: options.avoidIds,
+    tasteModel: options.tasteModel,
+    likeness: options.likeness,
   });
 
   const layer = needsLayer(day);

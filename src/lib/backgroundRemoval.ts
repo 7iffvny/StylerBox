@@ -3,8 +3,7 @@
 // onnxruntime-web (MIT). The app serves both itself: the runtime as a hashed build asset and
 // the model from ./bg/ (put there by scripts/copy-bg-assets.mjs), so no photo ever leaves the
 // device, and it works offline once the service worker has kept the files.
-import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
-
+import { loadModel } from './onnxModels';
 import type { VisualFingerprint } from '../types';
 import { PHOTO_MAX, dataUrlToProcessedImages, loadImageElement } from './vision';
 
@@ -16,42 +15,8 @@ const STD = [0.229, 0.224, 0.225];
 /** Longest side of the cleaned photo, matching the rest of the app. */
 const IMAGE_MAX = PHOTO_MAX;
 
-type OrtModule = typeof import('onnxruntime-web/wasm');
-type Session = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>;
-
-let sessionPromise: Promise<{ ort: OrtModule; session: Session }> | null = null;
-
 /** Named by model so a new model never mixes with an old cached one. */
 const MODEL_FILE = 'u2netp.onnx';
-
-function absolute(url: string): string {
-  return new URL(url, window.location.href).href;
-}
-
-/** Loads the runtime and model once, on first use. */
-function loadSession(): Promise<{ ort: OrtModule; session: Session }> {
-  if (!sessionPromise) {
-    sessionPromise = (async () => {
-      const ort = await import('onnxruntime-web/wasm');
-      ort.env.wasm.wasmPaths = { wasm: absolute(ortWasmUrl) };
-      // GitHub Pages can't turn on the headers threads need, so run on one thread.
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.proxy = false;
-      const res = await fetch(absolute(`${import.meta.env.BASE_URL}bg/${MODEL_FILE}`));
-      if (!res.ok) throw new Error('Could not load the background remover.');
-      const model = new Uint8Array(await res.arrayBuffer());
-      const session = await ort.InferenceSession.create(model, {
-        executionProviders: ['wasm'],
-        graphOptimizationLevel: 'all',
-      });
-      return { ort, session };
-    })().catch((err) => {
-      sessionPromise = null;
-      throw err;
-    });
-  }
-  return sessionPromise;
-}
 
 /** Turns RGBA pixels at the model's size into the normalised CHW tensor data it expects. */
 export function toModelInput(rgba: Uint8ClampedArray, size = MODEL_SIZE): Float32Array {
@@ -134,7 +99,7 @@ export async function removeBackground(
   img: HTMLImageElement,
   options: { background?: string } = {}
 ): Promise<string> {
-  const { ort, session } = await loadSession();
+  const { ort, session } = await loadModel(MODEL_FILE);
   const srcW = img.naturalWidth || img.width;
   const srcH = img.naturalHeight || img.height;
   if (!srcW || !srcH) throw new Error('That photo is empty.');

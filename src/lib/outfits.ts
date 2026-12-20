@@ -1,7 +1,8 @@
 import type { Occasion, Season, WardrobeItem } from '../types';
 import { outfitSeasons } from './seasons';
-import { NAMED_COLORS } from './constants';
+import { NAMED_COLORS, colorFamily } from './constants';
 import { tasteInfluence, tasteScore, type StyleProfile } from './styleProfile';
+import { outfitLikeness, predictTaste, type TasteModel } from './tasteModel';
 
 const NEUTRAL_NAMES = new Set(
   NAMED_COLORS.filter((c) => c.neutral).map((c) => c.name.toLowerCase())
@@ -75,6 +76,8 @@ export interface SuggestedOutfit {
   note: string;
   /** True when the outfit fits what the style board has learned. */
   fitsStyle?: boolean;
+  /** True when it recreates one of her outfit photos. */
+  fromPhoto?: boolean;
 }
 
 /** What to call a piece in an outfit's name. */
@@ -101,7 +104,7 @@ export function pieceLabel(item: WardrobeItem): string {
 }
 
 /** Names an outfit by its main pieces: "Olive Tee & Red Shorts". */
-function buildTitle(items: WardrobeItem[]): string {
+export function buildTitle(items: WardrobeItem[]): string {
   const dress = items.find((i) => i.category === 'dresses');
   if (dress) {
     const layer = items.find((i) => i.category === 'outerwear');
@@ -112,25 +115,10 @@ function buildTitle(items: WardrobeItem[]): string {
   return [top, bottom].filter(Boolean).map((i) => pieceLabel(i!)).join(' & ') || 'Outfit Idea';
 }
 
-/** Colours that read as the same at a glance: an olive tee and a green tee look like one shirt. */
-const COLOR_FAMILY: Record<string, string> = {
-  olive: 'green',
-  sage: 'green',
-  charcoal: 'gray',
-  cream: 'white',
-  beige: 'tan',
-  espresso: 'brown',
-  burgundy: 'red',
-  rust: 'terracotta',
-  mustard: 'yellow',
-  denim: 'blue',
-  'light blue': 'blue',
-};
-
 /** A piece's look for variety: its kind and colour family ("tops:green tee"). */
 export function lookKey(item: WardrobeItem): string {
   const color = (item.colors[0] || '').trim().toLowerCase();
-  const family = COLOR_FAMILY[color] ?? color;
+  const family = colorFamily(color);
   const sub = item.subcategory?.trim();
   const noun = (sub && (NOUNS[sub] ?? sub)) || CATEGORY_NOUNS[item.category] || 'Piece';
   return `${item.category}:${family} ${noun.toLowerCase()}`;
@@ -205,10 +193,16 @@ export function generateOutfitSuggestions(
     profile?: StyleProfile;
     /** Pieces the ideas on screen already use; a shuffle passes over them when it can. */
     avoidIds?: ReadonlySet<string>;
+    /** Her personal taste model, trained on what she saves, skips, wears and likes. */
+    tasteModel?: TasteModel | null;
+    /** How much each piece looks like her outfit photos (photo matching), 0 to 1. */
+    likeness?: ReadonlyMap<string, number>;
   } = {}
 ): SuggestedOutfit[] {
-  const { occasion = 'all', season = 'all', anchorItemId, seedOffset = 0, profile, avoidIds } = options;
-  const influence = profile ? tasteInfluence(profile) : 0;
+  const { occasion = 'all', season = 'all', anchorItemId, seedOffset = 0, profile, avoidIds, tasteModel, likeness } = options;
+  const learnedShare = tasteModel ? 0.7 * tasteModel.confidence : 0;
+  // The trained model can sway ideas more than the colour counts: up to 55% once it knows her.
+  const influence = Math.max(profile ? tasteInfluence(profile) : 0, tasteModel ? 0.2 + 0.35 * tasteModel.confidence : 0);
   const skipped = new Set(profile?.skippedKeys ?? []);
 
   const filterItem = (item: WardrobeItem) => {
@@ -266,7 +260,11 @@ export function generateOutfitSuggestions(
     const freshnessBonus = Math.max(0, 0.08 - avgWear * 0.005);
 
     const base = colorAvg * 0.45 + pat * 0.25 + occOverlap * 0.3 + freshnessBonus;
-    const taste = profile && influence > 0 ? tasteScore(combo, profile) : 0.5;
+    const alike = likeness ? outfitLikeness(combo, likeness) : null;
+    let taste = profile && influence > 0 ? tasteScore(combo, profile) : 0.5;
+    if (tasteModel && learnedShare > 0) {
+      taste = taste * (1 - learnedShare) + predictTaste(tasteModel, combo, alike) * learnedShare;
+    }
     const fitsStyle = influence > 0 && taste >= 0.64;
     const score = Math.round(
       Math.min(99, (base * (1 - influence) + taste * influence) * 100)
@@ -274,6 +272,7 @@ export function generateOutfitSuggestions(
 
     const targetOcc = occasion !== 'all' ? occasion : bestOcc;
     const noteParts: string[] = [];
+    if (alike !== null && alike >= 0.85) noteParts.push('Like your photos');
     if (colorAvg >= 0.85) noteParts.push('Balanced palette');
     if (pat === 1) noteParts.push('clean textures');
     if (combo.some((i) => i.category === 'outerwear')) noteParts.push('layered finish');
