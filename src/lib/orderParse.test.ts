@@ -883,7 +883,7 @@ describe('detectStore for American Eagle', () => {
 
 describe('shoe colourways', () => {
   it('reads a colourway in its own order, main colour first', () => {
-    expect(colorsFromStoreName('White/Varsity Red/Sail/Black')).toEqual(['White', 'Red', 'Cream']);
+    expect(colorsFromStoreName('White/Varsity Red/Sail/Black')).toEqual(['White', 'Red', 'Cream', 'Black']);
     expect(colorsFromStoreName('Black/White')).toEqual(['Black', 'White']);
     expect(colorsFromStoreName('Sail')).toEqual(['Cream']);
   });

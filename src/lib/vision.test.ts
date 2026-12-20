@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  rowBackdrops,
   findTrimBox,
   compareFingerprints,
   computeVisualMatches,
@@ -167,5 +168,24 @@ describe('findTrimBox with real-world noise', () => {
       return dx * dx + dy * dy <= 1 ? [40, 40, 40] : [255, 255, 255];
     });
     expect(findTrimBox(data, 120, 160)).toBeNull();
+  });
+});
+
+describe('rowBackdrops', () => {
+  it("follows a studio backdrop that shades from dark to light, so it's left out of the palette", () => {
+    const size = 16;
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const grey = 170 + y * 2; // darker at the top
+        const shoe = y > 6 && y < 10 && x > 3 && x < 12;
+        data.set(shoe ? [180, 20, 30, 255] : [grey, grey, grey, 255], (y * size + x) * 4);
+      }
+    const rows = rowBackdrops(data, size);
+    expect(rows[0]).toEqual([170, 170, 170]);
+    expect(rows[15]).toEqual([200, 200, 200]);
+    // A row where the piece runs to one edge has no backdrop of its own.
+    for (let x = 0; x < 6; x++) data.set([180, 20, 30, 255], (3 * size + x) * 4);
+    expect(rowBackdrops(data, size)[3]).toBeNull();
   });
 });

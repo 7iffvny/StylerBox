@@ -45,7 +45,7 @@ export function ItemPhoto({ src, className, style, onLoad, ...rest }: ImgHTMLAtt
       src={src}
       onLoad={handleLoad}
       className={[className, whole ? 'photo-whole' : ''].filter(Boolean).join(' ') || undefined}
-      style={whole && fit?.backdrop ? { ...style, backgroundColor: fit.backdrop } : style}
+      style={whole && fit?.backdrop ? { ...style, background: fit.backdrop } : style}
     />
   );
 }

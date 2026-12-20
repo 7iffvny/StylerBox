@@ -87,6 +87,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- A square photo on a shaded studio backdrop (Nike's) no longer shows flat bands above and
+  below it in the detail view and grid: each gap takes the colour of the edge it touches.
+- The detail view's Palette shows the piece's colours, not a shaded grey backdrop's. It's
+  read from the photo when the piece is opened, so pieces already saved show it too.
+- Shoe colourways keep all their colours ("White/Varsity Red/Sail/Black" lost Black).
+
 - Import Order finds the photos on any order page, whatever the store: it looks for
   photo-like areas (not text, buttons or lines) and gives each piece the photo beside or
   above its name. PDFs say where they draw their pictures, so those spots are used as-is.

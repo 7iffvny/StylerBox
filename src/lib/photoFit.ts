@@ -13,34 +13,35 @@ export function needsWholeView(width: number, height: number, frame = FRAME_RATI
 }
 
 /**
- * The photo's backdrop colour as css, read from the edges the gap will touch: the top and
+ * The photo's backdrop as css (a colour, or two halves when its edges differ), read from the edges the gap will touch: the top and
  * bottom rows of a photo wider than the frame, or the side columns of a taller one. Null
  * when those edges aren't one plain colour (the subject runs to the edge), so the frame's
  * own colour shows instead. `data` is RGBA pixels, `w` by `h`.
  */
 export function edgeColor(data: ArrayLike<number>, w: number, h: number, wide: boolean): string | null {
-  const px: number[][] = [];
-  const at = (x: number, y: number) => {
-    const i = (y * w + x) * 4;
-    px.push([data[i], data[i + 1], data[i + 2]]);
+  // Each gap gets the colour of the edge it touches: a studio shot often runs darker at the top
+  // and lighter at the bottom, and one colour for both left a band at each.
+  const side = (first: boolean): number[] | null => {
+    const px: number[][] = [];
+    const at = (x: number, y: number) => {
+      const i = (y * w + x) * 4;
+      px.push([data[i], data[i + 1], data[i + 2]]);
+    };
+    if (wide) for (let x = 0; x < w; x++) at(x, first ? 0 : h - 1);
+    else for (let y = 0; y < h; y++) at(first ? 0 : w - 1, y);
+    if (px.length === 0) return null;
+    const mean = [0, 1, 2].map((c) => px.reduce((s, p) => s + p[c], 0) / px.length);
+    const spread = Math.sqrt(
+      px.reduce((s, p) => s + p.reduce((t, v, c) => t + (v - mean[c]) ** 2, 0), 0) / (px.length * 3)
+    );
+    return spread > 14 ? null : mean.map(Math.round);
   };
-  if (wide) {
-    for (let x = 0; x < w; x++) {
-      at(x, 0);
-      at(x, h - 1);
-    }
-  } else {
-    for (let y = 0; y < h; y++) {
-      at(0, y);
-      at(w - 1, y);
-    }
+  const a = side(true);
+  const b = side(false);
+  if (!a || !b) return null;
+  const css = (c: number[]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+  if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= 12) {
+    return css([0, 1, 2].map((k) => Math.round((a[k] + b[k]) / 2)));
   }
-  if (px.length === 0) return null;
-  const mean = [0, 1, 2].map((c) => px.reduce((s, p) => s + p[c], 0) / px.length);
-  const spread = Math.sqrt(
-    px.reduce((s, p) => s + p.reduce((t, v, c) => t + (v - mean[c]) ** 2, 0), 0) / (px.length * 3)
-  );
-  if (spread > 14) return null;
-  const [r, g, b] = mean.map(Math.round);
-  return `rgb(${r}, ${g}, ${b})`;
+  return `linear-gradient(to ${wide ? 'bottom' : 'right'}, ${css(a)} 50%, ${css(b)} 50%)`;
 }

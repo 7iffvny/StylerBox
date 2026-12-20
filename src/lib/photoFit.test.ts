@@ -29,6 +29,13 @@ describe('edgeColor', () => {
     expect(edgeColor(data, 40, 40, true)).toBe('rgb(242, 242, 234)');
   });
 
+  it('fills each gap with its own edge colour when a studio backdrop shades from dark to light', () => {
+    // The Air Jordan photo: grey that is darker at the top than at the bottom.
+    const data = picture(40, 40, [200, 200, 200], [30, 30, 30], { x0: 5, y0: 10, x1: 34, y1: 30 });
+    for (let x = 0; x < 40; x++) data.set([176, 176, 176, 255], x * 4);
+    expect(edgeColor(data, 40, 40, true)).toBe('linear-gradient(to bottom, rgb(176, 176, 176) 50%, rgb(200, 200, 200) 50%)');
+  });
+
   it('gives up when the subject runs off the edge the gap touches', () => {
     // A dark cap that reaches the top of the picture.
     const data = picture(40, 40, [242, 242, 234], [30, 30, 30], { x0: 5, y0: 0, x1: 34, y1: 30 });

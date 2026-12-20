@@ -243,7 +243,7 @@ export function colorsFromStoreName(name: string): string[] {
     for (const part of name.split('/')) {
       for (const c of colorsFromStoreName(part).slice(0, 1)) if (!out.includes(c)) out.push(c);
     }
-    return out.slice(0, 3);
+    return out.slice(0, 4);
   }
   const s = name.toLowerCase().replace(/\bgrey\b/g, 'gray');
   const named = extractColorsFromText(s);

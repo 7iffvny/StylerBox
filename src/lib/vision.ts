@@ -324,6 +324,31 @@ export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
   return { imageDataUrl, thumbnailDataUrl, fingerprint };
 }
 
+/**
+ * Each row's own backdrop colour, from its two ends, for studio shots that shade from dark to
+ * light (one average for the whole border fits no part of those). Null where a row's ends
+ * differ, as where the piece reaches the edge. `data` is RGBA, `size` square.
+ */
+export function rowBackdrops(data: ArrayLike<number>, size: number): Array<[number, number, number] | null> {
+  const out: Array<[number, number, number] | null> = [];
+  for (let y = 0; y < size; y++) {
+    const end = (x0: number): [number, number, number] => {
+      let r = 0, g = 0, b = 0;
+      for (let x = x0; x < x0 + 4; x++) {
+        const i = (y * size + x) * 4;
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+      }
+      return [r / 4, g / 4, b / 4];
+    };
+    const left = end(0);
+    const right = end(size - 4);
+    out.push(colorDist(left, right) < 24 ? [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2, (left[2] + right[2]) / 2] : null);
+  }
+  return out;
+}
+
 export function computeFingerprintFromImage(img: HTMLImageElement): VisualFingerprint {
   const size = 64;
   const canvas = document.createElement('canvas');
@@ -374,6 +399,8 @@ export function computeFingerprintFromImage(img: HTMLImageElement): VisualFinger
     return sum / bgCount < 32;
   })();
 
+  const rowBg = rowBackdrops(data, size);
+
   // Color histogram (16 bins per R,G,B = 48 bins) + quantized color buckets
   const hist = Array.from({ length: 48 }, () => 0);
   const buckets = new Map<string, { r: number; g: number; b: number; w: number }>();
@@ -396,8 +423,13 @@ export function computeFingerprintFromImage(img: HTMLImageElement): VisualFinger
       let w = Math.max(0.2, 1.35 - Math.sqrt(dx * dx + dy * dy));
 
       // Down-weight uniform background pixels (common in product photos & flat-lays)
+      const row = rowBg[y];
       if (bgIsUniform && colorDist([r, g, b], bgRgb) < 28) {
         w *= 0.08;
+      } else if (row && colorDist([r, g, b], row) < 20) {
+        // A shaded backdrop covers most of a shoe or bag photo, so it's all but left out, or
+        // its greys crowd out a small red heel.
+        w *= 0.01;
       }
 
       const [, s, l] = rgbToHsl(r, g, b);

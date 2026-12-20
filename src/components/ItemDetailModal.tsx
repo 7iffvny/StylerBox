@@ -11,7 +11,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { WardrobeItem } from '../types';
 import {
   CATEGORY_LABEL,
@@ -19,7 +19,7 @@ import {
   PATTERN_LABEL,
   SEASON_LABEL,
 } from '../lib/constants';
-import { dataUrlToProcessedImages, getColorHexByName } from '../lib/vision';
+import { computeFingerprintFromImage, dataUrlToProcessedImages, getColorHexByName, loadImageElement } from '../lib/vision';
 import { cleanPhoto } from '../lib/backgroundRemoval';
 import { canFetchStorePhoto, fetchStorePhoto } from '../lib/photoRepair';
 import { useModalBehavior } from '../hooks/useModalBehavior';
@@ -65,6 +65,26 @@ export function ItemDetailModal({
 }: ItemDetailModalProps) {
   useModalBehavior(onClose);
   const [cleaning, setCleaning] = useState(false);
+  // The palette read from the photo as it is now, so pieces saved before the palette learned to
+  // skip shaded studio backdrops show the piece's colours, not the backdrop's.
+  const [palette, setPalette] = useState<{ src: string; hexes: string[] } | null>(null);
+  useEffect(() => {
+    const src = item.thumbnailDataUrl || item.imageDataUrl;
+    if (!src) return;
+    let live = true;
+    loadImageElement(src)
+      .then((img) => {
+        if (live) setPalette({ src, hexes: computeFingerprintFromImage(img).dominantColors.map((c) => c.hex) });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [item.thumbnailDataUrl, item.imageDataUrl]);
+  const paletteHexes =
+    palette && palette.src === (item.thumbnailDataUrl || item.imageDataUrl)
+      ? palette.hexes
+      : (item.fingerprint?.dominantColors ?? []).map((c) => c.hex);
   const [cleanError, setCleanError] = useState<string | null>(null);
 
   const toggleCleanPhoto = async () => {
@@ -176,16 +196,11 @@ export function ItemDetailModal({
                 </div>
               )}
 
-              {item.fingerprint?.dominantColors?.length > 0 && (
+              {paletteHexes.length > 0 && (
                 <div className="row-wrap text-xs muted">
                   <span>Palette:</span>
-                  {item.fingerprint.dominantColors.slice(0, 5).map((dc, i) => (
-                    <span
-                      key={i}
-                      className="color-dot"
-                      style={{ background: dc.hex, width: 16, height: 16 }}
-                      title={dc.hex}
-                    />
+                  {paletteHexes.slice(0, 5).map((hex, i) => (
+                    <span key={i} className="color-dot" style={{ background: hex, width: 16, height: 16 }} title={hex} />
                   ))}
                 </div>
               )}
