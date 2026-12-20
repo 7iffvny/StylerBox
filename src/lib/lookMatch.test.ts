@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem } from '../test/factories';
-import { matchPieces, photoLikeness, recreateLook } from './lookMatch';
+import { colorDistance, colorPenalty, matchPieces, photoLikeness, recreateLook } from './lookMatch';
 import { normalizeVec, type FoundPiece } from './lookAlike';
 
 // Looks are pretend 3-number directions: [tee-ness, chino-ness, cap-ness].
@@ -14,6 +14,8 @@ const chinos = makeItem({ category: 'bottoms', subcategory: 'Chinos', colors: ['
 const jeans = makeItem({ category: 'bottoms', subcategory: 'Jeans', colors: ['Denim'] });
 const cap = makeItem({ category: 'accessories', subcategory: 'Hat', colors: ['Black'] });
 const necklace = makeItem({ category: 'accessories', subcategory: 'Necklace', colors: ['Gold'] });
+// Same colour as the photo pieces, so these tests are about looks; colour has its own below.
+for (const i of [grayTee, whiteTee, hoodie, chinos, jeans, cap, necklace]) i.primaryHex = '#8F9299';
 const items = [grayTee, whiteTee, hoodie, chinos, jeans, cap, necklace];
 const looks = new Map<string, Float32Array>([
   [grayTee.id, look(1, 0.05, 0)],
@@ -67,3 +69,26 @@ describe('photoLikeness', () => {
     expect(likeness.get(necklace.id)).toBeUndefined();
   });
 });
+
+describe('colour', () => {
+  it('measures how different two colours look', () => {
+    expect(colorDistance('#1F1F21', '#1F1F21')).toBe(0);
+    expect(colorDistance('#1F1F21', '#F6F5F2')).toBeGreaterThan(80);
+    expect(colorPenalty('#1F1F21', '#232222')).toBe(0);
+    expect(colorPenalty('#1F1F21', '#F6F5F2')).toBeCloseTo(0.15);
+  });
+
+  it("doesn't match a white tee to a black top that looks the same shape", () => {
+    // From her screenshots: a black top's look was closest to her white tee (0.79 against 0.77).
+    const white = makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['White'], primaryHex: '#F6F5F2' });
+    const black = makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['Black'], primaryHex: '#1F1F21' });
+    const blackTop: FoundPiece = { kind: 'top', box: [0, 0, 1, 1], share: 0.1, color: 'Black', hex: '#231C1F', look: look(1, 0, 0) };
+    const lookMap = new Map([
+      [white.id, look(1, 0.776, 0)],
+      [black.id, look(1, 0.828, 0)],
+    ]);
+    const [{ matches }] = matchPieces([blackTop], [white, black], lookMap);
+    expect(matches.map((m) => m.item.id)).toEqual([black.id]);
+  });
+});
+

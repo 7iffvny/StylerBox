@@ -12,7 +12,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
   My Style shows what it learned ("You go for", and "You pass on" once you've skipped ideas).
 - Photo matching on My Style (off until you turn it on; a one-time 116 MB download, then it
   works offline). It finds the top, bottoms, shoes and accessories in each outfit photo and
-  shows the pieces in your closet that look most like them, under "In your closet". "Recreate
+  shows the pieces in your closet that look most like them, under "In your closet" (colour
+  counts as well as shape, so a black top doesn't match a white tee). "Recreate
   this look" shows outfits from your closet that copy the photo on the Ideas tab. Everything
   runs on the device; no photo leaves it.
 - Hearted pieces now teach My Style: their colours count as colours you like, and outfit

@@ -4,7 +4,7 @@ import { ImagePlus, Link2, Loader2, Plus, RotateCcw, ScanSearch, Shirt, Sparkles
 import type { AppSettings, InspirationPhoto, WardrobeItem } from '../types';
 import type { LookAlikeState } from '../hooks/useLookAlike';
 import { KIND_LABEL, LOOK_ALIKE_MB, MATCH_WORDS } from '../lib/lookAlike';
-import { matchPieces, recreateLook } from '../lib/lookMatch';
+import { canBe, matchPieces, recreateLook } from '../lib/lookMatch';
 import { explainTaste, type TasteModel } from '../lib/tasteModel';
 import { NAMED_COLORS, PATTERN_LABEL } from '../lib/constants';
 import { generateId } from '../lib/db';
@@ -71,7 +71,8 @@ export function StyleBoard({
   const photoMatches = useMemo(() => {
     const out = new Map<string, ReturnType<typeof matchPieces>>();
     for (const photo of photos) {
-      const pieces = photoPieces.get(photo.id);
+      // Only kinds she owns: "Shoes: nothing close" says nothing when she has no shoes saved.
+      const pieces = photoPieces.get(photo.id)?.filter((p) => items.some((i) => canBe(i, p)));
       if (pieces) out.set(photo.id, matchPieces(pieces, items, itemLooks));
     }
     return out;
@@ -602,21 +603,22 @@ function PhotoMatches({
         In your closet
       </div>
       {matched.map(({ piece, matches }, i) => (
-        <div key={`${piece.kind}-${i}`} className="row" style={{ gap: 6, alignItems: 'center' }}>
-          <span className="row text-xs muted" style={{ gap: 4, minWidth: 64 }}>
+        <div key={`${piece.kind}-${i}`} className="row" style={{ gap: 6, alignItems: 'center', minWidth: 0 }}>
+          <span className="row text-xs muted" style={{ gap: 4, width: 62, flexShrink: 0 }}>
             <span className="color-dot" style={{ background: piece.hex }} />
             {KIND_LABEL[piece.kind]}
           </span>
           {matches.length ? (
-            matches.map((m) => (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, minWidth: 0 }}>
+            {matches.map((m) => (
               <button
                 key={m.item.id}
                 type="button"
                 onClick={() => onSelectItem(m.item)}
                 title={`${m.item.name} · ${MATCH_WORDS[m.label]}`}
                 style={{
-                  width: 38,
-                  height: 46,
+                  width: 34,
+                  height: 42,
                   padding: 0,
                   borderRadius: 8,
                   overflow: 'hidden',
@@ -631,7 +633,8 @@ function PhotoMatches({
                   style={{ width: '100%', height: '100%', objectFit: 'cover', position: 'static' }}
                 />
               </button>
-            ))
+            ))}
+            </div>
           ) : (
             <span className="text-xs muted">Nothing close</span>
           )}

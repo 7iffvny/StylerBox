@@ -25,6 +25,41 @@ export function canBe(item: WardrobeItem, piece: Pick<FoundPiece, 'kind'>): bool
   return item.category !== 'accessories' || itemKind(item) === piece.kind;
 }
 
+/** A colour as CIELAB, where distances match how different two colours look. */
+export function hexToLab(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace('#', '').slice(0, 6), 16) || 0;
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92;
+  });
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+  const y = f(r * 0.2126 + g * 0.7152 + b * 0.0722);
+  const z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+export function colorDistance(a: string, b: string): number {
+  const [p, q] = [hexToLab(a), hexToLab(b)];
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+
+/**
+ * How much to take off a look-alike score when the colours differ. The look model mostly reads
+ * shape on busy screenshots, so on her own photos it put white tees closest to black ones; a
+ * like colour costs nothing, black against white costs 0.15.
+ */
+export function colorPenalty(pieceHex: string, itemHex: string | undefined): number {
+  if (!itemHex) return 0;
+  const d = colorDistance(pieceHex, itemHex);
+  return Math.min(1, Math.max(0, (d - 15) / 45)) * 0.15;
+}
+
+/** How alike a closet piece is to a piece in a photo: look, less a cost for a different colour. */
+export function pieceScore(piece: Pick<FoundPiece, 'look' | 'hex'>, item: WardrobeItem, look: ArrayLike<number>): number {
+  return similarity(piece.look, look) - colorPenalty(piece.hex, item.primaryHex);
+}
+
 export function matchPieces(
   pieces: FoundPiece[],
   items: WardrobeItem[],
@@ -36,7 +71,7 @@ export function matchPieces(
     for (const item of items) {
       const look = looks.get(item.id);
       if (!look || !canBe(item, piece)) continue;
-      const sim = similarity(piece.look, look);
+      const sim = pieceScore(piece, item, look);
       const label = matchLabel(sim);
       if (label) matches.push({ item, similarity: Number(sim.toFixed(3)), label });
     }
@@ -114,7 +149,7 @@ export function photoLikeness(
     const look = looks.get(item.id);
     if (!look) continue;
     let best = -1;
-    for (const piece of pieces) if (canBe(item, piece)) best = Math.max(best, similarity(piece.look, look));
+    for (const piece of pieces) if (canBe(item, piece)) best = Math.max(best, pieceScore(piece, item, look));
     if (best >= 0) out.set(item.id, Number(best.toFixed(3)));
   }
   return out;
