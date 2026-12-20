@@ -18,6 +18,7 @@ import {
   saveStyleFeedback,
 } from './db';
 import { withDataChangesMuted } from './dataEvents';
+import { loadTrips, removeTrip, upsertTrip } from './trips';
 import {
   SYNC_KINDS,
   hashPhotos,
@@ -37,6 +38,7 @@ import type {
   InspirationPhoto,
   Outfit,
   StyleFeedback,
+  Trip,
   WardrobeItem,
 } from '../types';
 
@@ -95,7 +97,26 @@ export const LOCAL_STORES: Record<SyncKind, LocalStore> = {
     save: (r) => saveStyleFeedback(r as unknown as StyleFeedback),
     remove: deleteStyleFeedback,
   },
+  // Trips live in localStorage, not IndexedDB, but sync treats them like any other record.
+  trips: {
+    getAll: async () => loadTrips() as unknown as SyncRecord[],
+    save: async (r) => {
+      upsertTrip(r as unknown as Trip);
+    },
+    remove: async (id) => {
+      removeTrip(id);
+    },
+  },
 };
+
+/**
+ * Kinds added after a cloud project was set up are refused by its table until
+ * supabase/schema.sql is run again. Spot that refusal so the rest still syncs.
+ */
+export function isKindRefused(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | undefined;
+  return e?.code === '23514' || /wardrobe_records_kind_check|violates check constraint/i.test(String(e?.message ?? ''));
+}
 
 const LEDGER_KEY = 'stylerbox_sync_ledger_v1';
 
@@ -129,6 +150,8 @@ export interface SyncResult {
   pulled: number;
   deletedHere: number;
   deletedInCloud: number;
+  /** Kinds the cloud table refused because its setup is older than this app. */
+  refusedKinds?: SyncKind[];
 }
 
 interface LocalEntry {
@@ -216,64 +239,76 @@ export async function runSync(
     }
   }
 
+  const refused = new Set<SyncKind>();
   for (const action of actions) {
     const key = recordKey(action.kind, action.id);
     const { kind, id } = action;
-    switch (action.type) {
-      case 'pull':
-        continue; // done above
-      case 'remember': {
-        const l = local.get(key);
-        const r = remoteMap.get(key);
-        if (l && r) ledger[key] = { local: l.meta.hash, remote: r.hash };
-        break;
-      }
-      case 'forget':
-        delete ledger[key];
-        break;
-      case 'deleteLocal':
-        await withDataChangesMuted(() => LOCAL_STORES[kind].remove(id));
-        delete ledger[key];
-        result.deletedHere += 1;
-        break;
-      case 'pushDelete': {
-        const r = remoteMap.get(key);
-        await remote.upsertRows([
-          { kind, id, hash: 'deleted', deleted: true, modifiedAt: new Date().toISOString(), photos: {}, data: null },
-        ]);
-        const paths = Object.keys(r?.photos ?? {}).map((field) => photoPath(kind, id, field));
-        if (paths.length) await remote.removePhotos(paths).catch(() => undefined);
-        delete ledger[key];
-        result.deletedInCloud += 1;
-        break;
-      }
-      case 'push': {
-        const l = local.get(key);
-        if (!l) break;
-        const { data, photos } = splitPhotos(kind, l.record);
-        const photoHashes = await localPhotoHashes(kind, l);
-        const remotePhotos = remoteMap.get(key)?.photos ?? {};
-        // Photos first, so a row never points at a photo that isn't there yet.
-        for (const [field, url] of Object.entries(photos)) {
-          if (remotePhotos[field] !== photoHashes[field]) {
-            await remote.uploadPhoto(photoPath(kind, id, field), url);
+    if (refused.has(kind)) {
+      tick();
+      continue;
+    }
+    try {
+      switch (action.type) {
+        case 'pull':
+          continue; // done above
+        case 'remember': {
+          const l = local.get(key);
+          const r = remoteMap.get(key);
+          if (l && r) ledger[key] = { local: l.meta.hash, remote: r.hash };
+          break;
+        }
+        case 'forget':
+          delete ledger[key];
+          break;
+        case 'deleteLocal':
+          await withDataChangesMuted(() => LOCAL_STORES[kind].remove(id));
+          delete ledger[key];
+          result.deletedHere += 1;
+          break;
+        case 'pushDelete': {
+          const r = remoteMap.get(key);
+          await remote.upsertRows([
+            { kind, id, hash: 'deleted', deleted: true, modifiedAt: new Date().toISOString(), photos: {}, data: null },
+          ]);
+          const paths = Object.keys(r?.photos ?? {}).map((field) => photoPath(kind, id, field));
+          if (paths.length) await remote.removePhotos(paths).catch(() => undefined);
+          delete ledger[key];
+          result.deletedInCloud += 1;
+          break;
+        }
+        case 'push': {
+          const l = local.get(key);
+          if (!l) break;
+          const { data, photos } = splitPhotos(kind, l.record);
+          const photoHashes = await localPhotoHashes(kind, l);
+          const remotePhotos = remoteMap.get(key)?.photos ?? {};
+          // Photos first, so a row never points at a photo that isn't there yet.
+          for (const [field, url] of Object.entries(photos)) {
+            if (remotePhotos[field] !== photoHashes[field]) {
+              await remote.uploadPhoto(photoPath(kind, id, field), url);
+            }
           }
+          await remote.upsertRows([
+            { kind, id, hash: l.meta.hash, deleted: false, modifiedAt: l.meta.modifiedAt, photos: photoHashes, data },
+          ]);
+          const dropped = Object.keys(remotePhotos).filter((field) => !photoHashes[field]);
+          if (dropped.length) {
+            await remote.removePhotos(dropped.map((f) => photoPath(kind, id, f))).catch(() => undefined);
+          }
+          ledger[key] = { local: l.meta.hash, remote: l.meta.hash };
+          result.pushed += 1;
+          break;
         }
-        await remote.upsertRows([
-          { kind, id, hash: l.meta.hash, deleted: false, modifiedAt: l.meta.modifiedAt, photos: photoHashes, data },
-        ]);
-        const dropped = Object.keys(remotePhotos).filter((field) => !photoHashes[field]);
-        if (dropped.length) {
-          await remote.removePhotos(dropped.map((f) => photoPath(kind, id, f))).catch(() => undefined);
-        }
-        ledger[key] = { local: l.meta.hash, remote: l.meta.hash };
-        result.pushed += 1;
-        break;
       }
+    } catch (err) {
+      if (!isKindRefused(err)) throw err;
+      // Leave the ledger alone, so these records go up once the table accepts them.
+      refused.add(kind);
     }
     persist();
     tick();
   }
   persist();
+  if (refused.size) result.refusedKinds = [...refused];
   return result;
 }

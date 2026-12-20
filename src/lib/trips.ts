@@ -1,4 +1,5 @@
 import type { Trip } from '../types';
+import { emitDataChange } from './dataEvents';
 
 /**
  * Trips are small (ids and weather numbers, no photos), so they live in localStorage
@@ -32,8 +33,24 @@ export function loadTrips(): Trip[] {
   }
 }
 
+type TripsListener = () => void;
+const tripListeners = new Set<TripsListener>();
+
+/**
+ * Tells the Trips screen the list changed, including when cloud sync pulls trips
+ * down (sync mutes the closet-wide change signal, but not this one).
+ */
+export function onTripsChange(fn: TripsListener): () => void {
+  tripListeners.add(fn);
+  return () => {
+    tripListeners.delete(fn);
+  };
+}
+
 export function saveTrips(trips: Trip[]): void {
   localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
+  emitDataChange();
+  for (const fn of tripListeners) fn();
 }
 
 export function upsertTrip(trip: Trip): Trip[] {

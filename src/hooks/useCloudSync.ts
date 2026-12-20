@@ -105,7 +105,12 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
         const result = await runSync(supabaseRemote(supabase, user.id), user.id, (done, total) =>
           setProgress({ done, total })
         );
-        patchState({ lastSyncAt: new Date().toISOString(), lastError: undefined });
+        patchState({
+          lastSyncAt: new Date().toISOString(),
+          lastError: result.refusedKinds?.includes('trips')
+            ? "Everything synced except trips. To sync trips too, run supabase/schema.sql again in the Supabase SQL Editor (it's safe to run again)."
+            : undefined,
+        });
         if (result.pulled > 0 || result.deletedHere > 0) await onPulledRef.current();
         return result;
       } catch (err) {

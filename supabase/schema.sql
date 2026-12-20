@@ -4,11 +4,11 @@
 -- Row-level security means every signed-in account can only see and change its own rows
 -- and photos. The public "anon"/publishable key alone can read nothing.
 
--- Each closet record (piece, outfit, diary log, style photo, style save/skip) is one row.
+-- Each closet record (piece, outfit, diary log, style photo, style save/skip, trip) is one row.
 -- Photos are kept in the "photos" bucket instead of in the row.
 create table if not exists public.wardrobe_records (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  kind text not null check (kind in ('items', 'outfits', 'diary', 'inspiration', 'styleFeedback')),
+  kind text not null check (kind in ('items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips')),
   id text not null check (char_length(id) between 1 and 200),
   -- The record without its photos. Null once the record is deleted.
   data jsonb,
@@ -23,6 +23,11 @@ create table if not exists public.wardrobe_records (
   updated_at timestamptz not null default now(),
   primary key (user_id, kind, id)
 );
+
+-- Projects set up before trips synced only allow the first five kinds: widen that.
+alter table public.wardrobe_records drop constraint if exists wardrobe_records_kind_check;
+alter table public.wardrobe_records add constraint wardrobe_records_kind_check
+  check (kind in ('items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips'));
 
 alter table public.wardrobe_records enable row level security;
 

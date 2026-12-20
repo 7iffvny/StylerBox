@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -18,7 +18,7 @@ import { generateId, toLocalDateKey } from '../lib/db';
 import { outfitSeasons } from '../lib/seasons';
 import type { StyleProfile } from '../lib/styleProfile';
 import { outfitCount, planPacking, tripFromPlan } from '../lib/packing';
-import { loadTrips, removeTrip, upsertTrip } from '../lib/trips';
+import { loadTrips, onTripsChange, removeTrip, upsertTrip } from '../lib/trips';
 import {
   MAX_TRIP_DAYS,
   addDays,
@@ -55,6 +55,8 @@ export function TripsView({ items, profile, onSaveOutfit, onSelectItem, onNotify
   const today = toLocalDateKey();
   const unit = loadWeatherPrefs().unit;
   const [trips, setTrips] = useState<Trip[]>(() => loadTrips());
+  // Trips pulled down by cloud sync show up without leaving the screen.
+  useEffect(() => onTripsChange(() => setTrips(loadTrips())), []);
   const [openId, setOpenId] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);

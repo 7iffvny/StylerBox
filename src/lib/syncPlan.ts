@@ -1,7 +1,7 @@
 // Pure helpers for cloud sync: fingerprints of records, splitting photos out, and
 // deciding what to push or pull. No network or database here, so it's easy to test.
 
-export const SYNC_KINDS = ['items', 'outfits', 'diary', 'inspiration', 'styleFeedback'] as const;
+export const SYNC_KINDS = ['items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips'] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
 
 /** Fields that hold photos. They go to cloud file storage, not the database row. */
@@ -11,6 +11,7 @@ export const PHOTO_FIELDS: Record<SyncKind, readonly string[]> = {
   diary: [],
   inspiration: ['imageDataUrl', 'thumbnailDataUrl'],
   styleFeedback: [],
+  trips: [],
 };
 
 export type SyncRecord = { id: string } & Record<string, unknown>;

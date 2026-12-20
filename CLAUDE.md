@@ -54,7 +54,7 @@ so a new model needs a new file name.
 - **Sync:** `stylerbox_sync_ledger_v1`
 - **Backup reminders:** `stylerbox_data_safety_v1`
 - **Weather:** `stylerbox_weather_v1`, `stylerbox_weather_cache_v1`, `stylerbox_weather_ideas_v1`
-- **Trips:** `stylerbox_trips_v1` (trips don't sync yet)
+- **Trips:** `stylerbox_trips_v1` (synced as kind `trips`; `onTripsChange` refreshes the Trips screen)
 - **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default)
 - **Store photos:** `stylerbox_store_photo_missed_v1` (lookups that found nothing, keyed `id|productCode|colorCode`)
 - **First run:** `stylerbox_seeded_v1`

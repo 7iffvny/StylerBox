@@ -14,8 +14,9 @@ import {
 import { clearLedger, loadLedger, photoPath, runSync, saveLedger, type RemoteRow, type SyncRemote } from './cloudSync';
 import { onDataChange } from './dataEvents';
 import { recordKey, type Ledger } from './syncPlan';
-import { makeItem } from '../test/factories';
-import type { Outfit } from '../types';
+import { makeDay, makeItem } from '../test/factories';
+import { loadTrips, removeTrip, upsertTrip } from './trips';
+import type { Outfit, Trip } from '../types';
 
 /** An in-memory cloud that behaves like the Supabase table plus bucket. */
 function fakeCloud() {
@@ -208,5 +209,94 @@ describe('runSync', () => {
     saveLedger(USER, { 'items:a': { local: 'x', remote: 'y' } });
     clearLedger();
     expect(loadLedger(USER)).toEqual({});
+  });
+
+  describe('trips', () => {
+    const trip = (overrides: Partial<Trip> = {}): Trip => ({
+      id: 'trip_tokyo',
+      destination: 'Tokyo',
+      latitude: 35.68,
+      longitude: 139.69,
+      startDate: '2027-04-01',
+      endDate: '2027-04-02',
+      occasion: 'all',
+      days: [{ date: '2027-04-01', weather: makeDay({ date: '2027-04-01' }), itemIds: ['a'] }],
+      itemIds: ['a', 'b'],
+      packedIds: [],
+      tips: ['Bring an umbrella'],
+      createdAt: '2027-03-01T00:00:00.000Z',
+      updatedAt: '2027-03-01T00:00:00.000Z',
+      ...overrides,
+    });
+
+    it('carries trips, packed ticks and deletions to another device', async () => {
+      const cloud = fakeCloud();
+      upsertTrip(trip());
+      expect((await runSync(cloud.remote, USER)).pushed).toBe(1);
+      expect(cloud.rows.get('trips:trip_tokyo')?.data?.destination).toBe('Tokyo');
+
+      // Phone: a fresh device gets the trip.
+      const laptopTrips = loadTrips();
+      const laptop = await switchDevice({ items: [], outfits: [], ledger: {} });
+      expect((await runSync(cloud.remote, USER)).pulled).toBe(1);
+      expect(loadTrips()).toEqual([trip()]);
+
+      // Tick a piece as packed on the phone.
+      upsertTrip({ ...trip(), packedIds: ['a'], updatedAt: '2027-03-02T00:00:00.000Z' });
+      expect((await runSync(cloud.remote, USER)).pushed).toBe(1);
+      const phoneTrips = loadTrips();
+      const phone = await switchDevice(laptop);
+      for (const t of laptopTrips) upsertTrip(t);
+
+      // Laptop sees the tick.
+      expect(loadTrips()[0].packedIds).toEqual([]);
+      expect((await runSync(cloud.remote, USER)).pulled).toBe(1);
+      expect(loadTrips()[0].packedIds).toEqual(['a']);
+
+      // Delete on the laptop, and the phone drops it too.
+      removeTrip('trip_tokyo');
+      expect((await runSync(cloud.remote, USER)).deletedInCloud).toBe(1);
+      await switchDevice(phone);
+      for (const t of phoneTrips) upsertTrip(t);
+      expect((await runSync(cloud.remote, USER)).deletedHere).toBe(1);
+      expect(loadTrips()).toEqual([]);
+    });
+
+    it('keeps syncing everything else when an older cloud table refuses trips', async () => {
+      const cloud = fakeCloud();
+      const upsert = cloud.remote.upsertRows.bind(cloud.remote);
+      let tripsAllowed = false;
+      cloud.remote.upsertRows = async (rows) => {
+        if (!tripsAllowed && rows.some((r) => r.kind === 'trips')) {
+          throw { code: '23514', message: 'new row violates check constraint "wardrobe_records_kind_check"' };
+        }
+        return upsert(rows);
+      };
+      const item = makeItem();
+      await saveItem(item);
+      upsertTrip(trip());
+
+      const first = await runSync(cloud.remote, USER);
+      expect(first.pushed).toBe(1);
+      expect(first.refusedKinds).toEqual(['trips']);
+      expect(cloud.rows.has(`items:${item.id}`)).toBe(true);
+      expect(loadLedger(USER)['trips:trip_tokyo']).toBeUndefined();
+
+      // After schema.sql is run again, the trip goes up.
+      tripsAllowed = true;
+      const second = await runSync(cloud.remote, USER);
+      expect(second.pushed).toBe(1);
+      expect(second.refusedKinds).toBeUndefined();
+      expect(cloud.rows.has('trips:trip_tokyo')).toBe(true);
+    });
+
+    it('still fails loudly on other errors', async () => {
+      const cloud = fakeCloud();
+      cloud.remote.upsertRows = async () => {
+        throw new Error('Failed to fetch');
+      };
+      upsertTrip(trip());
+      await expect(runSync(cloud.remote, USER)).rejects.toThrow('Failed to fetch');
+    });
   });
 });

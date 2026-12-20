@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { importTrips, loadTrips, removeTrip, upsertTrip } from './trips';
+import { importTrips, loadTrips, onTripsChange, removeTrip, upsertTrip } from './trips';
+import { onDataChange, withDataChangesMuted } from './dataEvents';
 import type { Trip } from '../types';
 import { makeDay } from '../test/factories';
 
@@ -49,5 +50,22 @@ describe('trips', () => {
 
     importTrips([makeTrip({ id: 'only' })], true);
     expect(loadTrips().map((t) => t.id)).toEqual(['only']);
+  });
+
+  it('tells listeners and cloud sync when trips change, except sync hears nothing while muted', async () => {
+    let screen = 0;
+    let sync = 0;
+    const stopScreen = onTripsChange(() => (screen += 1));
+    const stopSync = onDataChange(() => (sync += 1));
+    upsertTrip(makeTrip());
+    removeTrip('trip_a');
+    expect([screen, sync]).toEqual([2, 2]);
+    // Sync writing what it pulled down still refreshes the screen, but doesn't sync again.
+    await withDataChangesMuted(async () => {
+      upsertTrip(makeTrip());
+    });
+    expect([screen, sync]).toEqual([3, 2]);
+    stopScreen();
+    stopSync();
   });
 });

@@ -7,6 +7,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Trips sync between devices with cloud sync, packed ticks included. A cloud
+  project set up earlier needs `supabase/schema.sql` run once more; until then
+  everything else keeps syncing and Settings says what to do.
 - Pieces have a "Bought on" date. Import Order reads the order date from the
   screenshot ("Dec 04, 2024", "Order date: 11/02/2025", "Ordered on 14 June
   2025"…), skipping shipping and delivery dates. Later screenshots of the same
