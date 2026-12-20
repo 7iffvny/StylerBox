@@ -38,6 +38,8 @@ const LABEL_KIND: Record<number, PieceKind> = {
   16: 'bag',
   17: 'scarf',
 };
+/** The model's labels for bare legs. */
+const LEG_LABELS = new Set([12, 13]);
 /** Labels that mean a person is in the photo: hair, face, legs and arms. */
 const PERSON_LABELS = new Set([2, 11, 12, 13, 14, 15]);
 
@@ -138,6 +140,31 @@ export function regionsFromLabels(labels: ArrayLike<number>, w: number, h: numbe
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 
+export type BottomLength = 'short' | 'full';
+
+/**
+ * Whether bottoms in a photo are shorts or full length: bare leg showing below them means
+ * shorts. Undefined when the photo can't tell (cut off at the knee, or no legs in sight).
+ */
+export function bottomLength(labels: ArrayLike<number>, w: number, h: number, region: PieceRegion): BottomLength | undefined {
+  const span = region.x1 - region.x0 + 1;
+  const x0 = Math.max(0, region.x0 - Math.round(span * 0.15));
+  const x1 = Math.min(w - 1, region.x1 + Math.round(span * 0.15));
+  let bottomArea = 0;
+  for (let y = region.y0; y <= region.y1; y++) {
+    for (let x = region.x0; x <= region.x1; x++) if (LABEL_KIND[labels[y * w + x]] === 'bottom') bottomArea++;
+  }
+  let legBelow = 0;
+  for (let y = region.y1 - Math.round((region.y1 - region.y0) * 0.1); y < h; y++) {
+    for (let x = x0; x <= x1; x++) if (LEG_LABELS.has(labels[y * w + x])) legBelow++;
+  }
+  if (!bottomArea) return undefined;
+  if (legBelow / bottomArea >= 0.15) return 'short';
+  // Running to the photo's edge, the bottoms could still be shorts cut off by the frame.
+  if (region.y1 >= h - 2) return undefined;
+  return 'full';
+}
+
 /** Whether the label grid shows a person (face, hair, arms or legs) and not just a garment. */
 export function showsPerson(labels: ArrayLike<number>): boolean {
   let n = 0;
@@ -218,6 +245,8 @@ export interface FoundPiece {
   /** Where it is in the photo, as shares of its width and height: [x, y, w, h]. */
   box: [number, number, number, number];
   share: number;
+  /** Bottoms only: shorts or full length, when the photo shows which. */
+  length?: BottomLength;
   /** Its main colour, by name from the app's colour list. */
   color: string;
   hex: string;
@@ -503,6 +532,7 @@ export async function findPiecesInPhoto(dataUrl: string): Promise<FoundPiece[]> 
       kind: region.kind,
       box,
       share: region.share,
+      length: region.kind === 'bottom' ? bottomLength(labels, size, size, region) : undefined,
       color: colors[0] ?? findNearestColorName(hex).name,
       hex,
       colors,

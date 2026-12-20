@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem } from '../test/factories';
-import { colorDistance, colorPenalty, matchPieces, photoLikeness, recreateLook } from './lookMatch';
+import { canBe, colorDistance, colorPenalty, isShorts, matchPieces, photoLikeness, recreateLook } from './lookMatch';
 import { normalizeVec, type FoundPiece } from './lookAlike';
 
 // Looks are pretend 3-number directions: [tee-ness, chino-ness, cap-ness].
@@ -92,3 +92,25 @@ describe('colour', () => {
   });
 });
 
+
+describe('shorts and full-length bottoms', () => {
+  const shorts = makeItem({ category: 'bottoms', subcategory: 'Shorts', name: 'Cargo Shorts' });
+  const cargos = makeItem({ category: 'bottoms', subcategory: 'Trousers', name: 'Wide Cargo Pants' });
+  const shirt = makeItem({ category: 'tops', subcategory: 'Shirt', name: 'Open Collar Shirt | Short Sleeve' });
+
+  it('knows shorts by type or name, not by "short sleeve"', () => {
+    expect(isShorts(shorts)).toBe(true);
+    expect(isShorts(makeItem({ subcategory: 'Trousers', name: 'Wide Shorts' }))).toBe(true);
+    expect(isShorts(cargos)).toBe(false);
+    expect(isShorts(shirt)).toBe(false);
+  });
+
+  it('never matches shorts to full-length trousers in a photo, or the other way', () => {
+    expect(canBe(shorts, { kind: 'bottom', length: 'full' })).toBe(false);
+    expect(canBe(cargos, { kind: 'bottom', length: 'full' })).toBe(true);
+    expect(canBe(shorts, { kind: 'bottom', length: 'short' })).toBe(true);
+    expect(canBe(cargos, { kind: 'bottom', length: 'short' })).toBe(false);
+    // When the photo can't tell, either can match.
+    expect(canBe(shorts, { kind: 'bottom' })).toBe(true);
+  });
+});

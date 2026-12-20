@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { argmaxLabels, colorsFromPieces, colorsOfShades, isShadeOf, itemKind, mainShades, matchLabel, nameOfShade, normalizeVec, regionsFromLabels, showsPerson, similarity, toModelInput } from './lookAlike';
+import { argmaxLabels, bottomLength, colorsFromPieces, colorsOfShades, isShadeOf, itemKind, mainShades, matchLabel, nameOfShade, normalizeVec, regionsFromLabels, showsPerson, similarity, toModelInput } from './lookAlike';
 import { NAMED_COLORS } from './constants';
 import type { FoundPiece } from './lookAlike';
 
@@ -145,5 +145,32 @@ describe('nameOfShade', () => {
       const rgb = [1, 3, 5].map((i) => parseInt(c.hex.slice(i, i + 2), 16));
       expect(nameOfShade(rgb), c.name).toBe(c.name);
     }
+  });
+});
+
+describe('bottomLength', () => {
+  /** A 20 x 20 label grid: bottoms (6) from row y0 to y1 across columns 6-13, legs (12) below them to `legsTo`. */
+  const grid = (y0: number, y1: number, legsTo: number) => {
+    const g = new Uint8Array(400);
+    for (let y = 0; y < 20; y++) {
+      for (let x = 6; x <= 13; x++) {
+        if (y >= y0 && y <= y1) g[y * 20 + x] = 6;
+        else if (y > y1 && y <= legsTo) g[y * 20 + x] = 12;
+      }
+    }
+    return g;
+  };
+  const region = (y0: number, y1: number) => ({ kind: 'bottom' as const, x0: 6, y0, x1: 13, y1, share: 0.1 });
+
+  it('reads bare leg below the bottoms as shorts', () => {
+    expect(bottomLength(grid(8, 11, 17), 20, 20, region(8, 11))).toBe('short');
+  });
+
+  it('reads bottoms down to the ankle as full length', () => {
+    expect(bottomLength(grid(8, 17, 17), 20, 20, region(8, 17))).toBe('full');
+  });
+
+  it("can't tell when the photo cuts the bottoms off", () => {
+    expect(bottomLength(grid(8, 19, 19), 20, 20, region(8, 19))).toBeUndefined();
   });
 });

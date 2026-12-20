@@ -87,6 +87,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- My Style's "In your closet" no longer suggests shorts for a photo of full-length trousers,
+  or trousers for shorts. Photo matching now reads whether the bottoms in a photo are shorts
+  (bare leg showing below them) and only matches like with like. Photos are read again once.
+- Outfit ideas no longer show the "Your style" badge.
+
 - My Style photo colours were off: they came from the whole photo, so walls, floors and an
   app's buttons in a screenshot counted, and each piece's colour was the average of its
   pixels (a black shirt over a white tee came out grey). With photo matching on, a photo's

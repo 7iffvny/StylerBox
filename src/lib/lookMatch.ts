@@ -20,8 +20,17 @@ export interface PieceMatches {
 }
 
 /** Whether a closet piece could be the piece in the photo: tops and jackets for a top, a cap for a hat. */
-export function canBe(item: WardrobeItem, piece: Pick<FoundPiece, 'kind'>): boolean {
+/** Shorts, by type or name ("Wide Shorts"; not "Short Sleeve Shirt"). */
+export function isShorts(item: Pick<WardrobeItem, 'subcategory' | 'name'>): boolean {
+  return /\bshorts\b/i.test(item.subcategory ?? '') || /\bshorts\b/i.test(item.name ?? '');
+}
+
+export function canBe(item: WardrobeItem, piece: Pick<FoundPiece, 'kind' | 'length'>): boolean {
   if (!KIND_CATEGORIES[piece.kind].includes(item.category)) return false;
+  // Full-length trousers in a photo are never matched to shorts, nor shorts to trousers.
+  if (piece.kind === 'bottom' && piece.length) {
+    if ((piece.length === 'short') !== isShorts(item)) return false;
+  }
   return item.category !== 'accessories' || itemKind(item) === piece.kind;
 }
 

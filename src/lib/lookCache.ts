@@ -35,9 +35,9 @@ export function photoSig(dataUrl: string): string {
 /**
  * Bumped when what's read from outfit photos changes, so photos read before are read again.
  * p2: each piece's colours come from its main shades, not the average of its pixels (a black
- * shirt over a white tee averaged to grey).
+ * shirt over a white tee averaged to grey). p3: bottoms say whether they're shorts.
  */
-export const PIECES_VERSION = 'p2';
+export const PIECES_VERSION = 'p3';
 
 /** The signature an outfit photo's pieces are saved under: the version and the photo's sig. */
 export function piecesSig(dataUrl: string): string {

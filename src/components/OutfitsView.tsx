@@ -535,11 +535,6 @@ export function OutfitsView({
                         <h3 className="section-title" style={{ fontSize: 21 }}>
                           {s.title}
                         </h3>
-                        {s.fitsStyle && (
-                          <span className="badge-ai" title="Fits what My Style has learned you like">
-                            <Sparkles size={12} /> Your style
-                          </span>
-                        )}
                       </div>
 
                       <div className="row-wrap text-xs muted">
