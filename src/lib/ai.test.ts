@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AILimitError, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured, toPattern } from './ai';
+import { AILimitError, OPENAI_TIMEOUT_MS, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured, toPattern } from './ai';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { makeItem } from '../test/factories';
 
@@ -233,3 +233,26 @@ describe('toPattern', () => {
     expect(toPattern(3)).toBeUndefined();
   });
 });
+
+describe('OpenAI calls', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const settings = { ...DEFAULT_SETTINGS, aiProvider: 'openai' as const, openaiApiKey: 'sk-test-123456789' };
+
+  it('give up after a while instead of spinning forever', async () => {
+    // A request that hangs: it only ends when the call's own time limit aborts it. With no time
+    // limit there is no signal, and it would hang for good (here: the test times out).
+    const fetchMock = vi.fn().mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          if (init.signal) reject(new DOMException('timed out', 'TimeoutError'));
+        })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const call = styleTipsWithAI([makeItem()], settings);
+    await expect(call).rejects.toThrow(/took too long/);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(OPENAI_TIMEOUT_MS).toBeLessThanOrEqual(60_000);
+  });
+});
+

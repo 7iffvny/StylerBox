@@ -11,7 +11,16 @@ import {
   saveItem,
   saveOutfit,
 } from './db';
-import { loadLedger, photoPath, runSync, saveLedger, type RemoteRow, type SyncRemote } from './cloudSync';
+import {
+  isMassDelete,
+  loadLedger,
+  MassDeleteError,
+  photoPath,
+  runSync,
+  saveLedger,
+  type RemoteRow,
+  type SyncRemote,
+} from './cloudSync';
 import { onDataChange } from './dataEvents';
 import { recordKey, type Ledger } from './syncPlan';
 import { makeDay, makeItem } from '../test/factories';
@@ -294,3 +303,58 @@ describe('runSync', () => {
     });
   });
 });
+
+describe('a device that lost its closet', () => {
+  // The browser's data was cleared but its sync memory wasn't (or the database broke):
+  // every piece looks deleted here. Syncing must not delete the cloud copy without asking.
+  async function closetInCloud(n: number) {
+    const cloud = fakeCloud();
+    for (let i = 0; i < n; i++) await saveItem(makeItem({ id: `item_${i}`, name: `Tee ${i}` }));
+    await runSync(cloud.remote, USER);
+    const ledger = loadLedger(USER);
+    await clearAllItems();
+    saveLedger(USER, ledger);
+    return cloud;
+  }
+
+  it('stops before changing anything, and says how many', async () => {
+    const cloud = await closetInCloud(10);
+    const err = await runSync(cloud.remote, USER).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MassDeleteError);
+    expect(err).toMatchObject({ count: 10, inCloud: 10 });
+    expect([...cloud.rows.values()].filter((r) => !r.deleted)).toHaveLength(10);
+  });
+
+  it('brings everything back when she chooses to', async () => {
+    const cloud = await closetInCloud(10);
+    const result = await runSync(cloud.remote, USER, undefined, 'restore');
+    expect(result.pulled).toBe(10);
+    expect(await getAllItems()).toHaveLength(10);
+    // Settled: the next normal sync has nothing to do.
+    expect(await runSync(cloud.remote, USER)).toEqual({ pushed: 0, pulled: 0, deletedHere: 0, deletedInCloud: 0 });
+  });
+
+  it('deletes them in the cloud when she says so', async () => {
+    const cloud = await closetInCloud(10);
+    const result = await runSync(cloud.remote, USER, undefined, 'push');
+    expect(result.deletedInCloud).toBe(10);
+    expect([...cloud.rows.values()].filter((r) => !r.deleted)).toHaveLength(0);
+  });
+
+  it('still deletes a few pieces on its own, as usual', async () => {
+    const cloud = await closetInCloud(0);
+    for (let i = 0; i < 10; i++) await saveItem(makeItem({ id: `keep_${i}` }));
+    await runSync(cloud.remote, USER);
+    for (let i = 0; i < 3; i++) await deleteItem(`keep_${i}`);
+    expect((await runSync(cloud.remote, USER)).deletedInCloud).toBe(3);
+  });
+
+  it('asks only for a lot, and most of the cloud copy', () => {
+    expect(isMassDelete(5, 5)).toBe(false);
+    expect(isMassDelete(6, 12)).toBe(true);
+    expect(isMassDelete(6, 13)).toBe(false);
+    expect(isMassDelete(40, 98)).toBe(false);
+    expect(isMassDelete(98, 98)).toBe(true);
+  });
+});
+

@@ -212,7 +212,7 @@ export default function App() {
     })().finally(() => {
       photoCheckRunning.current = false;
     });
-  }, [loading, items]);
+  }, [loading, items, notify]);
 
   /** Swaps photos for the store's own sharp ones, reporting progress as it goes. */
   const handleFetchStorePhotos = async (

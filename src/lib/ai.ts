@@ -170,6 +170,8 @@ function extractJsonObject<T>(text: string): T {
 
 const GEMINI_TRY_NEXT = new Set([404, 429, 500, 503]);
 const GEMINI_TIMEOUT_MS = 45_000;
+/** How long to wait for OpenAI before giving up, so a hung request can't spin forever. */
+export const OPENAI_TIMEOUT_MS = 60_000;
 
 async function callGemini(
   settings: AppSettings,
@@ -231,7 +233,7 @@ export async function geminiGenerate(
       throw new Error(`Gemini error (${res.status}): ${errText.slice(0, 180)}`);
     }
     const json = await res.json();
-    // Search-grounded answers can come back split over several parts.
+    // An answer can come back split over several parts.
     const parts: Array<{ text?: string }> = json?.candidates?.[0]?.content?.parts ?? [];
     const text = parts.map((part) => part.text ?? '').join('');
     if (!text.trim()) throw new Error('Gemini returned an empty response.');
@@ -258,8 +260,10 @@ async function callOpenAI(
     });
   }
 
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
+  let res: Response;
+  try {
+    res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${settings.openaiApiKey.trim()}`,
@@ -268,9 +272,16 @@ async function callOpenAI(
       model: settings.openaiModel || 'gpt-4o-mini',
       temperature: 0.2,
       response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content }],
-    }),
-  });
+        messages: [{ role: 'user', content }],
+      }),
+      signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw Object.assign(new Error('OpenAI took too long to answer. Try again in a minute.'), { cause: err });
+    }
+    throw err;
+  }
   if (res.status === 429) {
     throw new AILimitError('OpenAI says this key is out of credit or over its limit right now.');
   }

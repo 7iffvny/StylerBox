@@ -49,13 +49,40 @@ function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_FEEDBACK, { keyPath: 'id' });
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      // A newer version of the app opened in another tab: let it upgrade, and reopen next time.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      // Don't keep a failed open: the next call tries again.
+      dbPromise = null;
+      reject(request.error);
+    };
   });
   return dbPromise;
 }
 
-function txPromise<T>(
+/** The error a failed write gives, in words; running out of storage is the likely one. */
+export function writeError(error: DOMException | null): Error & { cause?: unknown } {
+  const message =
+    error?.name === 'QuotaExceededError'
+      ? "StylerBox is out of storage on this device, so this wasn't saved. Free some space (Settings > Storage) and try again."
+      : error?.message || 'Saving failed. Please try again.';
+  // Error's own `cause` option is ES2022; the app targets ES2020.
+  return Object.assign(new Error(message), { cause: error ?? undefined });
+}
+
+/**
+ * Runs one request in its own transaction. It settles when the transaction does: a write
+ * counts as saved only once it's committed. A write the browser accepts can still fail at
+ * commit (most often when storage is full), and that has to be an error, not "saved".
+ */
+export function txPromise<T>(
   storeName: string,
   mode: IDBTransactionMode,
   fn: (store: IDBObjectStore) => IDBRequest<T>
@@ -64,13 +91,13 @@ function txPromise<T>(
     (db) =>
       new Promise<T>((resolve, reject) => {
         const tx = db.transaction(storeName, mode);
-        const store = tx.objectStore(storeName);
-        const req = fn(store);
-        req.onsuccess = () => {
+        const req = fn(tx.objectStore(storeName));
+        tx.oncomplete = () => {
           if (mode === 'readwrite') emitDataChange();
           resolve(req.result);
         };
-        req.onerror = () => reject(req.error);
+        // onerror runs first for a failed request; onabort catches a failed commit too.
+        tx.onabort = () => reject(writeError(tx.error ?? req.error));
       })
   );
 }

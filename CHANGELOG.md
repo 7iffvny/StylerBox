@@ -66,6 +66,16 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- A save that the browser accepted but couldn't commit (most often when storage is full) was
+  shown as saved. Saves now wait until they're committed, and a full disk says so plainly
+  ("StylerBox is out of storage on this device…") instead of losing the piece quietly.
+- Cloud sync no longer deletes most of your cloud copy without asking. If this device is
+  suddenly missing half or more of what's in the cloud (6 or more things), sync pauses and
+  Settings > Cloud sync asks whether to bring them back or delete them there too.
+- An OpenAI request that hangs now gives up after a minute instead of spinning forever.
+- Lint now checks React hooks (rules of hooks, missing effect dependencies) and list keys,
+  and fails the build on them.
+
 - American Eagle order PDFs: the arrival dates ("November 13 - November 14") no longer end up
   in the first piece's name; a size "S" read as "§" is S again; store colours like Chocolate,
   Sandalwood, Dark Indigo Wash and Light Vintage pick the right colour; and the store is named

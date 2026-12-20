@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onDataChange } from '../lib/dataEvents';
-import { runSync, type SyncResult } from '../lib/cloudSync';
+import { MassDeleteError, runSync, type CloudDeletes, type SyncResult } from '../lib/cloudSync';
 import {
   activeConfig,
   builtInConfig,
@@ -35,6 +35,10 @@ export interface CloudSync {
   lastSyncAt?: string;
   lastError?: string;
   progress?: { done: number; total: number };
+  /** Set when sync stopped because it would delete most of the cloud copy; it waits for her choice. */
+  massDelete?: { count: number; inCloud: number };
+  /** Her choice: bring the missing things back from the cloud, or delete them there too. */
+  resolveMassDelete(choice: 'restore' | 'push'): Promise<SyncResult | null>;
   saveConfig(config: CloudConfig | undefined): void;
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<void>;
@@ -54,7 +58,13 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
   const [syncing, setSyncing] = useState(false);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
-  const config = activeConfig(state);
+  const [massDelete, setMassDelete] = useState<{ count: number; inCloud: number }>();
+  // One config object for as long as the project stays the same, so effects and syncNow
+  // don't start over every time something else in the cloud state changes.
+  const live = activeConfig(state);
+  const url = live?.url;
+  const anonKey = live?.anonKey;
+  const config = useMemo<CloudConfig | undefined>(() => (url && anonKey ? { url, anonKey } : undefined), [url, anonKey]);
   const running = useRef<Promise<SyncResult | null> | null>(null);
   const again = useRef(false);
   const onPulledRef = useRef(onPulled);
@@ -90,9 +100,9 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
       active = false;
       unsubscribe?.();
     };
-  }, [config?.url, config?.anonKey, patchState]);
+  }, [config, patchState]);
 
-  const syncNow = useCallback(async (): Promise<SyncResult | null> => {
+  const syncNow = useCallback(async (deletes: CloudDeletes = 'ask'): Promise<SyncResult | null> => {
     if (!config || !user) return null;
     if (running.current) {
       again.current = true;
@@ -102,9 +112,13 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
       setSyncing(true);
       try {
         const supabase = await getClient(config);
-        const result = await runSync(supabaseRemote(supabase, user.id), user.id, (done, total) =>
-          setProgress({ done, total })
+        const result = await runSync(
+          supabaseRemote(supabase, user.id),
+          user.id,
+          (done, total) => setProgress({ done, total }),
+          deletes
         );
+        setMassDelete(undefined);
         patchState({
           lastSyncAt: new Date().toISOString(),
           lastError: result.refusedKinds?.includes('trips')
@@ -114,7 +128,8 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
         if (result.pulled > 0 || result.deletedHere > 0) await onPulledRef.current();
         return result;
       } catch (err) {
-        patchState({ lastError: friendlyError(err) });
+        if (err instanceof MassDeleteError) setMassDelete({ count: err.count, inCloud: err.inCloud });
+        patchState({ lastError: err instanceof MassDeleteError ? err.message : friendlyError(err) });
         return null;
       } finally {
         setSyncing(false);
@@ -185,6 +200,8 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
     lastSyncAt: state.lastSyncAt,
     lastError: state.lastError,
     progress,
+    massDelete,
+    resolveMassDelete: (choice) => syncNow(choice),
     saveConfig: (next) => patchState({ config: next, lastError: undefined }),
     async sendCode(email) {
       if (!config) throw new Error('Set up your Supabase project first.');
