@@ -136,24 +136,11 @@ export default function App() {
     let active = true;
     async function boot() {
       try {
-        let [loadedItems, loadedOutfits, loadedDiary] = await Promise.all([
+        const [loadedItems, loadedOutfits, loadedDiary] = await Promise.all([
           getAllItems(),
           getAllOutfits(),
           getAllDiaryEntries(),
         ]);
-        // Automatically remove legacy sample wardrobe entries if present
-        const sampleItems = loadedItems.filter((it) => it.id.startsWith('seed_'));
-        const sampleOutfits = loadedOutfits.filter((o) =>
-          o.id.startsWith('outfit_seed_')
-        );
-        if (sampleItems.length > 0 || sampleOutfits.length > 0) {
-          for (const it of sampleItems) await dbDeleteItem(it.id);
-          for (const o of sampleOutfits) await dbDeleteOutfit(o.id);
-          loadedItems = loadedItems.filter((it) => !it.id.startsWith('seed_'));
-          loadedOutfits = loadedOutfits.filter(
-            (o) => !o.id.startsWith('outfit_seed_')
-          );
-        }
         if (active) {
           setItems(loadedItems);
           setOutfits(loadedOutfits);
