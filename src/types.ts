@@ -65,6 +65,11 @@ export interface WardrobeItem {
   colorCode?: string;
   /** The store's stock-keeping unit for this exact colour and size. */
   sku?: string;
+  /**
+   * The name of the store's own photo of this colour, when it can't be worked out from the
+   * codes: Abercrombie's "KIC_118-5127-00264-336", read off the product page.
+   */
+  storeImageId?: string;
   imageDataUrl: string;
   thumbnailDataUrl: string;
   /** The photo as it was taken, kept when the background has been removed so it can be put back. */

@@ -36,7 +36,7 @@ interface WardrobeViewProps {
   onSelectItem: (item: WardrobeItem) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
   onReguessSeasons: (items: WardrobeItem[]) => Promise<void>;
-  /** Uniqlo pieces with small, blurry photos that the store's own photo can replace. */
+  /** Pieces with small, blurry photos that the store's own photo can replace. */
   smallStorePhotos?: WardrobeItem[];
   onFetchStorePhotos?: (
     items: WardrobeItem[],
@@ -182,7 +182,7 @@ export function WardrobeView({
             <span className="text-sm">
               {photoProgress ? (
                 <>
-                  Getting Uniqlo's photos… {photoProgress.done} of {photoProgress.total} done
+                  Getting store photos… {photoProgress.done} of {photoProgress.total} done
                 </>
               ) : photoResult ? (
                 <>
@@ -194,8 +194,8 @@ export function WardrobeView({
                   )}
                   {photoResult.missing.length > 0 && (
                     <>
-                      Uniqlo has no photo for {photoResult.missing.length}:{' '}
-                      {photoResult.missing.map((i) => i.name).join(', ')}. Their Product ID may be
+                      No store photo found for {photoResult.missing.length}:{' '}
+                      {photoResult.missing.map((i) => i.name).join(', ')}. A Uniqlo Product ID may be
                       old or mistyped; fixing it in Edit Details lets you try again.{' '}
                     </>
                   )}
@@ -209,9 +209,9 @@ export function WardrobeView({
                 </>
               ) : (
                 <>
-                  {smallStorePhotos.length === 1 ? '1 Uniqlo piece has' : `${smallStorePhotos.length} Uniqlo pieces have`} a
-                  small, blurry or cut-off photo. Swap in Uniqlo's own sharp photo, found by
-                  Product ID and Color Code. It replaces the old photo to save space.
+                  {smallStorePhotos.length === 1 ? '1 piece has' : `${smallStorePhotos.length} pieces have`} a
+                  small, blurry or cut-off photo. Swap in the store's own sharp photo. It replaces
+                  the old photo to save space.
                 </>
               )}
             </span>

@@ -14,13 +14,23 @@ vi.mock('./vision', () => ({
   }),
 }));
 
-const { findSmallStorePhotos, isStoreShaped, trimItemPhoto } = await import('./photoRepair');
+const { canFetchStorePhoto, findSmallStorePhotos, isStoreShaped, trimItemPhoto } = await import('./photoRepair');
 
 const uniqlo = (overrides = {}) =>
   makeItem({
     brand: 'Uniqlo',
     productCode: '475759',
     colorCode: '09',
+    imageDataUrl: 'data:image/jpeg;base64,photo',
+    ...overrides,
+  });
+
+const anf = (overrides = {}) =>
+  makeItem({
+    brand: 'Abercrombie & Fitch',
+    productCode: '118-293-00264',
+    colorCode: '336',
+    storeImageId: 'KIC_118-5127-00264-336',
     imageDataUrl: 'data:image/jpeg;base64,photo',
     ...overrides,
   });
@@ -89,3 +99,26 @@ describe('findSmallStorePhotos', () => {
     expect(await findSmallStorePhotos([uniqlo()])).toHaveLength(1);
   });
 });
+
+describe('Abercrombie store photos', () => {
+  it('can be fetched only once the photo id is saved', () => {
+    expect(canFetchStorePhoto(anf())).toBe(true);
+    expect(canFetchStorePhoto(anf({ storeImageId: undefined }))).toBe(false);
+    expect(canFetchStorePhoto(anf({ storeImageId: '118-293-00264-336' }))).toBe(false);
+  });
+
+  it('offers a small crop from an order', async () => {
+    photo.width = 150;
+    photo.height = 160;
+    expect(await findSmallStorePhotos([anf()])).toHaveLength(1);
+  });
+
+  it("leaves its whole 4:5 store photo alone, and doesn't trim its grey backdrop", async () => {
+    photo.width = 1000;
+    photo.height = 1250;
+    photo.trimBox = { x: 40, y: 40, w: 920, h: 1170 };
+    expect(await findSmallStorePhotos([anf()])).toHaveLength(0);
+    expect(await trimItemPhoto(anf())).toBeNull();
+  });
+});
+

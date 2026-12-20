@@ -168,7 +168,8 @@ export default function App() {
   }, []);
 
   // Once, after loading: trim the white strips left around photos cut from order
-  // screenshots. Then look for Uniqlo pieces whose photo is small enough to look blurry.
+  // screenshots. Then look for pieces whose photo is small enough to look blurry and that
+  // have a store photo to swap in (Uniqlo by codes, Abercrombie by saved photo id).
   const [smallStorePhotos, setSmallStorePhotos] = useState<WardrobeItem[]>([]);
   const photoCheckRunning = useRef(false);
   const smallPhotosFound = useRef(false);

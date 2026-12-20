@@ -162,7 +162,7 @@ export function ItemDetailModal({
                       className="btn btn-secondary btn-sm"
                       onClick={getStorePhoto}
                       disabled={fetchingStore || cleaning}
-                      title="Swap in the store's own sharp photo, found by Product ID and Color Code"
+                      title="Swap in the store's own sharp photo"
                     >
                       {fetchingStore ? <Loader2 size={14} className="spin" /> : <ImageUp size={14} />}
                       Store photo
