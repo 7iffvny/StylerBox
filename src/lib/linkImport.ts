@@ -217,9 +217,35 @@ export async function fetchImageAsDataUrl(imageUrl: string): Promise<string | nu
   return (await fetchImage(proxied)) ?? (await fetchImage(proxied));
 }
 
+/** Why a link came back without a photo. */
+export type PhotoMiss = 'blocked' | 'limit' | 'notFound';
+
 export interface ImportedLink {
   product: OnlineProductResult;
   imageDataUrl: string | null;
+  /** Set when there's no photo, so the app can say why. */
+  photoMiss?: PhotoMiss;
+}
+
+/**
+ * Stores whose pages sit behind a bot check that the free link reader can't get past (it asks
+ * for its paid plan). Asking it anyway only uses up the day's free lookups.
+ */
+const BLOCKED_STORE = /(^|\.)(abercrombie\.com|hollisterco\.com)$/i;
+
+export function isBlockedStore(url: URL): boolean {
+  return BLOCKED_STORE.test(url.hostname);
+}
+
+/** What to tell her when a link brought no photo. */
+export function photoMissMessage(miss: PhotoMiss | undefined, brand = 'This store'): string {
+  if (miss === 'blocked') {
+    return `${brand}'s site blocks link readers, so the photo can't come from the link. Add the piece and upload a photo with Replace.`;
+  }
+  if (miss === 'limit') {
+    return "The free link reader is used up for today, so the photo couldn't be fetched. Try the link again tomorrow, or add the piece and upload a photo with Replace.";
+  }
+  return "Couldn't find a photo on that page. Add the piece and upload a photo with Replace.";
 }
 
 /** Throws only for a link that isn't a web address; anything else comes back with what could be found. */
@@ -237,7 +263,8 @@ export async function importProductLink(raw: string): Promise<ImportedLink> {
   }
 
   const brand = brandFromUrl(url);
-  const preview = await fetchLinkPreview(url.toString());
+  const blocked = isBlockedStore(url);
+  const preview = blocked ? null : await fetchLinkPreview(url.toString());
   const title =
     (preview?.title && cleanProductTitle(preview.title, brand, preview.publisher)) ||
     titleFromSlug(url) ||
@@ -247,6 +274,15 @@ export async function importProductLink(raw: string): Promise<ImportedLink> {
   const imageUrl =
     exact?.url ?? (uniqlo?.colorCode ? uniqloImageUrl(uniqlo) : preview?.imageUrl || (uniqlo ? uniqloImageUrl(uniqlo) : undefined));
   const guessed = guessCategoryAndSub(title.replace(/^kids\s+/i, ''));
+  const imageDataUrl =
+    exact?.dataUrl ?? (imageUrl && !uniqlo?.colorCode ? await fetchImageAsDataUrl(imageUrl) : null);
+  const photoMiss: PhotoMiss | undefined = imageDataUrl
+    ? undefined
+    : blocked
+      ? 'blocked'
+      : linkPreviewLimitReached()
+        ? 'limit'
+        : 'notFound';
 
   return {
     product: {
@@ -262,6 +298,7 @@ export async function importProductLink(raw: string): Promise<ImportedLink> {
       productCode: uniqlo?.productCode,
       colorCode: uniqlo?.colorCode,
     },
-    imageDataUrl: exact?.dataUrl ?? (imageUrl && !uniqlo?.colorCode ? await fetchImageAsDataUrl(imageUrl) : null),
+    imageDataUrl,
+    photoMiss,
   };
 }

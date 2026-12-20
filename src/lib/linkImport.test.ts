@@ -5,6 +5,8 @@ import {
   fetchImageAsDataUrl,
   findUniqloPhoto,
   importProductLink,
+  photoMissMessage,
+  resetLinkPreviewLimit,
   proxiedImageUrl,
   titleFromSlug,
   uniqloCodesFromUrl,
@@ -112,6 +114,27 @@ describe('importProductLink', () => {
     expect(imageDataUrl).toBeNull();
   });
 
+  it("says the free reader is used up when that's why there's no photo", async () => {
+    resetLinkPreviewLimit();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })));
+    const { imageDataUrl, photoMiss } = await importProductLink('https://www.zara.com/us/en/textured-t-shirt-p01165400.html');
+    expect(imageDataUrl).toBeNull();
+    expect(photoMiss).toBe('limit');
+    resetLinkPreviewLimit();
+  });
+
+  it("doesn't spend a free lookup on Abercrombie, whose pages block link readers", async () => {
+    const fetchMock = vi.fn(async () => new Response('nope', { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { product, imageDataUrl, photoMiss } = await importProductLink(
+      'https://www.abercrombie.com/shop/us/p/ypb-neoknit-max-full-zip-hoodie-58954820?faceout=model&seq=08&gridProductPosition=1'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(imageDataUrl).toBeNull();
+    expect(photoMiss).toBe('blocked');
+    expect(product.title).toBe('Ypb Neoknit Max Full Zip Hoodie');
+  });
+
   it('rejects things that are not web links', async () => {
     await expect(importProductLink('not a link')).rejects.toThrow();
     await expect(importProductLink('javascript:alert(1)')).rejects.toThrow();
@@ -188,3 +211,14 @@ describe('link preview daily limit', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('photoMissMessage', () => {
+  it('names the store that blocks link readers', () => {
+    expect(photoMissMessage('blocked', 'Abercrombie & Fitch')).toContain("Abercrombie & Fitch's site blocks link readers");
+  });
+
+  it('says when the free lookups ran out for the day', () => {
+    expect(photoMissMessage('limit')).toContain('used up for today');
+  });
+});
+

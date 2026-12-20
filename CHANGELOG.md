@@ -7,6 +7,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Add from Link says why a link brought no photo: the store blocks link readers
+  (Abercrombie, Hollister), the free link reader is used up for the day, or the page
+  had none. Then it offers to add the piece without a photo, instead of quietly
+  opening an empty one. Abercrombie and Hollister links no longer spend a free lookup.
 - "Get sharp photos" and the Store photo button work for Abercrombie & Fitch pieces
   too, once a piece has its store photo id (`storeImageId`, like
   `KIC_118-5127-00264-336`). The photo comes from Abercrombie's open image server

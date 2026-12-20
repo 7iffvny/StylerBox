@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link2, Loader2, X } from 'lucide-react';
 import type { OnlineProductResult } from '../types';
-import { importProductLink } from '../lib/linkImport';
+import { importProductLink, photoMissMessage } from '../lib/linkImport';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface AddFromLinkModalProps {
@@ -15,16 +15,20 @@ export function AddFromLinkModal({ onSelectProduct, onClose }: AddFromLinkModalP
   const [productUrl, setProductUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A link that came back without a photo: why, and the piece to add anyway. */
+  const [noPhoto, setNoPhoto] = useState<{ product: OnlineProductResult; message: string } | null>(null);
 
   const handleImport = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = productUrl.trim();
     if (!raw) return;
     setError(null);
+    setNoPhoto(null);
     setLoading(true);
     try {
-      const { product, imageDataUrl } = await importProductLink(raw);
-      onSelectProduct(product, imageDataUrl);
+      const { product, imageDataUrl, photoMiss } = await importProductLink(raw);
+      if (imageDataUrl) onSelectProduct(product, imageDataUrl);
+      else setNoPhoto({ product, message: photoMissMessage(photoMiss, product.brand) });
     } catch {
       setError('Please paste a valid product link starting with https://');
     } finally {
@@ -68,6 +72,21 @@ export function AddFromLinkModal({ onSelectProduct, onClose }: AddFromLinkModalP
             </button>
           </div>
           {error && <div className="alert-banner error text-xs">{error}</div>}
+          {noPhoto && (
+            <div className="stack-sm">
+              <div className="alert-banner text-xs" role="status">
+                {noPhoto.message}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => onSelectProduct(noPhoto.product, null)}
+              >
+                Add it without a photo
+              </button>
+            </div>
+          )}
           <span className="text-xs muted">
             Brings in the name, photo and product codes from most store links, including Uniqlo. Shopify stores also
             give the price and SKUs.

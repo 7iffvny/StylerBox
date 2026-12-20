@@ -46,7 +46,7 @@ import { CameraCapture } from './CameraCapture';
 import { normalizeSize } from '../lib/orderParse';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { usePasteListener } from '../hooks/usePasteListener';
-import { findUniqloPhoto, importProductLink, isUniqlo, uniqloProductUrl } from '../lib/linkImport';
+import { findUniqloPhoto, importProductLink, isUniqlo, photoMissMessage, uniqloProductUrl } from '../lib/linkImport';
 import { skuForSize } from '../lib/productCodes';
 import { cleanPhoto, loadAutoClean, saveAutoClean } from '../lib/backgroundRemoval';
 
@@ -403,7 +403,7 @@ export function AddItemModal({
       const code = productCode.trim();
       const uniqloByCode = isUniqlo(brand) && /^\d{6}$/.test(code);
       const url = purchaseUrl.trim() || (uniqloByCode ? uniqloProductUrl(code, colorCode.trim() || undefined) : '');
-      const { product, imageDataUrl: found } = await importProductLink(url);
+      const { product, imageDataUrl: found, photoMiss } = await importProductLink(url);
       // An exact Uniqlo colour photo from the codes wins over the page's default photo.
       const exact =
         uniqloByCode && colorCode.trim()
@@ -429,7 +429,7 @@ export function AddItemModal({
       setLookupMessage(
         photo
           ? 'Photo and details filled in from the store.'
-          : "Couldn't get a photo from that link. You can upload one with Replace, or try again later."
+          : photoMissMessage(photoMiss, product.brand)
       );
     } catch {
       setLookupMessage('That link doesn\'t look right. Paste the full product link starting with https://');
