@@ -94,10 +94,19 @@ async function networkFirstWithShellFallback(request) {
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
-  if (cached) return cached;
+  if (cached && !isPageInstead(cached)) return cached;
   const response = await fetch(request);
-  if (response.ok) cache.put(request, response.clone());
+  if (response.ok && !isPageInstead(response)) cache.put(request, response.clone());
   return response;
+}
+
+/**
+ * A host that answers a missing file with the app's page and a 200 (instead of a 404) would
+ * have that page kept as the script for good, and the feature that loads it would stay broken
+ * even after the file came back. Scripts, styles and models are never HTML.
+ */
+function isPageInstead(response) {
+  return (response.headers.get('content-type') || '').includes('text/html');
 }
 
 async function staleWhileRevalidate(request, cacheName) {

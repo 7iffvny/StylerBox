@@ -38,4 +38,30 @@ describe('service worker', () => {
       credentials: 'same-origin',
     });
   });
+
+  it("doesn't keep the app's page as a script when a missing file is answered with it", async () => {
+    // Some hosts send the page with a 200 for a file that isn't there (yet).
+    let serverHasFile = false;
+    const { listeners, fetchMock } = loadWorker(async () =>
+      serverHasFile
+        ? new Response('export const pdf = 1;', { headers: { 'content-type': 'text/javascript' } })
+        : new Response('<html>app</html>', { headers: { 'content-type': 'text/html' } })
+    );
+    const get = async () => {
+      let responded: Promise<Response> | undefined;
+      listeners.fetch({
+        request: { method: 'GET', mode: 'cors', url: 'https://7iffvny.github.io/StylerBox/assets/pdf-abc.js' },
+        respondWith: (p: Promise<Response>) => (responded = p),
+      });
+      return (await responded!).text();
+    };
+    expect(await get()).toBe('<html>app</html>');
+    serverHasFile = true;
+    // The file is back: it's fetched again, not served from a kept copy of the page.
+    expect(await get()).toBe('export const pdf = 1;');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // And now the real file is kept.
+    expect(await get()).toBe('export const pdf = 1;');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

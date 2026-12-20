@@ -75,6 +75,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- After a new version goes live, an app that was already open no longer breaks when it
+  needs a part it hadn't loaded yet (Import Order just closed). It reloads into the new
+  version once instead; nothing saved is lost. The offline cache also never keeps a page in
+  place of a script, so a part that went missing for a moment can't stay broken.
+
 - A save that the browser accepted but couldn't commit (most often when storage is full) was
   shown as saved. Saves now wait until they're committed, and a full disk says so plainly
   ("StylerBox is out of storage on this device…") instead of losing the piece quietly.
