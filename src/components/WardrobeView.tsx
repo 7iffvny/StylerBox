@@ -4,6 +4,7 @@ import {
   FileText,
   Heart,
   Plus,
+  Link2,
   Search,
   Shirt,
   Sparkles,
@@ -26,7 +27,7 @@ interface WardrobeViewProps {
   items: WardrobeItem[];
   outfitCount: number;
   onAddClick: () => void;
-  onFindOnlineClick: () => void;
+  onAddFromLinkClick: () => void;
   onImportOrderClick: () => void;
   onSelectItem: (item: WardrobeItem) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
@@ -39,7 +40,7 @@ export function WardrobeView({
   items,
   outfitCount,
   onAddClick,
-  onFindOnlineClick,
+  onAddFromLinkClick,
   onImportOrderClick,
   onSelectItem,
   onToggleFavorite,
@@ -115,8 +116,8 @@ export function WardrobeView({
           </p>
         </div>
         <div className="row-wrap">
-          <button className="btn btn-secondary" onClick={onFindOnlineClick}>
-            <Search size={16} /> Find Clothes
+          <button className="btn btn-secondary" onClick={onAddFromLinkClick}>
+            <Link2 size={16} /> Add from Link
           </button>
           <button className="btn btn-secondary" onClick={onImportOrderClick}>
             <FileText size={16} /> Import Order
@@ -291,8 +292,8 @@ export function WardrobeView({
               <button className="btn btn-primary" onClick={onAddClick}>
                 <Plus size={16} /> Snap / Upload Photo
               </button>
-              <button className="btn btn-secondary" onClick={onFindOnlineClick}>
-                <Search size={16} /> Find Clothes
+              <button className="btn btn-secondary" onClick={onAddFromLinkClick}>
+                <Link2 size={16} /> Add from Link
               </button>
             </div>
           ) : (

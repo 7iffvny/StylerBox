@@ -5,7 +5,6 @@ import {
   POPULAR_BRANDS,
   tryFetchShopifyProduct,
 } from './catalogSearch';
-import { SHOP_STORES } from './shopSearch';
 import { blobToDataUrl } from './vision';
 
 /**
@@ -43,9 +42,7 @@ function hostOf(url: URL): string {
 /** Store name for a link: a known brand or store, else the site name ("thereformation.com" → "Thereformation"). */
 export function brandFromUrl(url: URL): string {
   const host = hostOf(url);
-  const known =
-    POPULAR_BRANDS.find((b) => host.endsWith(b.domain.replace(/^www\d?\./, '')))?.name ||
-    SHOP_STORES.find((s) => host.endsWith(s.domain.replace(/^www\d?\./, '')))?.name;
+  const known = POPULAR_BRANDS.find((b) => host.endsWith(b.domain.replace(/^www\d?\./, '')))?.name;
   if (known) return known;
   const parts = host.split('.');
   const site = parts.length > 1 ? parts[parts.length - 2] : parts[0];

@@ -29,3 +29,29 @@ export function formatProductCodes(item: { productCode?: string; colorCode?: str
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
+
+/** Variants that carry a SKU, labelled by their size/colour title ("Default Title" becomes ""). */
+export function toVariants(list: Array<{ sku?: string | null; title?: string | null }> | undefined): ProductVariant[] {
+  return (list ?? [])
+    .filter((v) => v.sku && v.sku.trim())
+    .map((v) => ({
+      label: v.title && v.title !== 'Default Title' ? v.title.trim() : '',
+      sku: String(v.sku).trim(),
+    }));
+}
+
+/**
+ * A product's style number. Many stores build SKUs as "<style>-<size>", e.g. "139696-1277719",
+ * so a shared prefix ending at a dash is the style. Otherwise falls back to the store's product id.
+ */
+export function productCodeFrom(variants: ProductVariant[], fallbackId?: string | number | null): string | undefined {
+  const skus = variants.map((v) => v.sku);
+  if (skus.length > 0) {
+    const first = skus[0];
+    const shared = skus.every((s) => s.includes('-')) ? first.slice(0, first.lastIndexOf('-')) : '';
+    if (shared.length >= 4 && skus.every((s) => s.startsWith(`${shared}-`))) return shared;
+    if (skus.length === 1) return first;
+  }
+  const id = fallbackId == null ? '' : String(fallbackId).replace(/^gid:\/\/shopify\/Product\//, '');
+  return id || undefined;
+}

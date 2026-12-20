@@ -53,7 +53,7 @@ import { SettingsView } from './components/SettingsView';
 import { AddItemModal } from './components/AddItemModal';
 import { withGuessedSeasons } from './lib/seasons';
 import { ImportOrderModal } from './components/ImportOrderModal';
-import { FindOnlineModal } from './components/FindOnlineModal';
+import { AddFromLinkModal } from './components/AddFromLinkModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { BackupReminderBanner } from './components/BackupReminderBanner';
 import { useCloudSync } from './hooks/useCloudSync';
@@ -87,7 +87,7 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showFindModal, setShowFindModal] = useState(false);
+  const [showLinkModal, setShowLinkModal] = useState(false);
   const [showImportOrder, setShowImportOrder] = useState(false);
   const [editItem, setEditItem] = useState<WardrobeItem | null>(null);
   const [prefillImage, setPrefillImage] = useState<string | null>(null);
@@ -391,7 +391,7 @@ export default function App() {
     product: OnlineProductResult,
     imgDataUrl: string | null
   ) => {
-    setShowFindModal(false);
+    setShowLinkModal(false);
     setEditItem(null);
     setPrefillImage(imgDataUrl);
     setPrefillName(product.title);
@@ -467,7 +467,7 @@ export default function App() {
             items={items}
             outfitCount={outfits.length}
             onAddClick={() => openAddNew()}
-            onFindOnlineClick={() => setShowFindModal(true)}
+            onAddFromLinkClick={() => setShowLinkModal(true)}
             onImportOrderClick={() => setShowImportOrder(true)}
             onSelectItem={setSelectedItem}
             onToggleFavorite={handleToggleFavorite}
@@ -535,10 +535,10 @@ export default function App() {
         ))}
       </nav>
 
-      {showFindModal && (
-        <FindOnlineModal
+      {showLinkModal && (
+        <AddFromLinkModal
           onSelectProduct={handleSelectOnlineProduct}
-          onClose={() => setShowFindModal(false)}
+          onClose={() => setShowLinkModal(false)}
         />
       )}
 

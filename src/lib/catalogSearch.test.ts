@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildSearchLinks,
   extractColorsFromText,
   guessCategoryAndSub,
   parsePrice,
@@ -48,20 +47,5 @@ describe('parsePrice', () => {
     [Number.NaN, undefined],
   ])('parses %s as %s', (raw, expected) => {
     expect(parsePrice(raw)).toBe(expected);
-  });
-});
-
-describe('buildSearchLinks', () => {
-  it('always offers Google Shopping and Images', () => {
-    const labels = buildSearchLinks('', 'linen shirt').map((l) => l.label);
-    expect(labels).toEqual(['Google Shopping', 'Google Images']);
-  });
-
-  it('adds a brand site search for a known brand', () => {
-    const links = buildSearchLinks('zara', 'linen shirt');
-    expect(links[links.length - 1]).toEqual({
-      label: 'Zara Site',
-      url: 'https://www.google.com/search?q=site:zara.com+linen%20shirt',
-    });
   });
 });

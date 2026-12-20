@@ -42,7 +42,7 @@ The site is served from a subfolder (`/StylerBox/`), which is why `vite.config.t
   - clothes search: the brand stores (`shopSearch.ts`), result filters (`shopFilters.ts`), text helpers and brand list (`catalogSearch.ts`);
   - product links and codes (`linkImport.ts`, `productCodes.ts`);
   - order screenshots: reading the text (`orderOcr.ts`), turning it into pieces (`orderParse.ts`), spotting pieces you already own (`orderMatch.ts`).
-- `src/hooks/` — reusable hooks (modal behaviour, store search).
+- `src/hooks/` — reusable hooks (modal behaviour and more).
 - `src/test/` — test setup and helpers (`factories.ts` makes test wardrobe items).
 - `public/` — icons, web manifest, and the offline service worker (`sw.js`).
 - `design/` — the icon generator script.

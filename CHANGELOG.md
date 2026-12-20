@@ -126,6 +126,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Removed
 
+- Find Clothes store search (most wanted brands aren't Shopify stores,
+  so it couldn't search them). The button is now "Add from Link": paste a
+  product link from any store, Uniqlo included, to bring in the name, photo and
+  product codes. "Fill in photo & details" and Import Order are unchanged, and
+  saved pieces and backups are unaffected.
 - The Serper key setting, since it's a paid service. A key saved before is
   cleared the next time settings are saved. Backups are unaffected.
 - Unused and duplicated code left over from earlier changes.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatProductCodes, skuForSize } from './productCodes';
+import { formatProductCodes, productCodeFrom, skuForSize, toVariants } from './productCodes';
 
 const variants = [
   { label: 'S', sku: '139696-1' },
@@ -26,4 +26,29 @@ describe('formatProductCodes', () => {
     expect(formatProductCodes({ productCode: '482942', colorCode: '57' })).toBe('Product ID 482942 · Color 57');
     expect(formatProductCodes({})).toBeNull();
   });
+});
+
+describe('product codes from Shopify', () => {
+  it('keeps variants that have a SKU', () => {
+    expect(
+      toVariants([
+        { sku: '139696-1', title: 'S' },
+        { sku: '', title: 'M' },
+        { sku: 'ONE', title: 'Default Title' },
+      ])
+    ).toEqual([
+      { label: 'S', sku: '139696-1' },
+      { label: '', sku: 'ONE' },
+    ]);
+  });
+
+  it('uses a shared SKU prefix as the style number', () => {
+    expect(productCodeFrom([{ label: 'S', sku: '139696-1277719' }, { label: 'M', sku: '139696-1277720' }])).toBe('139696');
+  });
+
+  it('falls back to the store product id', () => {
+    expect(productCodeFrom([{ label: 'S', sku: '52114915' }, { label: 'M', sku: '52114913' }], 'gid://shopify/Product/374624945')).toBe('374624945');
+    expect(productCodeFrom([], null)).toBeUndefined();
+  });
+
 });

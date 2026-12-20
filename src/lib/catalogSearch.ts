@@ -1,6 +1,6 @@
 import type { Category, OnlineProductResult } from '../types';
 import { NAMED_COLORS } from './constants';
-import { productCodeFrom, toVariants } from './shopSearch';
+import { productCodeFrom, toVariants } from './productCodes';
 
 export interface BrandEntry {
   name: string;
@@ -136,37 +136,6 @@ export function parsePrice(raw: unknown): number | undefined {
     if (match) return Math.round(Number(match[1]));
   }
   return undefined;
-}
-
-export function buildSearchLinks(brand: string, query: string): Array<{
-  label: string;
-  url: string;
-}> {
-  const fullQuery = [brand.trim(), query.trim()].filter(Boolean).join(' ');
-  const enc = encodeURIComponent(fullQuery);
-  const matchedBrand = POPULAR_BRANDS.find(
-    (b) => b.name.toLowerCase() === brand.trim().toLowerCase()
-  );
-
-  const links = [
-    {
-      label: 'Google Shopping',
-      url: `https://www.google.com/search?tbm=shop&q=${enc}`,
-    },
-    {
-      label: 'Google Images',
-      url: `https://www.google.com/search?tbm=isch&q=${enc}`,
-    },
-  ];
-  if (matchedBrand) {
-    links.push({
-      label: `${matchedBrand.name} Site`,
-      url: `https://www.google.com/search?q=site:${encodeURIComponent(
-        matchedBrand.domain
-      )}+${encodeURIComponent(query.trim() || brand.trim())}`,
-    });
-  }
-  return links;
 }
 
 export async function tryFetchShopifyProduct(
