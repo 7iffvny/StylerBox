@@ -19,6 +19,7 @@ import {
   splitSideBySide,
   readField,
   readVariantLine,
+  sizeWithoutColor,
   splitColor,
   stripStoreNotices,
   type OcrLine,
@@ -290,6 +291,45 @@ describe("other stores' layouts", () => {
       category: 'accessories',
       subcategory: 'Hat',
     });
+  });
+
+  it("reads Abercrombie's order email, with the price after the number and the colour before the size", () => {
+    const items = parseOrderLines(
+      asLines([
+        "Men's",
+        'Vintage-Inspired Tee',
+        'SKU: 662841811',
+        'Color: DARK GRAY wash',
+        'Size: DARK GRAY wash S',
+        'Price: 12.33 USD',
+        "Men's",
+        '3-Pack Premium Heavyweight 2.0',
+        'Tees',
+        'SKU: 661567848',
+        'Color: GREEN MULTIPACK',
+        'Size: GREEN MULTIPACK XS',
+        'Price: 57.38 USD',
+        'Order Summary',
+        'Subtotal 196.77 USD',
+      ])
+    );
+    expect(items.map((i) => [i.name, i.sku, i.colorName, i.size, i.price])).toEqual([
+      ['Vintage-Inspired Tee', '662841811', 'DARK GRAY wash', 'S', 12.33],
+      ['3-Pack Premium Heavyweight 2.0 Tees', '661567848', 'GREEN MULTIPACK', 'XS', 57.38],
+    ]);
+  });
+
+  it('takes a repeated colour off the size, and leaves other sizes alone', () => {
+    expect(sizeWithoutColor('EVENING GRAY M', 'EVENING GRAY')).toBe('M');
+    expect(sizeWithoutColor('dark brown wash M', 'dark brown wash')).toBe('M');
+    expect(sizeWithoutColor('MEN M', 'NAVY')).toBe('MEN M');
+    expect(sizeWithoutColor('BLACK Large-ish', 'BLACK')).toBe('BLACK Large-ish');
+    expect(sizeWithoutColor('S', undefined)).toBe('S');
+  });
+
+  it('reads "12.33 USD" as a price', () => {
+    expect(readField('Price: 12.33 USD')).toEqual({ field: 'price', value: '12.33' });
+    expect(readField('Subtotal 196.77 USD')).toEqual({ field: 'total', value: '196.77' });
   });
 
   it('reads size / color lines without mistaking breadcrumbs for sizes', () => {

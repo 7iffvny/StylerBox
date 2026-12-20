@@ -67,8 +67,10 @@ const COLOR = /\bcolou?r\s*[:-]\s*(.+)$/i;
 const SIZE = /\bsize\s*[:-]\s*(.+)$|^\s*size\s+([a-z0-9/.]+(?:\s[a-z0-9/.]+)?)\s*$/i;
 const QUANTITY = /\b(?:quantity|qty)\s*[:.-]?\s*(\d{1,3})\b/i;
 const TOTAL = /\b(?:sub\s*total|total|amount)\b/i;
-// "$19.90", "USD 19.90", or "S19.90" when the reader mistakes the $ for an S.
-const MONEY = /(?:[$£€]|USD\s?|\bS(?=\d{1,4}\.\d{2}\b))\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)/g;
+// "$19.90", "USD 19.90", "S19.90" when the reader mistakes the $ for an S, or "19.90 USD" as
+// Abercrombie's order emails write it.
+const MONEY =
+  /(?:[$£€]|USD\s?|\bS(?=\d{1,4}\.\d{2}\b))\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)|\b(\d{1,5}(?:,\d{3})*\.\d{2})\s?(?:USD|CAD|EUR|GBP)\b/g;
 const BARE_PRICE = /^\s*(\d{1,4}\.\d{2})\s*$/;
 /** Order-level lines that are never part of a piece. */
 const SKIP = /\b(shipping|delivery|tax|discount|savings|promo|coupon|order\s*(?:number|no\.?|#|date|summary)|payment|billing|tracking|estimated|return|sitewide)\b|\d+\s*%\s*off\b|\(\s*-\s*[$£€]/i;
@@ -120,7 +122,9 @@ export function stripButtonText(text: string): string {
 }
 
 function moneyValues(text: string): number[] {
-  return [...text.matchAll(MONEY)].map((m) => Number(m[1].replace(/,/g, ''))).filter((n) => Number.isFinite(n));
+  return [...text.matchAll(MONEY)]
+    .map((m) => Number((m[1] ?? m[2]).replace(/,/g, '')))
+    .filter((n) => Number.isFinite(n));
 }
 
 /** Tidies a captured value: drops stray symbols the reader picks up at the edges. */
@@ -193,6 +197,18 @@ export function readVariantLine(text: string): VariantLine | null {
   const bare = t.match(/^(?:\S\s+)?([^/]{1,20}?)\s*\/\s*([A-Za-z][A-Za-z ]{1,30}?(?:\/[A-Za-z][A-Za-z ]*?)?)\s*(?:\/\s*[A-Z0-9]{1,4})?\s*$/i);
   if (bare && SIZE_TOKEN.test(bare[1].trim())) return { size: bare[1].trim(), color: tidy(bare[2]) };
   return null;
+}
+
+/**
+ * Abercrombie's order emails repeat the colour in front of the size ("Color: DARK GRAY wash",
+ * "Size: DARK GRAY wash S"). Takes the colour off, leaving the size.
+ */
+export function sizeWithoutColor(size: string | undefined, color: string | undefined): string | undefined {
+  if (!size || !color) return size;
+  const c = color.trim();
+  if (size.length <= c.length || size.slice(0, c.length).toLowerCase() !== c.toLowerCase()) return size;
+  const rest = size.slice(c.length).trim();
+  return SIZE_TOKEN.test(rest) ? rest : size;
 }
 
 /** "OSF", "O/S" and "One Size Fits All" all mean one size. */
@@ -419,6 +435,7 @@ export function softenCaps(name: string): string {
 
 function toItem(d: Draft, context: string): ParsedOrderItem | null {
   const f = d.fields;
+  f.size = sizeWithoutColor(f.size, f.color);
   const details = [f.productCode, f.color, f.size, f.price ?? f.total, f.sku].filter(Boolean).length;
   // A price on the name line ("Wide Cargo Pants $49.90").
   if (f.price === undefined) {

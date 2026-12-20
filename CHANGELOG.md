@@ -50,6 +50,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order reads Abercrombie's order-confirmation emails: prices written as
+  "12.33 USD", and sizes that repeat the colour ("Size: DARK GRAY wash S" is size S).
 - The app could open blank right after an update: the browser kept the page for up
   to 10 minutes, and a kept page pointed at scripts the update removed. The offline
   worker now checks with the server for the page every time.
