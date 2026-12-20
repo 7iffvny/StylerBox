@@ -205,6 +205,17 @@ describe('variety', () => {
     }
   });
 
+  it('keeps six different tops when her one jacket goes on every idea', () => {
+    // On odd shuffles the only jacket is added to every pairing; it must not use up the spots.
+    const jacket = makeItem({ category: 'outerwear', subcategory: 'Jacket', colors: ['Olive'] });
+    for (const seedOffset of [1, 3]) {
+      const looks = generateOutfitSuggestions([...closet, jacket], { seedOffset }).map((s) =>
+        pieceLabel(s.items.find((i) => i.category === 'tops')!)
+      );
+      expect(new Set(looks).size).toBe(6);
+    }
+  });
+
   it('gives every idea its own name, after its pieces', () => {
     const titles = generateOutfitSuggestions(closet).map((s) => s.title);
     expect(new Set(titles).size).toBe(titles.length);

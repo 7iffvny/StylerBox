@@ -115,24 +115,27 @@ function buildTitle(items: WardrobeItem[]): string {
 /**
  * Picks up to `count` ideas from the best down, so one piece that goes with everything can't
  * fill every spot. Pieces count by how they look ("Black Tee"), since a closet can hold several
- * black tees: each look of top is used once, each look of bottom at most twice. Fills any spots
- * left with the next best.
+ * black tees: each look of top is used once, each look of bottom at most twice. Layers, shoes
+ * and accessories don't count, since one jacket may go on every idea. If that leaves spots,
+ * bottoms may repeat, then anything goes.
  */
 export function pickVaried(sorted: SuggestedOutfit[], count: number, anchorId?: string): SuggestedOutfit[] {
-  const limit = (item: WardrobeItem) => (item.category === 'tops' || item.category === 'dresses' ? 1 : item.category === 'bottoms' ? 2 : 3);
   const look = (item: WardrobeItem) => `${item.category}:${pieceLabel(item)}`;
-  const used = new Map<string, number>();
+  const passes: Array<(item: WardrobeItem) => number> = [
+    (i) => (i.category === 'tops' || i.category === 'dresses' ? 1 : i.category === 'bottoms' ? 2 : Infinity),
+    (i) => (i.category === 'tops' || i.category === 'dresses' ? 1 : Infinity),
+    () => Infinity,
+  ];
   const picked: SuggestedOutfit[] = [];
-  for (const s of sorted) {
-    if (picked.length >= count) break;
-    const fits = s.items.every((i) => i.id === anchorId || (used.get(look(i)) ?? 0) < limit(i));
-    if (!fits) continue;
-    picked.push(s);
-    s.items.forEach((i) => used.set(look(i), (used.get(look(i)) ?? 0) + 1));
-  }
-  for (const s of sorted) {
-    if (picked.length >= count) break;
-    if (!picked.includes(s)) picked.push(s);
+  const used = new Map<string, number>();
+  for (const limit of passes) {
+    for (const s of sorted) {
+      if (picked.length >= count) break;
+      if (picked.includes(s)) continue;
+      if (!s.items.every((i) => i.id === anchorId || (used.get(look(i)) ?? 0) < limit(i))) continue;
+      picked.push(s);
+      s.items.forEach((i) => used.set(look(i), (used.get(look(i)) ?? 0) + 1));
+    }
   }
   return picked.sort((a, b) => b.score - a.score);
 }
