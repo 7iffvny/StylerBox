@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem } from '../test/factories';
-import { explainTaste, learnTaste, outfitFeatures, predictTaste, type TasteSources } from './tasteModel';
+import { explainTaste, learnTaste, lookAxes, lookFavorites, lookPosition, outfitFeatures, predictTaste, type TasteSources } from './tasteModel';
 import { generateOutfitSuggestions } from './outfits';
 import type { DiaryEntry, Outfit, StyleFeedback } from '../types';
 import type { FoundPiece } from './lookAlike';
@@ -99,3 +99,51 @@ describe('learnTaste', () => {
     expect(tanFirst(ideas)).toBeLessThanOrEqual(tanFirst(plain));
   });
 });
+
+describe('learning from looks', () => {
+  // Pretend 8-number looks. Direction 0 is "boxy" (+) against "slim" (-); the rest is noise, as
+  // in real looks, where each piece differs a little in many ways.
+  const noise = (seed: number) => Array.from({ length: 7 }, (_, i) => Math.sin(seed * 12.9898 + i * 78.233) * 0.25);
+  const lookOf = (boxy: number, seed: number) => Float32Array.from([boxy, ...noise(seed)]);
+  const mk = (category: 'tops' | 'bottoms', color: string, boxy: number, seed: number) => {
+    const item = makeItem({ category, subcategory: category === 'tops' ? 'T-Shirt' : 'Pants', colors: [color], primaryHex: hex[color] });
+    return { item, look: lookOf(boxy, seed) };
+  };
+  // Same colours on both sides, so only the look can tell them apart.
+  const boxyTops = ['Black', 'White', 'Gray', 'Navy'].map((c, i) => mk('tops', c, 1, i + 1));
+  const slimTops = ['Black', 'White', 'Gray', 'Navy'].map((c, i) => mk('tops', c, -1, i + 11));
+  const pantsList = ['Tan', 'Black', 'Cream', 'Gray'].map((c, i) => mk('bottoms', c, 0, i + 21));
+  const newBoxy = mk('tops', 'Olive', 1, 31);
+  const newSlim = mk('tops', 'Olive', -1, 41);
+  const all = [...boxyTops, ...slimTops, ...pantsList, newBoxy, newSlim];
+  const itemLooks = new Map(all.map((p) => [p.item.id, p.look]));
+  const closet = all.map((p) => p.item);
+
+  it('finds the direction her closet varies along most', () => {
+    const axes = lookAxes([...itemLooks.values()])!;
+    expect(axes.axes.length).toBeGreaterThan(0);
+    // Boxy and slim tops land on opposite sides of the first axis.
+    const [b] = lookPosition(boxyTops[0].look, axes);
+    const [sl] = lookPosition(slimTops[0].look, axes);
+    expect(Math.sign(b)).not.toBe(Math.sign(sl));
+    expect(Math.abs(b - sl)).toBeGreaterThan(1);
+  });
+
+  it('prefers a boxy top it has never seen, after she liked boxy and passed on slim', () => {
+    const feedback = [
+      ...boxyTops.map((t, i) => saved(t.item.id, pantsList[i].item.id)),
+      ...slimTops.map((t, i) => skipped(t.item.id, pantsList[i].item.id)),
+    ];
+    const model = learnTaste({ items: closet, feedback, outfits: [], diary: [], photos: [], itemLooks })!;
+    const pants = pantsList[0].item;
+    expect(predictTaste(model, [newBoxy.item, pants])).toBeGreaterThan(predictTaste(model, [newSlim.item, pants]) + 0.1);
+    // Without looks, the two olive tops are the same to it.
+    const blind = learnTaste({ items: closet, feedback, outfits: [], diary: [], photos: [] })!;
+    expect(predictTaste(blind, [newBoxy.item, pants])).toBeCloseTo(predictTaste(blind, [newSlim.item, pants]), 5);
+    // And the pieces it would point to are boxy ones.
+    const favs = lookFavorites(model, closet);
+    expect(favs.length).toBeGreaterThan(0);
+    expect(favs.every((f) => !slimTops.some((sl) => sl.item.id === f.id) && f.id !== newSlim.item.id)).toBe(true);
+  });
+});
+

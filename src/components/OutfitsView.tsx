@@ -40,6 +40,7 @@ import { StyleBoard } from './StyleBoard';
 import { TodayWeather } from './TodayWeather';
 import { OutfitCollage } from './OutfitCollage';
 import { TripsView } from './TripsView';
+import { TrainerView } from './TrainerView';
 import { generateWeatherOutfits, type WeatherOutfit } from '../lib/weatherStyle';
 import { useLookAlike } from '../hooks/useLookAlike';
 import { learnTaste } from '../lib/tasteModel';
@@ -68,7 +69,7 @@ interface OutfitsViewProps {
   onSelectItem: (item: WardrobeItem) => void;
 }
 
-type OutfitSubTab = 'suggest' | 'saved' | 'build' | 'trips' | 'style';
+type OutfitSubTab = 'suggest' | 'train' | 'saved' | 'build' | 'trips' | 'style';
 
 export function OutfitsView({
   items,
@@ -155,8 +156,9 @@ export function OutfitsView({
         photos: inspiration,
         photoPieces,
         likeness,
+        itemLooks,
       }),
-    [items, styleFeedback, outfits, diary, inspiration, photoPieces, likeness]
+    [items, styleFeedback, outfits, diary, inspiration, photoPieces, likeness, itemLooks]
   );
   // The outfit photo Ideas is recreating from her closet, if any.
   const [recreateId, setRecreateId] = useState<string | null>(null);
@@ -294,6 +296,12 @@ export function OutfitsView({
             Ideas
           </button>
           <button
+            className={subTab === 'train' ? 'active' : ''}
+            onClick={() => setSubTab('train')}
+          >
+            Trainer
+          </button>
+          <button
             className={subTab === 'saved' ? 'active' : ''}
             onClick={() => setSubTab('saved')}
           >
@@ -335,6 +343,23 @@ export function OutfitsView({
           onDelete={onDeleteInspiration}
           onResetLearning={onResetLearning}
           onNotify={onNotify}
+        />
+      )}
+
+      {subTab === 'train' && (
+        <TrainerView
+          items={items}
+          tasteModel={tasteModel}
+          likeness={likeness}
+          styleFeedback={styleFeedback}
+          lookStatus={lookAlike.status}
+          onStyleFeedback={onStyleFeedback}
+          onSelectItem={onSelectItem}
+          onSeeIdeas={() => {
+            setRecreateId(null);
+            setSubTab('suggest');
+          }}
+          onOpenMyStyle={() => setSubTab('style')}
         />
       )}
 
