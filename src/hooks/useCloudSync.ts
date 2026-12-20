@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { onDataChange } from '../lib/dataEvents';
+import { runSync, type SyncResult } from '../lib/cloudSync';
+import {
+  activeConfig,
+  builtInConfig,
+  currentUser,
+  friendlyError,
+  getClient,
+  loadCloudState,
+  sendSignInCode,
+  signInWithPassword,
+  signOut as cloudSignOut,
+  supabaseRemote,
+  updateCloudState,
+  verifySignInCode,
+  type CloudConfig,
+  type CloudUser,
+} from '../lib/supabaseSync';
+
+/** Wait this long after the last change before syncing, so a burst of edits syncs once. */
+const CHANGE_DELAY_MS = 6000;
+/** Coming back to the app syncs again if the last sync is older than this. */
+const RESYNC_AFTER_MS = 2 * 60 * 1000;
+
+export type SyncStatus = 'off' | 'signed-out' | 'idle' | 'syncing' | 'error' | 'offline';
+
+export interface CloudSync {
+  status: SyncStatus;
+  config?: CloudConfig;
+  /** True when the config came from the site build, not from Settings. */
+  builtIn: boolean;
+  user: CloudUser | null;
+  email?: string;
+  lastSyncAt?: string;
+  lastError?: string;
+  progress?: { done: number; total: number };
+  saveConfig(config: CloudConfig | undefined): void;
+  sendCode(email: string): Promise<void>;
+  verifyCode(email: string, code: string): Promise<void>;
+  signInPassword(email: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+  syncNow(): Promise<SyncResult | null>;
+}
+
+/**
+ * Keeps cloud sync running in the background once Tiffany has signed in:
+ * on open, a few seconds after changes, when the connection comes back,
+ * and when she returns to the app. Without sign-in it does nothing at all.
+ */
+export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
+  const [state, setState] = useState(() => loadCloudState());
+  const [user, setUser] = useState<CloudUser | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  const [progress, setProgress] = useState<{ done: number; total: number }>();
+  const config = activeConfig(state);
+  const running = useRef<Promise<SyncResult | null> | null>(null);
+  const again = useRef(false);
+  const onPulledRef = useRef(onPulled);
+  onPulledRef.current = onPulled;
+
+  const patchState = useCallback((partial: Parameters<typeof updateCloudState>[0]) => {
+    setState(updateCloudState(partial));
+  }, []);
+
+  // Pick up an existing sign-in (or a sign-in link that was just opened).
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    setUser(null);
+    if (!config) return;
+    (async () => {
+      try {
+        const supabase = await getClient(config);
+        const found = await currentUser(config);
+        if (!active) return;
+        setUser(found);
+        const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+          const u = session?.user;
+          // Token refreshes fire this too; keep the same user so sync doesn't restart.
+          setUser((prev) => (prev?.id === u?.id ? prev : u ? { id: u.id, email: u.email } : null));
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      } catch (err) {
+        if (active) patchState({ lastError: friendlyError(err) });
+      }
+    })();
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [config?.url, config?.anonKey, patchState]);
+
+  const syncNow = useCallback(async (): Promise<SyncResult | null> => {
+    if (!config || !user) return null;
+    if (running.current) {
+      again.current = true;
+      return running.current;
+    }
+    const job = (async () => {
+      setSyncing(true);
+      try {
+        const supabase = await getClient(config);
+        const result = await runSync(supabaseRemote(supabase, user.id), user.id, (done, total) =>
+          setProgress({ done, total })
+        );
+        patchState({ lastSyncAt: new Date().toISOString(), lastError: undefined });
+        if (result.pulled > 0 || result.deletedHere > 0) await onPulledRef.current();
+        return result;
+      } catch (err) {
+        patchState({ lastError: friendlyError(err) });
+        return null;
+      } finally {
+        setSyncing(false);
+        setProgress(undefined);
+      }
+    })();
+    running.current = job;
+    try {
+      return await job;
+    } finally {
+      running.current = null;
+      if (again.current) {
+        again.current = false;
+        void syncNow();
+      }
+    }
+  }, [config, user, patchState]);
+
+  const syncRef = useRef(syncNow);
+  syncRef.current = syncNow;
+
+  // Sync when signed in, a little after changes, when back online, and on return.
+  useEffect(() => {
+    if (!user) return;
+    void syncRef.current();
+    let timer: number | undefined;
+    const stopChanges = onDataChange(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void syncRef.current(), CHANGE_DELAY_MS);
+    });
+    const goOnline = () => {
+      setOffline(false);
+      void syncRef.current();
+    };
+    const goOffline = () => setOffline(true);
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const last = loadCloudState().lastSyncAt;
+      if (!last || Date.now() - Date.parse(last) > RESYNC_AFTER_MS) void syncRef.current();
+    };
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopChanges();
+      window.clearTimeout(timer);
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [user]);
+
+  let status: SyncStatus = 'off';
+  if (config) {
+    if (!user) status = 'signed-out';
+    else if (syncing) status = 'syncing';
+    else if (offline) status = 'offline';
+    else if (state.lastError) status = 'error';
+    else status = 'idle';
+  }
+
+  return {
+    status,
+    config,
+    builtIn: !state.config && Boolean(builtInConfig()),
+    user,
+    email: state.email,
+    lastSyncAt: state.lastSyncAt,
+    lastError: state.lastError,
+    progress,
+    saveConfig: (next) => patchState({ config: next, lastError: undefined }),
+    async sendCode(email) {
+      if (!config) throw new Error('Set up your Supabase project first.');
+      patchState({ email: email.trim().toLowerCase() });
+      try {
+        await sendSignInCode(config, email);
+      } catch (err) {
+        throw new Error(friendlyError(err));
+      }
+    },
+    async verifyCode(email, code) {
+      if (!config) throw new Error('Set up your Supabase project first.');
+      try {
+        await verifySignInCode(config, email, code);
+        setUser(await currentUser(config));
+      } catch (err) {
+        throw new Error(friendlyError(err));
+      }
+    },
+    async signInPassword(email, password) {
+      if (!config) throw new Error('Set up your Supabase project first.');
+      patchState({ email: email.trim().toLowerCase() });
+      try {
+        await signInWithPassword(config, email, password);
+        setUser(await currentUser(config));
+      } catch (err) {
+        throw new Error(friendlyError(err));
+      }
+    },
+    async signOut() {
+      if (config) await cloudSignOut(config).catch(() => undefined);
+      setUser(null);
+      patchState({ lastError: undefined });
+    },
+    syncNow,
+  };
+}
