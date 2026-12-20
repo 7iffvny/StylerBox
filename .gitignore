@@ -19,3 +19,6 @@ public/ocr
 
 # Background remover model fetched by scripts/copy-bg-assets.mjs
 public/bg
+
+# Claude desktop app local launch config (machine-specific)
+.claude/launch.json
