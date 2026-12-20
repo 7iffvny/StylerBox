@@ -48,13 +48,14 @@ import {
 import { WardrobeView } from './components/WardrobeView';
 import {
   dropSwappedOriginal,
-  fetchStorePhoto,
+  fetchStorePhotos,
   findSmallStorePhotos,
   markStoreOriginalsDropped,
   storeOriginalsDropped,
   markPhotoFixDone,
   photoFixDone,
   trimItemPhoto,
+  type StorePhotoResult,
 } from './lib/photoRepair';
 import { CheckOwnedView } from './components/CheckOwnedView';
 import { OutfitsView } from './components/OutfitsView';
@@ -227,25 +228,19 @@ export default function App() {
     })();
   }, [loading, items]);
 
-  /** Swaps photos for the store's own sharp ones. Returns how many were found. */
-  const handleFetchStorePhotos = async (toUpdate: WardrobeItem[]) => {
-    let found = 0;
-    for (const item of toUpdate) {
-      const next = await fetchStorePhoto(item).catch(() => null);
-      if (next) {
-        await dbSaveItem(next);
-        found++;
-      }
-    }
+  /** Swaps photos for the store's own sharp ones, reporting progress as it goes. */
+  const handleFetchStorePhotos = async (
+    toUpdate: WardrobeItem[],
+    onProgress?: (done: number, total: number) => void
+  ): Promise<StorePhotoResult> => {
+    const result = await fetchStorePhotos(toUpdate, dbSaveItem, onProgress);
     await refreshAll();
-    const done = new Set(toUpdate.map((i) => i.id));
-    setSmallStorePhotos((prev) => prev.filter((i) => !done.has(i.id)));
-    notify(
-      found === toUpdate.length
-        ? `Got sharp store photos for ${found} ${found === 1 ? 'piece' : 'pieces'}`
-        : `Got ${found} of ${toUpdate.length} store photos; the rest couldn't be found`
-    );
-    return found;
+    const updatedIds = new Set(result.updated.map((i) => i.id));
+    setSmallStorePhotos((prev) => prev.filter((i) => !updatedIds.has(i.id)));
+    if (result.updated.length) {
+      notify(`Updated ${result.updated.length} ${result.updated.length === 1 ? 'photo' : 'photos'}`);
+    }
+    return result;
   };
 
   const handleSaveItem = async (item: WardrobeItem) => {

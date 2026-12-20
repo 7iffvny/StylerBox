@@ -20,6 +20,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   Uniqlo's own photo by Product ID and Color Code. The store photo replaces the
   old one outright to save space on the device and in cloud sync, and old
   photos kept by earlier swaps are removed.
+- Get sharp photos now shows its progress ("3 of 19 done") and a summary of
+  what it updated and which pieces it couldn't find, works on three pieces at a
+  time, and falls back to the photo on the product's Uniqlo page when the exact
+  color's photo is missing.
 
 ### Added
 

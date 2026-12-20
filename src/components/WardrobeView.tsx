@@ -23,6 +23,7 @@ import {
   unbrandedCount,
 } from '../lib/brands';
 import { ClosetStatsView } from './ClosetStatsView';
+import type { StorePhotoResult } from '../lib/photoRepair';
 
 interface WardrobeViewProps {
   items: WardrobeItem[];
@@ -35,7 +36,10 @@ interface WardrobeViewProps {
   onReguessSeasons: (items: WardrobeItem[]) => Promise<void>;
   /** Uniqlo pieces with small, blurry photos that the store's own photo can replace. */
   smallStorePhotos?: WardrobeItem[];
-  onFetchStorePhotos?: (items: WardrobeItem[]) => Promise<number>;
+  onFetchStorePhotos?: (
+    items: WardrobeItem[],
+    onProgress?: (done: number, total: number) => void
+  ) => Promise<StorePhotoResult>;
 }
 
 type SortKey = 'newest' | 'name' | 'mostWorn' | 'leastWorn';
@@ -52,7 +56,8 @@ export function WardrobeView({
   smallStorePhotos = [],
   onFetchStorePhotos,
 }: WardrobeViewProps) {
-  const [fetchingPhotos, setFetchingPhotos] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState<{ done: number; total: number } | null>(null);
+  const [photoResult, setPhotoResult] = useState<StorePhotoResult | null>(null);
   const [search, setSearch] = useState('');
   const [reguessing, setReguessing] = useState(false);
   const needSeasons = useMemo(() => itemsNeedingSeasonGuess(items), [items]);
@@ -170,30 +175,72 @@ export function WardrobeView({
         </div>
       </div>
 
-      {smallStorePhotos.length > 0 && onFetchStorePhotos && (
-        <div className="card card-pad row-between" style={{ marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
-          <div className="row" style={{ gap: 10 }}>
-            <ImageUp size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+      {(photoProgress || photoResult || (smallStorePhotos.length > 0 && onFetchStorePhotos)) && (
+        <div className="card card-pad row-between" style={{ marginBottom: 16, gap: 12, flexWrap: 'wrap' }} role="status">
+          <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
+            <ImageUp size={18} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 1 }} />
             <span className="text-sm">
-              {smallStorePhotos.length === 1 ? '1 Uniqlo piece has' : `${smallStorePhotos.length} Uniqlo pieces have`} a
-              small photo from a screenshot. Swap in Uniqlo's own sharp photo, found by Product ID and
-              Color Code. It replaces the old photo to save space.
+              {photoProgress ? (
+                <>
+                  Getting Uniqlo's photos… {photoProgress.done} of {photoProgress.total} done
+                </>
+              ) : photoResult ? (
+                <>
+                  {photoResult.updated.length > 0 && (
+                    <strong>
+                      Updated {photoResult.updated.length}{' '}
+                      {photoResult.updated.length === 1 ? 'photo' : 'photos'}.{' '}
+                    </strong>
+                  )}
+                  {photoResult.missing.length > 0 ? (
+                    <>
+                      Couldn't find Uniqlo's photo for {photoResult.missing.length}:{' '}
+                      {photoResult.missing.map((i) => i.name).join(', ')}. Check their Product ID and
+                      Color Code, or try again later.
+                    </>
+                  ) : (
+                    'All done.'
+                  )}
+                </>
+              ) : (
+                <>
+                  {smallStorePhotos.length === 1 ? '1 Uniqlo piece has' : `${smallStorePhotos.length} Uniqlo pieces have`} a
+                  small, blurry photo from a screenshot. Swap in Uniqlo's own sharp photo, found by
+                  Product ID and Color Code. It replaces the old photo to save space.
+                </>
+              )}
             </span>
           </div>
-          <button
-            className="btn btn-secondary"
-            disabled={fetchingPhotos}
-            onClick={async () => {
-              setFetchingPhotos(true);
-              try {
-                await onFetchStorePhotos(smallStorePhotos);
-              } finally {
-                setFetchingPhotos(false);
-              }
-            }}
-          >
-            {fetchingPhotos ? 'Getting photos…' : 'Get sharp photos'}
-          </button>
+          {photoProgress ? (
+            <div className="storage-meter" style={{ width: 160 }} aria-hidden="true">
+              <span style={{ width: `${photoProgress.total ? (photoProgress.done / photoProgress.total) * 100 : 0}%` }} />
+            </div>
+          ) : photoResult ? (
+            <button className="btn btn-ghost btn-sm" onClick={() => setPhotoResult(null)}>
+              Dismiss
+            </button>
+          ) : (
+            <button
+              className="btn btn-secondary"
+              onClick={async () => {
+                if (!onFetchStorePhotos) return;
+                setPhotoResult(null);
+                setPhotoProgress({ done: 0, total: smallStorePhotos.length });
+                try {
+                  const result = await onFetchStorePhotos(smallStorePhotos, (done, total) =>
+                    setPhotoProgress({ done, total })
+                  );
+                  setPhotoResult(result);
+                } catch {
+                  setPhotoResult({ updated: [], missing: smallStorePhotos });
+                } finally {
+                  setPhotoProgress(null);
+                }
+              }}
+            >
+              Get sharp photos
+            </button>
+          )}
         </div>
       )}
 

@@ -3,7 +3,13 @@
 // the store's own sharp photo, found from the Product ID and Color Code.
 import type { WardrobeItem } from '../types';
 import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './vision';
-import { fetchImageAsDataUrl, isUniqlo, uniqloImageUrl } from './linkImport';
+import {
+  fetchImageAsDataUrl,
+  fetchLinkPreview,
+  isUniqlo,
+  uniqloImageUrl,
+  uniqloProductUrl,
+} from './linkImport';
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
 export const SMALL_PHOTO_PX = 700;
@@ -51,6 +57,58 @@ export function canFetchStorePhoto(item: WardrobeItem): boolean {
   return isUniqlo(item.brand) && /^\d{6}$/.test(item.productCode?.trim() ?? '');
 }
 
+/**
+ * Downloads Uniqlo's photo for a product: the exact colour first, then whatever photo the
+ * product page shows (read through the free link-preview helper), then the shared photo.
+ */
+export async function findStorePhoto(productCode: string, colorCode?: string): Promise<string | null> {
+  const color = colorCode?.trim().match(/\d{1,3}/)?.[0]?.slice(-2);
+  if (color) {
+    const exact = await fetchImageAsDataUrl(uniqloImageUrl({ productCode, colorCode: color }));
+    if (exact) return exact;
+  }
+  const preview = await fetchLinkPreview(uniqloProductUrl(productCode, color));
+  // Only trust the page's photo when it's this product's own (a missing product's page
+  // shows a generic picture).
+  if (preview?.imageUrl && preview.imageUrl.includes(`/imagesgoods/${productCode}/`)) {
+    const shown = await fetchImageAsDataUrl(preview.imageUrl);
+    if (shown) return shown;
+  }
+  return fetchImageAsDataUrl(uniqloImageUrl({ productCode }));
+}
+
+export interface StorePhotoResult {
+  updated: WardrobeItem[];
+  missing: WardrobeItem[];
+}
+
+/** Swaps several pieces' photos, a few at a time, reporting progress as it goes. */
+export async function fetchStorePhotos(
+  items: WardrobeItem[],
+  save: (item: WardrobeItem) => Promise<void>,
+  onProgress?: (done: number, total: number) => void
+): Promise<StorePhotoResult> {
+  const updated: WardrobeItem[] = [];
+  const missing: WardrobeItem[] = [];
+  const queue = [...items];
+  let done = 0;
+  onProgress?.(0, items.length);
+  const worker = async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      const next = await fetchStorePhoto(item).catch(() => null);
+      if (next) {
+        await save(next);
+        updated.push(next);
+      } else {
+        missing.push(item);
+      }
+      onProgress?.(++done, items.length);
+    }
+  };
+  await Promise.all(Array.from({ length: 3 }, worker));
+  return { updated, missing };
+}
+
 /** Uniqlo pieces whose photo is small (usually cut from an order screenshot). */
 export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<WardrobeItem[]> {
   const out: WardrobeItem[] = [];
@@ -72,11 +130,7 @@ export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<Wardr
  */
 export async function fetchStorePhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
   if (!canFetchStorePhoto(item)) return null;
-  const productCode = item.productCode!.trim();
-  const colorCode = item.colorCode?.trim().match(/^\d{1,2}/)?.[0];
-  const photo =
-    (colorCode ? await fetchImageAsDataUrl(uniqloImageUrl({ productCode, colorCode })) : null) ??
-    (await fetchImageAsDataUrl(uniqloImageUrl({ productCode })));
+  const photo = await findStorePhoto(item.productCode!.trim(), item.colorCode);
   if (!photo) return null;
   const next = await dataUrlToProcessedImages(photo);
   return {
