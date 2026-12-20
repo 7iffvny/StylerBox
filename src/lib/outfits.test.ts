@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPLEMENTARY_PAIRS, colorHarmonyScore, generateOutfitSuggestions, pieceLabel } from './outfits';
+import { COMPLEMENTARY_PAIRS, colorHarmonyScore, generateOutfitSuggestions, lookKey, pieceLabel } from './outfits';
 import { NAMED_COLORS } from './constants';
 import { makeItem } from '../test/factories';
 import { buildStyleProfile, feedbackFromOutfit, outfitKey } from './styleProfile';
@@ -137,7 +137,6 @@ describe('generateOutfitSuggestions with a style profile', () => {
 
     expect(first.items.map((i) => i.id)).toContain(creamTop.id);
     expect(first.fitsStyle).toBe(true);
-    expect(first.note).toMatch(/^Your style/);
   });
 
   it('does not suggest an outfit again after it was skipped', () => {
@@ -182,7 +181,7 @@ describe('variety', () => {
   it('does not show the same look of top twice, even from different pieces', () => {
     // She owns several black tees; five "Black Tee" ideas look like one shirt.
     const blacks = Array.from({ length: 6 }, () => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['Black'] }));
-    const rest = ['White', 'Gray', 'Cream'].map((c) => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: [c] }));
+    const rest = ['White', 'Gray', 'Navy'].map((c) => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: [c] }));
     const pants = ['Black', 'Gray', 'Navy'].map((c) => makeItem({ category: 'bottoms', subcategory: 'Pants', colors: [c] }));
     const looks = generateOutfitSuggestions([...blacks, ...rest, ...pants]).map((s) =>
       pieceLabel(s.items.find((i) => i.category === 'tops')!)
@@ -240,5 +239,60 @@ describe('variety', () => {
     expect(pieceLabel(olive)).toBe('Olive Tee');
     expect(pieceLabel(caps[0])).toBe('Black Cap');
     expect(pieceLabel(makeItem({ category: 'bottoms', subcategory: 'Shorts', colors: ['Red'] }))).toBe('Red Shorts');
+  });
+});
+
+describe('variety across bottoms, caps and similar colours', () => {
+  // From her screenshots: red shorts, beige and cream chinos each showed up twice, an olive tee
+  // and a green tee (which look the same) were both shown, and every idea said "99% match".
+  const tee = (c: string) => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: [c] });
+  const tops = ['Olive', 'Green', 'White', 'Charcoal', 'Tan', 'Black', 'Brown', 'Navy'].map(tee);
+  const bottoms = [
+    makeItem({ category: 'bottoms', subcategory: 'Shorts', colors: ['Red'] }),
+    makeItem({ category: 'bottoms', subcategory: 'Chinos', colors: ['Beige'] }),
+    makeItem({ category: 'bottoms', subcategory: 'Chinos', colors: ['Cream'] }),
+    makeItem({ category: 'bottoms', subcategory: 'Jeans', colors: ['Denim'] }),
+    makeItem({ category: 'bottoms', subcategory: 'Pants', colors: ['Black'] }),
+    makeItem({ category: 'bottoms', subcategory: 'Sweatpants', colors: ['Gray'] }),
+  ];
+  const caps = ['Navy', 'Charcoal', 'Black'].map((c) => makeItem({ category: 'accessories', subcategory: 'Hat', colors: [c] }));
+  const closet = [...tops, ...bottoms, ...caps];
+  const count = (ids: string[]) => Math.max(...[...new Set(ids)].map((id) => ids.filter((x) => x === id).length));
+
+  it('uses each bottom once when she has enough of them', () => {
+    for (let seedOffset = 0; seedOffset < 4; seedOffset++) {
+      const ideas = generateOutfitSuggestions(closet, { seedOffset });
+      const used = ideas.flatMap((s) => s.items.filter((i) => i.category === 'bottoms').map((i) => i.id));
+      expect(ideas).toHaveLength(6);
+      expect(count(used)).toBe(1);
+    }
+  });
+
+  it('does not put the same cap on two ideas', () => {
+    const used = generateOutfitSuggestions(closet).flatMap((s) => s.items.filter((i) => i.category === 'accessories').map((i) => i.id));
+    if (used.length) expect(count(used)).toBe(1);
+  });
+
+  it('counts an olive tee and a green tee as one look', () => {
+    expect(lookKey(tops[0])).toBe(lookKey(tops[1]));
+    for (let seedOffset = 0; seedOffset < 4; seedOffset++) {
+      const ids = generateOutfitSuggestions(closet, { seedOffset }).flatMap((s) => s.items.map((i) => i.id));
+      expect(ids.includes(tops[0].id) && ids.includes(tops[1].id)).toBe(false);
+    }
+  });
+
+  it('shows the tops it has not shown yet after a shuffle', () => {
+    const first = generateOutfitSuggestions(closet);
+    const shown = new Set(first.flatMap((s) => s.items.map((i) => i.id)));
+    const unseenLooks = new Set(tops.filter((t) => !shown.has(t.id)).map(lookKey));
+    const next = generateOutfitSuggestions(closet, { seedOffset: 1, avoidIds: shown });
+    const nextLooks = new Set(next.flatMap((s) => s.items).filter((i) => i.category === 'tops').map(lookKey));
+    expect(unseenLooks.size).toBeGreaterThan(0);
+    for (const look of unseenLooks) expect(nextLooks.has(look)).toBe(true);
+  });
+
+  it('still fills six ideas when she has only two bottoms', () => {
+    const ideas = generateOutfitSuggestions([...tops, ...bottoms.slice(0, 2)]);
+    expect(ideas).toHaveLength(6);
   });
 });

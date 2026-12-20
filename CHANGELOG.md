@@ -38,6 +38,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
+- Outfit ideas have more variety: each idea gets its own bottom and its own cap when there
+  are enough, similar colours (olive and green, cream and white, charcoal and gray) count as
+  one look, and Shuffle shows the tops the last ideas didn't use before bringing any back.
+- The "99% match" badge is gone: nearly every idea hit the cap, so it said nothing. Ideas
+  that fit what My Style learned show a "Your style" badge instead.
 - Stats no longer has the Patterns card; Top brands takes its place next to
   Colors and Categories.
 - Stats' spending chart shows one calendar year at a time (January to December)

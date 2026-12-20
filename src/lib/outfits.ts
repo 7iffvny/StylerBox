@@ -112,29 +112,68 @@ function buildTitle(items: WardrobeItem[]): string {
   return [top, bottom].filter(Boolean).map((i) => pieceLabel(i!)).join(' & ') || 'Outfit Idea';
 }
 
+/** Colours that read as the same at a glance: an olive tee and a green tee look like one shirt. */
+const COLOR_FAMILY: Record<string, string> = {
+  olive: 'green',
+  sage: 'green',
+  charcoal: 'gray',
+  cream: 'white',
+  beige: 'tan',
+  espresso: 'brown',
+  burgundy: 'red',
+  rust: 'terracotta',
+  mustard: 'yellow',
+  denim: 'blue',
+  'light blue': 'blue',
+};
+
+/** A piece's look for variety: its kind and colour family ("tops:green tee"). */
+export function lookKey(item: WardrobeItem): string {
+  const color = (item.colors[0] || '').trim().toLowerCase();
+  const family = COLOR_FAMILY[color] ?? color;
+  const sub = item.subcategory?.trim();
+  const noun = (sub && (NOUNS[sub] ?? sub)) || CATEGORY_NOUNS[item.category] || 'Piece';
+  return `${item.category}:${family} ${noun.toLowerCase()}`;
+}
+
 /**
  * Picks up to `count` ideas from the best down, so one piece that goes with everything can't
- * fill every spot. Pieces count by how they look ("Black Tee"), since a closet can hold several
- * black tees: each look of top is used once, each look of bottom at most twice. Layers, shoes
- * and accessories don't count, since one jacket may go on every idea. If that leaves spots,
- * bottoms may repeat, then anything goes.
+ * fill every spot. Pieces count by how they look (`lookKey`), since a closet can hold several
+ * black tees, and an olive tee looks like a green one. First every top, bottom and accessory
+ * look is used once; then bottoms and accessories may repeat, then anything goes. Layers and
+ * shoes never count, since one jacket may go on every idea. Pieces in `avoidIds` (the ones the
+ * last shuffle showed) are passed over in the first round when they're tops or dresses, so a
+ * shuffle shows the tops it hasn't shown yet before bringing any back.
  */
-export function pickVaried(sorted: SuggestedOutfit[], count: number, anchorId?: string): SuggestedOutfit[] {
-  const look = (item: WardrobeItem) => `${item.category}:${pieceLabel(item)}`;
-  const passes: Array<(item: WardrobeItem) => number> = [
-    (i) => (i.category === 'tops' || i.category === 'dresses' ? 1 : i.category === 'bottoms' ? 2 : Infinity),
-    (i) => (i.category === 'tops' || i.category === 'dresses' ? 1 : Infinity),
-    () => Infinity,
+export function pickVaried(
+  sorted: SuggestedOutfit[],
+  count: number,
+  anchorId?: string,
+  avoidIds: ReadonlySet<string> = new Set()
+): SuggestedOutfit[] {
+  const counted = (i: WardrobeItem) =>
+    i.category === 'tops' || i.category === 'dresses' || i.category === 'bottoms' || i.category === 'accessories';
+  // A shuffle wants new tops first; bottoms are fewer, so they may come back with a new top.
+  const fresh = (s: SuggestedOutfit) =>
+    s.items.every((i) => i.id === anchorId || (i.category !== 'tops' && i.category !== 'dresses') || !avoidIds.has(i.id));
+  type Pass = { limit: (item: WardrobeItem) => number; ok: (s: SuggestedOutfit) => boolean };
+  const once = (i: WardrobeItem) => (counted(i) ? 1 : Infinity);
+  const passes: Pass[] = [
+    { limit: once, ok: fresh },
+    { limit: once, ok: () => true },
+    { limit: (i) => (i.category === 'bottoms' ? 2 : once(i)), ok: () => true },
+    { limit: (i) => (i.category === 'tops' || i.category === 'dresses' ? 1 : Infinity), ok: () => true },
+    { limit: () => Infinity, ok: () => true },
   ];
   const picked: SuggestedOutfit[] = [];
   const used = new Map<string, number>();
-  for (const limit of passes) {
+  for (const { limit, ok } of passes) {
     for (const s of sorted) {
       if (picked.length >= count) break;
-      if (picked.includes(s)) continue;
-      if (!s.items.every((i) => i.id === anchorId || (used.get(look(i)) ?? 0) < limit(i))) continue;
+      if (picked.includes(s) || !ok(s)) continue;
+      if (!s.items.every((i) => i.id === anchorId || (used.get(lookKey(i)) ?? 0) < limit(i))) continue;
       picked.push(s);
-      s.items.forEach((i) => used.set(look(i), (used.get(look(i)) ?? 0) + 1));
+      s.items.forEach((i) => used.set(lookKey(i), (used.get(lookKey(i)) ?? 0) + 1));
     }
   }
   return picked.sort((a, b) => b.score - a.score);
@@ -164,9 +203,11 @@ export function generateOutfitSuggestions(
     seedOffset?: number;
     /** What the style board has learned; leans suggestions toward it. */
     profile?: StyleProfile;
+    /** Pieces the ideas on screen already use; a shuffle passes over them when it can. */
+    avoidIds?: ReadonlySet<string>;
   } = {}
 ): SuggestedOutfit[] {
-  const { occasion = 'all', season = 'all', anchorItemId, seedOffset = 0, profile } = options;
+  const { occasion = 'all', season = 'all', anchorItemId, seedOffset = 0, profile, avoidIds } = options;
   const influence = profile ? tasteInfluence(profile) : 0;
   const skipped = new Set(profile?.skippedKeys ?? []);
 
@@ -233,7 +274,6 @@ export function generateOutfitSuggestions(
 
     const targetOcc = occasion !== 'all' ? occasion : bestOcc;
     const noteParts: string[] = [];
-    if (fitsStyle) noteParts.push('Your style');
     if (colorAvg >= 0.85) noteParts.push('Balanced palette');
     if (pat === 1) noteParts.push('clean textures');
     if (combo.some((i) => i.category === 'outerwear')) noteParts.push('layered finish');
@@ -260,6 +300,8 @@ export function generateOutfitSuggestions(
   const breadth = influence > 0 || skipped.size > 0 ? 7 : 5;
   // Six ideas with six different tops need more than six tops to choose from.
   const topsTried = breadth + 3;
+  // Six ideas with six different bottoms need every bottom tried, up to eight.
+  const bottomsTried = Math.max(breadth, Math.min(new Set(bottoms.map(lookKey)).size, 8));
   /**
    * Orders pieces so the first ones are each of a different look ("Black Tee", "Cream Tee"),
    * with the looks starting further along on each shuffle and a different piece of each look
@@ -268,7 +310,7 @@ export function generateOutfitSuggestions(
   const byLook = (arr: WardrobeItem[], step: number): WardrobeItem[] => {
     const groups = new Map<string, WardrobeItem[]>();
     for (const item of arr) {
-      const look = pieceLabel(item);
+      const look = lookKey(item);
       groups.set(look, [...(groups.get(look) ?? []), item]);
     }
     const looks = rotate([...groups.values()], seedOffset * step).map((g) => rotate(g, seedOffset));
@@ -283,7 +325,7 @@ export function generateOutfitSuggestions(
   const rAcc = anchor?.category === 'accessories' ? [anchor] : rotate(accessories, seedOffset);
 
   for (const top of rTops.slice(0, topsTried)) {
-    for (const bottom of rBottoms.slice(0, breadth)) {
+    for (const bottom of rBottoms.slice(0, bottomsTried)) {
       const combo: WardrobeItem[] = [top, bottom];
       if (rShoes.length) {
         const bestShoe =
@@ -334,8 +376,8 @@ export function generateOutfitSuggestions(
   const sorted = Array.from(unique.values()).sort((a, b) => b.score - a.score);
   // When every top is already tried, a shuffle can't bring in new ones, so it starts further
   // down the list instead and shows the next ideas.
-  const topLooks = new Set(tops.map(pieceLabel)).size;
+  const topLooks = new Set(tops.map(lookKey)).size;
   const start = seedOffset > 0 && topLooks <= topsTried && sorted.length > 6 ? (seedOffset * 6) % sorted.length : 0;
   const ordered = [...sorted.slice(start), ...sorted.slice(0, start)];
-  return distinctTitles(pickVaried(ordered, 6, anchor?.id));
+  return distinctTitles(pickVaried(ordered, 6, anchor?.id, avoidIds));
 }

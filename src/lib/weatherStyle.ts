@@ -133,6 +133,8 @@ export interface WeatherOutfitOptions {
   anchorItemId?: string;
   seedOffset?: number;
   profile?: StyleProfile;
+  /** Pieces the ideas on screen already use; a shuffle passes over them when it can. */
+  avoidIds?: ReadonlySet<string>;
 }
 
 export interface WeatherOutfit extends SuggestedOutfit {
@@ -160,6 +162,7 @@ export function generateWeatherOutfits(
     anchorItemId: options.anchorItemId,
     seedOffset: options.seedOffset,
     profile: options.profile,
+    avoidIds: options.avoidIds,
   });
 
   const layer = needsLayer(day);

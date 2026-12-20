@@ -87,6 +87,8 @@ export function OutfitsView({
   const [season, setSeason] = useState<Season | 'all'>('all');
   const [anchorId, setAnchorId] = useState<string>(initialAnchorItemId || '');
   const [seedOffset, setSeedOffset] = useState(0);
+  // Pieces the ideas showed before the last shuffle, so the next ideas use other ones.
+  const [avoidIds, setAvoidIds] = useState<ReadonlySet<string>>(() => new Set());
 
   // Builder state
   const [builderIds, setBuilderIds] = useState<string[]>(
@@ -142,6 +144,7 @@ export function OutfitsView({
         anchorItemId: anchorId || undefined,
         seedOffset,
         profile,
+        avoidIds,
       });
       return fromWeather.slice(0, 6);
     }
@@ -151,8 +154,9 @@ export function OutfitsView({
       anchorItemId: anchorId || undefined,
       seedOffset,
       profile,
+      avoidIds,
     });
-  }, [items, occasion, season, anchorId, seedOffset, profile, byWeather, todayWeather]);
+  }, [items, occasion, season, anchorId, seedOffset, profile, avoidIds, byWeather, todayWeather]);
 
   // Written styling tips, by outfit key. Asked for one outfit at a time to stay within free limits.
   const [tips, setTips] = useState<Record<string, string[]>>({});
@@ -342,7 +346,10 @@ export function OutfitsView({
             <button
               className="btn btn-primary btn-sm"
               style={{ height: 42, marginLeft: 'auto' }}
-              onClick={() => setSeedOffset((n) => n + 1)}
+              onClick={() => {
+                setAvoidIds(new Set(suggestions.flatMap((s) => s.items.map((i) => i.id))));
+                setSeedOffset((n) => n + 1);
+              }}
             >
               <Shuffle size={15} /> Shuffle Ideas
             </button>
@@ -428,10 +435,11 @@ export function OutfitsView({
                         <h3 className="section-title" style={{ fontSize: 21 }}>
                           {s.title}
                         </h3>
-                        <span className="badge-ai">
-                          {s.fitsStyle && <Sparkles size={12} />}
-                          {s.score}% match
-                        </span>
+                        {s.fitsStyle && (
+                          <span className="badge-ai" title="Fits what My Style has learned you like">
+                            <Sparkles size={12} /> Your style
+                          </span>
+                        )}
                       </div>
 
                       <div className="row-wrap text-xs muted">
