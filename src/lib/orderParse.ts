@@ -214,7 +214,34 @@ export function sizeWithoutColor(size: string | undefined, color: string | undef
 /** "OSF", "O/S" and "One Size Fits All" all mean one size. */
 export function normalizeSize(size: string | undefined): string | undefined {
   if (!size) return undefined;
+  // The reader often reads a lone "S" as "§" or "$".
+  if (/^\s*[§$]\s*$/.test(size)) return 'S';
   return /^(?:osfa?|os|o\/s|one\s+size(?:\s+fits\s+(?:all|most))?)$/i.test(size.trim()) ? 'One Size' : size;
+}
+
+/**
+ * Store colour names that name none of the app's colours, by the colour they are: American
+ * Eagle's "Chocolate", "Sandalwood", "Dark Indigo Wash", "Light Vintage".
+ */
+const STORE_COLOR_WORDS: Array<[RegExp, string]> = [
+  [/\blight\s+(?:vintage|wash|indigo|denim)\b|\bbleach(?:ed)?\b/, 'Light Blue'],
+  [/\bindigo\b|\b(?:dark|medium|mid|rinse|raw)\s+(?:wash|vintage)\b|\bwash\b|\bdenim\b/, 'Denim'],
+  [/\b(?:chocolate|cocoa|mocha|coffee|walnut|chestnut)\b/, 'Brown'],
+  [/\b(?:sandalwood|camel|caramel|khaki|toffee|cognac)\b/, 'Tan'],
+  [/\b(?:sand|oat(?:meal)?|stone|taupe|mushroom|latte)\b/, 'Beige'],
+  [/\b(?:ivory|ecru|bone|natural|vanilla)\b/, 'Cream'],
+  [/\b(?:moss|army|forest|hunter|pine|camper)\b/, 'Green'],
+  [/\b(?:heather|ash|slate|pewter)\b/, 'Gray'],
+  [/\b(?:jet|onyx|ink)\b/, 'Black'],
+];
+
+/** The app's colours a store's colour name means: named outright, or by what it looks like. */
+export function colorsFromStoreName(name: string): string[] {
+  const s = name.toLowerCase().replace(/\bgrey\b/g, 'gray');
+  const named = extractColorsFromText(s);
+  if (named.length) return named;
+  const hit = STORE_COLOR_WORDS.find(([re]) => re.test(s));
+  return hit ? [hit[1]] : [];
 }
 
 /** "69 NAVY" → code 69, name NAVY. "Heather Grey" → just a name. */
@@ -262,6 +289,35 @@ export function cleanName(text: string): string {
 /** Letters in a name once junk is removed; lines with almost none are noise, not a name. */
 function nameLetters(text: string): number {
   return cleanName(text).replace(/[^a-z]/gi, '').length;
+}
+
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+/** A word that is a month, also as the reader garbles it: "Dec", "lovember", "anuary". */
+function isMonthWord(word: string): boolean {
+  const w = word.toLowerCase().replace(/\.$/, '');
+  if (w.length < 3) return false;
+  return MONTH_NAMES.some((m) => {
+    if (m.startsWith(w)) return true; // "dec", "sept"
+    if (w.length >= 4 && m.endsWith(w)) return true; // "anuary": first letter lost
+    // One letter misread: "lovember".
+    return w.length === m.length && [...w].filter((c, i) => c !== m[i]).length <= 1;
+  });
+}
+
+/**
+ * A line of dates and nothing else: "November 13 - November 14", "Dec 1 - Dec 1" (read as
+ * "1-Dec1"), the arrival dates American Eagle shows above each shipment's pieces.
+ */
+export function isDateOnlyLine(text: string): boolean {
+  const words = text.split(/[^A-Za-z0-9.]+|(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)/).filter(Boolean);
+  if (!words.some((w) => /[a-z]/i.test(w) && isMonthWord(w))) return false;
+  return words.every((w) => /^\d{1,4}(?:st|nd|rd|th)?\.?$/i.test(w) || isMonthWord(w));
+}
+
+/** A line that was only a button ("Track Order", "Write a Review"), which ends whatever came before. */
+function isButtonOnly(text: string): boolean {
+  return new RegExp(BUTTON_TEXT.source, 'i').test(text) && !stripButtonText(text);
 }
 
 function isNameLike(text: string): boolean {
@@ -376,7 +432,10 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
     }
     const found = readField(line.text);
     if (!found) {
-      if (STATUS.test(line.text) || DEPARTMENT.test(line.text)) {
+      if (isDateOnlyLine(line.text) || isButtonOnly(line.text)) {
+        // Arrival dates or a "Track Order" button: whatever came before isn't part of a name.
+        pendingName = [];
+      } else if (STATUS.test(line.text) || DEPARTMENT.test(line.text)) {
         // Shown above a piece's name, so whatever came before isn't part of it.
         if (STATUS.test(line.text)) status = line.text.trim();
         pendingName = [];
@@ -387,6 +446,11 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
         pendingName = [];
       }
       continue;
+    }
+    if (current && pendingName.length === 0 && (found.field === 'price' || found.field === 'total')) {
+      // An order summary far below the last piece ("Merchandise:", "Tax:", "Order Total:") isn't its price.
+      const lineHeight = Math.max(1, line.bbox.y1 - line.bbox.y0);
+      if (line.bbox.y0 - current.box.y1 > lineHeight * 6) continue;
     }
     const startsNew =
       !current ||
@@ -458,7 +522,7 @@ function toItem(d: Draft, context: string): ParsedOrderItem | null {
     productCode,
     colorCode,
     colorName,
-    colors: colorName ? extractColorsFromText(colorName.toLowerCase().replace(/\bgrey\b/g, 'gray')) : [],
+    colors: colorName ? colorsFromStoreName(colorName) : [],
     size: normalizeSize(f.size),
     sku: f.sku,
     price: price !== undefined ? Number(price) : undefined,
@@ -494,6 +558,86 @@ export function findTextColumnLeft(lines: OcrLine[], imageWidth: number): number
   return median > imageWidth * 0.15 ? median : null;
 }
 
+/**
+ * Where the photo column ends, from the pieces' own text: for a page where most lines are
+ * something else (an order summary running the full width), so findTextColumnLeft finds no
+ * column. Null when the pieces' text starts near the left edge (no photos beside it).
+ */
+export function itemColumnLeft(items: ParsedOrderItem[], imageWidth: number): number | null {
+  const lefts = items.map((i) => i.box.x0).sort((a, b) => a - b);
+  if (!lefts.length) return null;
+  const median = lefts[Math.floor(lefts.length / 2)];
+  return median > imageWidth * 0.15 ? median : null;
+}
+
+/**
+ * Takes thin lines out of a mask (in place): a button's outline, a divider, text. Keeps only
+ * pixels with a solid (2r+1)-square round them, then grows what's left back by r, so a photo
+ * keeps its size and a 1-4 px line next to it is gone. American Eagle's "Track Order" button
+ * sits 2 px above the first piece's photo, so without this its edge was cut out with the photo.
+ */
+export function removeThinLines(mask: Uint8Array, w: number, h: number, r = 2): void {
+  const pass = (src: Uint8Array, horizontal: boolean, erode: boolean) => {
+    const out = new Uint8Array(src.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let all = true;
+        let any = false;
+        for (let k = -r; k <= r; k++) {
+          const xx = horizontal ? x + k : x;
+          const yy = horizontal ? y : y + k;
+          const v = xx >= 0 && yy >= 0 && xx < w && yy < h ? src[yy * w + xx] : 0;
+          if (v) any = true;
+          else all = false;
+        }
+        out[y * w + x] = (erode ? all : any) ? 1 : 0;
+      }
+    }
+    return out;
+  };
+  // Erode, then dilate, each as a row pass and a column pass (a square window).
+  mask.set(pass(pass(pass(pass(mask, true, true), false, true), true, false), false, false));
+}
+
+/**
+ * Trims rows off the top and bottom of a found photo that are a line touching it, not part of
+ * it: rows that run on past the photo's sides, or wider than the photo's rows just inside them
+ * (a box's edge resting on a photo's panel, as on page 2 of an American Eagle order). Uses the
+ * mask from before thin lines were taken out, where the line still runs on.
+ */
+export function trimRunOnLines(mask: Uint8Array, w: number, box: Box, maxRows = 6): Box {
+  const extent = (y: number): [number, number] | null => {
+    let first = -1;
+    let last = -1;
+    for (let x = box.x0; x <= box.x1; x++) {
+      if (!mask[y * w + x]) continue;
+      if (first < 0) first = x;
+      last = x;
+    }
+    return first < 0 ? null : [first, last];
+  };
+  const runsOnPast = (y: number) => {
+    const past = (from: number, step: number) => {
+      for (let k = 1; k <= 4; k++) {
+        const x = from + step * k;
+        if (x < 0 || x >= w || !mask[y * w + x]) return false;
+      }
+      return true;
+    };
+    return past(box.x1, 1) || past(box.x0, -1);
+  };
+  const isLine = (y: number, inside: number) => {
+    if (runsOnPast(y)) return true;
+    const row = extent(y);
+    const inner = extent(inside);
+    return !!row && !!inner && (row[0] < inner[0] - 3 || row[1] > inner[1] + 3);
+  };
+  let { y0, y1 } = box;
+  for (let n = 0; n < maxRows && y0 + 2 < y1 && isLine(y0, y0 + 2); n++) y0++;
+  for (let n = 0; n < maxRows && y1 - 2 > y0 && isLine(y1, y1 - 2); n++) y1--;
+  return { ...box, y0, y1 };
+}
+
 /** The area where a piece's photo should be: left of its text, from its name down to the next piece. */
 export function photoRegions(items: ParsedOrderItem[], columnLeft: number, imageHeight: number): Box[] {
   return items.map((item, i) => {
@@ -527,6 +671,8 @@ const KNOWN_STORES: Array<[RegExp, string]> = [
   [/madewell/, 'Madewell'],
   [/levi/, "Levi's"],
   [/lululemon/, 'lululemon'],
+  [/american\s*eagle|\baeo\b/, 'American Eagle'],
+  [/\baerie\b/, 'Aerie'],
   [/abercrombie/, 'Abercrombie & Fitch'],
   [/hollister/, 'Hollister'],
 ];
@@ -555,6 +701,8 @@ export function isPrintMark(text: string): boolean {
 export function detectStore(allText: string, items: ParsedOrderItem[]): string | undefined {
   const t = allText.toLowerCase();
   for (const [re, name] of KNOWN_STORES) if (re.test(t)) return name;
+  // A page with no store name on it (page 2 of a PDF): American Eagle names start with "AE".
+  if (items.length > 0 && items.every((i) => /^AE\s/.test(i.name))) return 'American Eagle';
   const uniqloLike =
     items.length > 0 &&
     items.every((i) => /^\d{6}$/.test(i.productCode ?? '')) &&
@@ -668,7 +816,7 @@ export function piecesFromAI(raw: unknown[], context = ''): ParsedOrderItem[] {
         productCode: str(p.productCode, 30).toUpperCase() || undefined,
         colorCode,
         colorName,
-        colors: colorName ? extractColorsFromText(colorName.toLowerCase().replace(/\bgrey\b/g, 'gray')) : [],
+        colors: colorName ? colorsFromStoreName(colorName) : [],
         size: normalizeSize(size),
         sku: str(p.sku, 40).toUpperCase() || undefined,
         price: num(p.price),

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanName,
+  colorsFromStoreName,
   detectStore,
+  isDateOnlyLine,
+  itemColumnLeft,
+  removeThinLines,
+  trimRunOnLines,
   findMainBlock,
   isCentredIn,
   isPanelTrim,
@@ -709,3 +714,168 @@ describe('smoothSeams', () => {
     expect(at(data, W - 3, 10)).toBe(236);
   });
 });
+
+describe('American Eagle orders', () => {
+  // The text column of Tiffany's American Eagle order PDF, as the reader returns it: the
+  // arrival dates (their "Est. Arrival" label is left of the column) and the "Track Order"
+  // button come just before the first piece of each shipment.
+  const aeOrder: OcrLine[] = [
+    L('November 6, 2026 04:34:06 PM', 300, 1290),
+    L('AMAZON: TBA336221396257', 300, 1325),
+    L('lovember 13 - November 14', 300, 1420),
+    L('Track Order', 840, 1535),
+    L('AE Flex Lived-In Cargo Pant', 324, 1594),
+    L('$59.95 $17.30', 324, 1640),
+    L('Style: 0123-5477', 324, 1690),
+    L('Color: Olive Moss', 324, 1720),
+    L('Size: 30 X 30', 324, 1750),
+    L('Qty: 1', 324, 1780),
+    L('AE Loose Jean', 324, 2180),
+    L('$59.95 $28.83', 324, 2226),
+    L('Style: 1114-7473', 324, 2276),
+    L('Color: Dark Indigo Wash', 324, 2306),
+    L('Size: 30 X 30', 324, 2336),
+    L('Qty: 1', 324, 2366),
+    L('1-Dec1', 300, 2470),
+    L('Track Order', 840, 2540),
+    L('AE 24/7 Jogger', 324, 2600),
+    L('$49.95 $10.79', 324, 2646),
+    L('Style: 1229-5168', 324, 2696),
+    L('Color: Chocolate', 324, 2726),
+    L('Size: §', 324, 2756),
+    L('Qty: 1', 324, 2786),
+  ];
+
+  it("doesn't put the arrival dates into the first piece's name", () => {
+    const items = parseOrderLines(aeOrder);
+    expect(items.map((i) => i.name)).toEqual(['AE Flex Lived-In Cargo Pant', 'AE Loose Jean', 'AE 24/7 Jogger']);
+  });
+
+  it('reads "§" as size S and names the store colours', () => {
+    const [cargo, jean, jogger] = parseOrderLines(aeOrder);
+    expect(cargo.colors).toEqual(['Olive']);
+    expect(jean.colors).toEqual(['Denim']);
+    expect(jogger.colors).toEqual(['Brown']);
+    expect(jogger.size).toBe('S');
+    expect(cargo.size).toBe('30 X 30');
+  });
+
+  it('knows a line of dates, also as the reader garbles it', () => {
+    for (const t of ['November 13 - November 14', 'lovember 13 - November 14', 'anuary 23 - January 29', 'Dec 1 - Dec 1', '1-Dec1', 'Jan 5']) {
+      expect(isDateOnlyLine(t)).toBe(true);
+    }
+    for (const t of ['AE Flex Lived-In Cargo Pant', 'May Tee', 'Size: 30 X 30', '12 34', 'Junebug Shorts 2']) {
+      expect(isDateOnlyLine(t)).toBe(false);
+    }
+  });
+
+  it('turns store colour names into the colours they are', () => {
+    expect(colorsFromStoreName('Sandalwood')).toEqual(['Tan']);
+    expect(colorsFromStoreName('Light Vintage')).toEqual(['Light Blue']);
+    expect(colorsFromStoreName('Dark Indigo Wash')).toEqual(['Denim']);
+    expect(colorsFromStoreName('Camper Green')).toEqual(['Green']);
+    expect(colorsFromStoreName('Light Heather Gray')).toEqual(['Gray']);
+    expect(colorsFromStoreName('Stone Gray')).toEqual(['Gray']);
+    expect(colorsFromStoreName('Bold Black')).toEqual(['Black']);
+  });
+
+  it("finds the photo column from the pieces when the page's other text runs full width", () => {
+    // Page 2: one piece at the top, then an order summary starting at the page's left edge.
+    const lines = [
+      L('AE Baggy Jean', 324, 80),
+      L('$59.95 $28.82', 324, 126),
+      L('Style: 1114-7365', 324, 176),
+      L('Color: Light Vintage', 324, 206),
+      L('Size: 30 X 30', 324, 236),
+      L('Qty: 1', 324, 266),
+      ...['Order Summary', 'Shipping Address', 'Merchandise:', 'Discounts:', 'Shipping:', 'Tax:', 'Order Total:', 'Help'].map((t, i) =>
+        L(t, 110, 700 + i * 60)
+      ),
+    ];
+    expect(findTextColumnLeft(lines, 1840)).toBeNull();
+    const items = parseOrderLines(lines);
+    expect(itemColumnLeft(items, 1840)).toBe(324);
+  });
+
+  it("doesn't take the order summary's totals far below the last piece as its price", () => {
+    const lines = [
+      L('AE Flex Lived-In Cargo Pant', 281, 70, 533, 90),
+      L('$59.95 $27.56', 281, 109, 448, 129),
+      L('Style: 0123-5570', 282, 154, 419, 171),
+      L('Color: Camper Green', 282, 180, 458, 197),
+      L('Size: 30 X 30', 282, 207, 386, 221),
+      L('Qty: 1', 282, 233, 328, 250),
+      L('Order Summary', 96, 380, 308, 409),
+      L('Merchandise: $131.35', 97, 867, 1505, 899),
+      L('Tax: $8.20', 95, 1014, 1505, 1034),
+      L('Order Total: $139.55', 96, 1071, 1505, 1096),
+    ];
+    const [item] = parseOrderLines(lines);
+    expect(item.price).toBe(27.56);
+    expect(itemColumnLeft([item], 1600)).toBe(281);
+  });
+});
+
+describe('removeThinLines', () => {
+  it("takes a button's edge off the top of a photo it touches, and keeps the photo's size", () => {
+    const w = 60;
+    const h = 60;
+    const mask = new Uint8Array(w * h);
+    // A 2 px button edge across the whole width, then the photo from 2 px below it.
+    for (let y = 8; y < 10; y++) for (let x = 0; x < w; x++) mask[y * w + x] = 1;
+    for (let y = 12; y < 50; y++) for (let x = 10; x < 40; x++) mask[y * w + x] = 1;
+    // Without it, the edge and the photo are one block (gap 3, as cropPhoto uses).
+    expect(findMainBlock(mask, w, h, 3)?.y0).toBe(8);
+    removeThinLines(mask, w, h);
+    expect(findMainBlock(mask, w, h, 3)).toEqual({ x0: 10, y0: 12, x1: 39, y1: 49 });
+  });
+});
+
+describe('trimRunOnLines', () => {
+  it("trims a line resting right on a photo's panel where it runs on past the photo", () => {
+    const w = 60;
+    const h = 60;
+    const mask = new Uint8Array(w * h);
+    // A 2 px button edge from x 0 to 59, and the photo's panel from the very next row.
+    for (let y = 10; y < 12; y++) for (let x = 0; x < w; x++) mask[y * w + x] = 1;
+    for (let y = 12; y < 50; y++) for (let x = 5; x < 40; x++) mask[y * w + x] = 1;
+    expect(trimRunOnLines(mask, w, { x0: 5, y0: 10, x1: 39, y1: 49 })).toEqual({ x0: 5, y0: 12, x1: 39, y1: 49 });
+  });
+
+  it("trims a box's edge resting on a photo's panel that is wider than the panel", () => {
+    const w = 80;
+    const mask = new Uint8Array(w * 60);
+    // The line from x 30 to the area's right edge (79); the panel x 5-60, then the photo
+    // below it is wider (x 5-79), so the box reaches the edge too.
+    for (let x = 30; x < w; x++) mask[10 * w + x] = mask[11 * w + x] = 1;
+    for (let y = 12; y < 18; y++) for (let x = 5; x <= 60; x++) mask[y * w + x] = 1;
+    for (let y = 18; y < 50; y++) for (let x = 5; x < w; x++) mask[y * w + x] = 1;
+    expect(trimRunOnLines(mask, w, { x0: 5, y0: 10, x1: 79, y1: 49 }).y0).toBe(12);
+  });
+
+  it("keeps the top of a photo that is narrower than the rows below (a tee's shoulders)", () => {
+    const w = 60;
+    const mask = new Uint8Array(w * 60);
+    for (let y = 12; y < 50; y++) {
+      const half = Math.min(20, 6 + (y - 12) * 2);
+      for (let x = 30 - half; x < 30 + half; x++) mask[y * w + x] = 1;
+    }
+    expect(trimRunOnLines(mask, w, { x0: 10, y0: 12, x1: 49, y1: 49 }).y0).toBe(12);
+  });
+
+  it('leaves a photo alone when nothing runs on past it', () => {
+    const w = 60;
+    const mask = new Uint8Array(w * 60);
+    for (let y = 12; y < 50; y++) for (let x = 5; x < 40; x++) mask[y * w + x] = 1;
+    expect(trimRunOnLines(mask, w, { x0: 5, y0: 12, x1: 39, y1: 49 })).toEqual({ x0: 5, y0: 12, x1: 39, y1: 49 });
+  });
+});
+
+describe('detectStore for American Eagle', () => {
+  it('knows the store by name, and on a page without it by the "AE" names', () => {
+    expect(detectStore('AMERICAN EAGLE aerie Order #0537452175', [])).toBe('American Eagle');
+    const page2 = parseOrderLines([L('AE Baggy Jean', 324, 80), L('Style: 1114-7365', 324, 176), L('Size: 30 X 30', 324, 236)]);
+    expect(detectStore('Order Summary Merchandise: $131.35', page2)).toBe('American Eagle');
+  });
+});
+

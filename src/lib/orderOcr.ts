@@ -4,6 +4,9 @@ import {
   findMainBlock,
   findOrderDate,
   findTextColumnLeft,
+  itemColumnLeft,
+  removeThinLines,
+  trimRunOnLines,
   isStatusLine,
   isCentredIn,
   isPanelTrim,
@@ -165,9 +168,14 @@ function mainBlockIn(
     const diff = Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]);
     mask[p] = diff > 24 ? 1 : 0;
   }
+  // Lines (a button's outline, a divider) can touch a photo; take them out first.
+  const before = mask.slice();
+  removeThinLines(mask, w, h);
   // A gap of a few plain pixels is enough to split two gallery photos or a photo and a divider.
-  const block = findMainBlock(mask, w, h, 3);
-  if (!block) return null;
+  const found = findMainBlock(mask, w, h, 3);
+  if (!found) return null;
+  // A line resting right on the photo is part of the block; trim it off where it runs on past.
+  const block = trimRunOnLines(before, w, found);
   return { box: { x0: x + block.x0, y0: y + block.y0, x1: x + block.x1, y1: y + block.y1 }, bg };
 }
 
@@ -273,7 +281,9 @@ export async function readOrderScreenshot(dataUrl: string, onProgress?: Progress
     }
     onProgress?.('Finding each piece…', 0.95);
     const parsed = parseOrderLines(lines);
-    const regions = columnLeft !== null ? photoRegions(parsed, columnLeft, canvas.height) : [];
+    // A page that is mostly an order summary has no text column by its lines; use the pieces' own.
+    const photoColumn = columnLeft ?? itemColumnLeft(parsed, canvas.width);
+    const regions = photoColumn !== null ? photoRegions(parsed, photoColumn, canvas.height) : [];
     const items = parsed.map((item, i) => ({
       ...item,
       screenshotPhoto: regions[i] ? cropPhoto(canvas, regions[i]) : null,
