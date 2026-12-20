@@ -36,6 +36,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Order pages saved as a PDF from the browser: the print header ("12/19/26,
+  9:41 PM  Details | UNIQLO US") no longer joins the first piece's name or
+  passes for the order date, so Bought on is the real order date (12/21/2024),
+  not the day the page was printed. Pages without a date take the first page's.
+  The footer (page link, "1/3") is ignored too.
 - "Get sharp photos", Import Order, Add from Link and the Product ID lookup now
   find Uniqlo photos that only live under the store's shared Western folder. That
   covers most AIRism tees, DRY tanks, polos and older cargo pants, so all 27 of

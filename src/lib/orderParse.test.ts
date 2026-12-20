@@ -4,6 +4,7 @@ import {
   detectStore,
   findMainBlock,
   findOrderDate,
+  isPrintMark,
   findTextColumnLeft,
   parseOrderLines,
   photoRegions,
@@ -396,6 +397,36 @@ describe('store notices in names', () => {
       L('$14.90', 386, 120),
     ]);
     expect(items[0].name).toBe('AIRism Cotton Oversized T-Shirt | Half-Sleeve');
+  });
+});
+
+describe('pages saved as a PDF from the browser', () => {
+  const header = '12/19/26, 9:41 PM  Details | UNIQLO US';
+  const footer = 'https://www.uniqlo.com/us/en/member/orders/online-store/0420077792412212044-1010497 2/3';
+
+  it("keeps the page's title out of the first piece's name", () => {
+    const items = parseOrderLines(
+      asLines([header, 'Order summary', 'Sweat Oversized Pullover Hoodie', 'Product ID : 471808', 'Color : 09 BLACK', 'Size : MEN M', '$49.90', footer])
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0].name).toBe('Sweat Oversized Pullover Hoodie');
+  });
+
+  it('never takes the print date for the order date', () => {
+    const now = new Date(2026, 11, 20);
+    // Page 1 has the order date; page 2 only has the print stamp.
+    expect(findOrderDate([header, 'Order number: 0420077792412212044', 'Order date', '12/21/2024'].join('\n'), now)).toBe('2024-12-21');
+    expect(findOrderDate([header, 'Order summary', 'Sweat Oversized Pullover Hoodie', footer].join('\n'), now)).toBeUndefined();
+  });
+
+  it('tells print marks from product names that have a bar', () => {
+    expect(isPrintMark('Details | UNIQLO US')).toBe(true);
+    expect(isPrintMark('12/19/26, 9:41 PM')).toBe(true);
+    expect(isPrintMark('1/3')).toBe(true);
+    expect(isPrintMark('Cotton Linen Shirt | Short Sleeve')).toBe(false);
+    expect(isPrintMark('Cargo Shorts | 10.5"')).toBe(false);
+    expect(isPrintMark('Order date')).toBe(false);
+    expect(isPrintMark('12/21/2024')).toBe(false);
   });
 });
 

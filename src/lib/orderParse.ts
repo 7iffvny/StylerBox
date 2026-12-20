@@ -227,7 +227,7 @@ interface Draft {
  */
 export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
   const sorted = [...lines]
-    .filter((l) => l.text.trim() && (l.confidence ?? 100) >= 50)
+    .filter((l) => l.text.trim() && (l.confidence ?? 100) >= 50 && !isPrintMark(l.text))
     .sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0);
   const drafts: Draft[] = [];
   let current: Draft | null = null;
@@ -369,23 +369,45 @@ export function photoRegions(items: ParsedOrderItem[], columnLeft: number, image
   });
 }
 
+/** Stores recognised by name in an order's text (matched against lower case). */
+const KNOWN_STORES: Array<[RegExp, string]> = [
+  [/uniqlo/, 'Uniqlo'],
+  [/['’]47\b/, "'47"],
+  [/\bzara\b/, 'Zara'],
+  [/\bh\s?&\s?m\b/, 'H&M'],
+  [/\bcos\b/, 'COS'],
+  [/\bgap\b/, 'Gap'],
+  [/aritzia/, 'Aritzia'],
+  [/everlane/, 'Everlane'],
+  [/madewell/, 'Madewell'],
+  [/levi/, "Levi's"],
+  [/lululemon/, 'lululemon'],
+];
+
+/** The date and time a browser stamps on a printed page: "12/19/26, 9:41 PM". */
+const PRINT_STAMP = /^\s*\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?(?=\s|$)/i;
+/** The page's link and page count a browser prints at the foot: "https://www.uniqlo.com/… 1/3". */
+const PRINT_FOOTER = /^\s*(?:https?:\/\/\S+(?:\s+\d+\s*\/\s*\d+)?|\d+\s*\/\s*\d+)\s*$/i;
+
+/**
+ * True for the header and footer a browser adds when a web page is saved as a PDF: the
+ * print date and time with the page's title ("12/19/26, 9:41 PM  Details | UNIQLO US"),
+ * the title alone, and the link with the page count. They aren't part of the order, so
+ * the title must not join a piece's name and the print date isn't when it was bought.
+ */
+export function isPrintMark(text: string): boolean {
+  if (PRINT_STAMP.test(text) || PRINT_FOOTER.test(text)) return true;
+  // A page title ends with the store's name after a bar: "Details | UNIQLO US".
+  const tail = text.match(/\|\s*([^|]{2,30}?)\s*$/)?.[1].toLowerCase();
+  if (!tail) return false;
+  const store = tail.replace(/\s+(?:us|usa|uk|ca|eu|au|jp|official\s+(?:site|store)|online(?:\s+store)?)$/, '');
+  return KNOWN_STORES.some(([re]) => re.test(store) && store.replace(re, '').trim() === '');
+}
+
 /** Store name, when the order text names one or the codes follow Uniqlo's pattern. */
 export function detectStore(allText: string, items: ParsedOrderItem[]): string | undefined {
   const t = allText.toLowerCase();
-  const known: Array<[RegExp, string]> = [
-    [/uniqlo/, 'Uniqlo'],
-    [/['’]47\b/, "'47"],
-    [/\bzara\b/, 'Zara'],
-    [/\bh\s?&\s?m\b/, 'H&M'],
-    [/\bcos\b/, 'COS'],
-    [/\bgap\b/, 'Gap'],
-    [/aritzia/, 'Aritzia'],
-    [/everlane/, 'Everlane'],
-    [/madewell/, 'Madewell'],
-    [/levi/, "Levi's"],
-    [/lululemon/, 'lululemon'],
-  ];
-  for (const [re, name] of known) if (re.test(t)) return name;
+  for (const [re, name] of KNOWN_STORES) if (re.test(t)) return name;
   const uniqloLike =
     items.length > 0 &&
     items.every((i) => /^\d{6}$/.test(i.productCode ?? '')) &&
@@ -447,7 +469,10 @@ function dateIn(text: string): { iso: string; index: number } | undefined {
 export function findOrderDate(allText: string, now: Date = new Date()): string | undefined {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const ok = (iso: string) => iso >= '2000-01-01' && iso <= today;
-  const lines = allText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = allText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !isPrintMark(l));
   let fallback: string | undefined;
   for (let i = 0; i < lines.length; i++) {
     const found = dateIn(lines[i]);
