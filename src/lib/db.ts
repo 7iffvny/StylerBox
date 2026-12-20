@@ -7,6 +7,7 @@ import type {
   WardrobeItem,
 } from '../types';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
+import { emitDataChange } from './dataEvents';
 
 const DB_NAME = 'stylerbox_db';
 const DB_VERSION = 3;
@@ -64,7 +65,10 @@ function txPromise<T>(
         const tx = db.transaction(storeName, mode);
         const store = tx.objectStore(storeName);
         const req = fn(store);
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+          if (mode === 'readwrite') emitDataChange();
+          resolve(req.result);
+        };
         req.onerror = () => reject(req.error);
       })
   );
@@ -153,6 +157,10 @@ export async function getAllStyleFeedback(): Promise<StyleFeedback[]> {
 
 export async function saveStyleFeedback(entry: StyleFeedback): Promise<void> {
   await txPromise(STORE_FEEDBACK, 'readwrite', (s) => s.put(entry));
+}
+
+export async function deleteStyleFeedback(id: string): Promise<void> {
+  await txPromise(STORE_FEEDBACK, 'readwrite', (s) => s.delete(id));
 }
 
 export async function clearAllStyleFeedback(): Promise<void> {

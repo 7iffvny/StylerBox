@@ -9,7 +9,11 @@ import {
   Upload,
 } from 'lucide-react';
 import type { AIProvider, AppSettings } from '../types';
-import { exportBackup, importBackup, type BackupPayload } from '../lib/db';
+import { importBackup, type BackupPayload } from '../lib/db';
+import { downloadBackup } from '../lib/dataSafety';
+import type { CloudSync } from '../hooks/useCloudSync';
+import { DataSafetyCard } from './DataSafetyCard';
+import { CloudSyncCard } from './CloudSyncCard';
 import { GEMINI_FREE_MODELS } from '../lib/constants';
 
 interface SettingsViewProps {
@@ -20,6 +24,7 @@ interface SettingsViewProps {
   onClearAll: () => Promise<void>;
   onImported: () => Promise<void>;
   onNotify: (msg: string) => void;
+  cloud: CloudSync;
 }
 
 export function SettingsView({
@@ -30,9 +35,11 @@ export function SettingsView({
   onClearAll,
   onImported,
   onNotify,
+  cloud,
 }: SettingsViewProps) {
   const importRef = useRef<HTMLInputElement>(null);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [backupVersion, setBackupVersion] = useState(0);
 
   const patch = (partial: Partial<AppSettings>) => {
     onUpdateSettings({ ...settings, ...partial });
@@ -41,17 +48,13 @@ export function SettingsView({
   };
 
   const handleExport = async () => {
-    const payload = await exportBackup();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `stylerbox-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    onNotify('Backup downloaded');
+    try {
+      await downloadBackup();
+      setBackupVersion((v) => v + 1);
+      onNotify('Backup downloaded');
+    } catch {
+      onNotify("Couldn't make the backup file");
+    }
   };
 
   const handleImport = async (file: File) => {
@@ -257,7 +260,7 @@ export function SettingsView({
         </div>
         <p className="text-sm secondary" style={{ margin: 0 }}>
           All photos and outfits live in your browser&apos;s IndexedDB. Export a JSON
-          backup anytime to move your closet to another device.
+          backup anytime to move your closet to another device, or turn on cloud sync below.
         </p>
 
         <div className="row-wrap">
@@ -275,7 +278,9 @@ export function SettingsView({
             onClick={async () => {
               if (
                 window.confirm(
-                  'Delete ALL wardrobe items and saved outfits from this device?'
+                  cloud.user
+                    ? 'Delete ALL wardrobe items and saved outfits? Cloud sync is on, so they will also be deleted from the cloud and your other devices.'
+                    : 'Delete ALL wardrobe items and saved outfits from this device?'
                 )
               ) {
                 await onClearAll();
@@ -298,6 +303,10 @@ export function SettingsView({
           }}
         />
       </section>
+
+      <DataSafetyCard itemCount={itemCount} backupVersion={backupVersion} />
+
+      <CloudSyncCard cloud={cloud} onNotify={onNotify} />
 
       <p className="muted" style={{ textAlign: 'center', fontSize: 12 }}>
         StylerBox v{__APP_VERSION__}

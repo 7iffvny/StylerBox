@@ -35,6 +35,10 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+        env:
+          # Optional cloud sync (docs/cloud-sync.md). Empty unless repository variables are set.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
