@@ -55,7 +55,9 @@ const COLOR = /\bcolou?r\s*[:-]\s*(.+)$/i;
 const SIZE = /\bsize\s*[:-]\s*(.+)$|^\s*size\s+([a-z0-9/.]+(?:\s[a-z0-9/.]+)?)\s*$/i;
 const QUANTITY = /\b(?:quantity|qty)\s*[:.-]?\s*(\d{1,3})\b/i;
 const TOTAL = /\b(?:sub\s*total|total|amount)\b/i;
-const MONEY = /(?:[$£€]|USD\s?)\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)/gi;
+// "$19.90", "USD 19.90", or "S19.90" when the reader mistakes the $ for an S.
+const MONEY = /(?:[$£€]|USD\s?|\bS(?=\d{1,4}\.\d{2}\b))\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)/g;
+const BARE_PRICE = /^\s*(\d{1,4}\.\d{2})\s*$/;
 /** Order-level lines that are never part of a piece. */
 const SKIP = /\b(shipping|delivery|tax|discount|savings|promo|coupon|order\s*(?:number|no\.?|#|date|summary)|payment|billing|tracking|estimated|return)\b/i;
 
@@ -95,6 +97,7 @@ export function readField(text: string): { field: Field; value: string } | null 
   if ((m = t.match(SIZE)) && !/size\s*guide|size\s*chart/i.test(t)) return { field: 'size', value: tidy(m[1] ?? m[2] ?? '') };
   if (TOTAL.test(t) && moneyValues(t).length) return { field: 'total', value: String(moneyValues(t)[0]) };
   // A price on its own line ("$19.90", "Price: $19.90", or a sale "$29.90 $19.90").
+  if ((m = t.match(BARE_PRICE))) return { field: 'price', value: String(Number(m[1])) };
   const prices = moneyValues(t);
   if (prices.length && t.replace(MONEY, '').replace(/\b(price|each|now|was|sale)\b/gi, '').replace(/[^a-z]/gi, '').length <= 2) {
     return { field: 'price', value: String(Math.min(...prices)) };
@@ -110,8 +113,41 @@ export function splitColor(value: string): { colorCode?: string; colorName?: str
 }
 
 /** Removes junk the reader picks up before a name, e.g. a stray "|" from a photo edge. */
+const hasWordChars = (t: string) => /[A-Za-z0-9]/.test(t);
+/** Characters a real name word can hold: letters, digits and a few marks ("SUPIMA®", "10.5\"", "2-Pack"). */
+const NAME_TOKEN = /^[A-Za-z0-9®™'"’&.,()\-/+%]+$/;
+
+/**
+ * Removes junk the reader picks up next to a name, e.g. from a photo or logo beside it:
+ * "ull = GE Wide Cargo Pants" → "Wide Cargo Pants". Real short words at the start, like
+ * "UV Protection Parka", are kept unless they come right after junk.
+ */
 export function cleanName(text: string): string {
-  return tidy(stripButtonText(text).replace(/^[^A-Za-z0-9"']+/, '').replace(/^[a-z]{1,2}\s+(?=[A-Z])/, ''));
+  const tokens = stripButtonText(text).replace(MONEY, ' ').split(/\s+/).filter(Boolean);
+  let junk = false;
+  while (tokens.length > 1) {
+    const [t, next] = tokens;
+    const bare = t.replace(/[^A-Za-z0-9]/g, '');
+    const isJunk =
+      !hasWordChars(t) ||
+      !NAME_TOKEN.test(t) ||
+      (/^[a-z]{1,3}$/.test(t) && (/^[A-Z0-9]/.test(next) || !hasWordChars(next) || !NAME_TOKEN.test(next))) ||
+      (junk && bare.length <= 2 && !/\d/.test(bare));
+    if (!isJunk) break;
+    tokens.shift();
+    junk = true;
+  }
+  while (tokens.length > 1) {
+    const t = tokens[tokens.length - 1];
+    if (hasWordChars(t) && NAME_TOKEN.test(t) && !/^[a-z]$/.test(t)) break;
+    tokens.pop();
+  }
+  return tidy(tokens.join(' ').replace(/^[^A-Za-z0-9"']+/, ''));
+}
+
+/** Letters in a name once junk is removed; lines with almost none are noise, not a name. */
+function nameLetters(text: string): number {
+  return cleanName(text).replace(/[^a-z]/gi, '').length;
 }
 
 function isNameLike(text: string): boolean {
@@ -167,6 +203,11 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
     }
     const draft = current as Draft;
     if (draft.fields[found.field] === undefined) draft.fields[found.field] = found.value;
+    // A price sharing a line with another detail ("Quantity: 1  $49.90").
+    if (found.field !== 'price' && found.field !== 'total' && draft.fields.price === undefined && !TOTAL.test(line.text)) {
+      const prices = moneyValues(line.text);
+      if (prices.length) draft.fields.price = String(Math.min(...prices));
+    }
     draft.box = union(draft.box, line.bbox);
   }
 
@@ -176,7 +217,13 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
 function toItem(d: Draft): ParsedOrderItem | null {
   const f = d.fields;
   const details = [f.productCode, f.color, f.size, f.price ?? f.total, f.sku].filter(Boolean).length;
-  const name = cleanName(d.nameLines.map((l) => l.text).join(' '));
+  // A price on the name line ("Wide Cargo Pants $49.90").
+  if (f.price === undefined) {
+    const prices = d.nameLines.flatMap((l) => moneyValues(l.text));
+    if (prices.length) f.price = String(Math.min(...prices));
+  }
+  const nameLines = d.nameLines.filter((l) => nameLetters(l.text) >= 3);
+  const name = cleanName(nameLines.map((l) => cleanName(l.text)).join(' '));
   if (details < 2 || (!name && !f.productCode)) return null;
   const { colorCode, colorName } = splitColor(f.color ?? '');
   const finalName = name || `Item ${f.productCode}`;

@@ -7,6 +7,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order: names drop stray marks the text reader picks up from photos and
+  logos beside them ("ull = GE Wide Cargo Pants" is now "Wide Cargo Pants"), and
+  prices are found even when the $ is read as an S, the price has no $, or it
+  shares a line with the name or quantity.
 - Import Order on phones: names no longer pick up button text like "WRITE A
   REVIEW" or "Buy it again", the bottom buttons fit on narrow screens, and each
   piece's photo sits beside its name instead of on its own row.

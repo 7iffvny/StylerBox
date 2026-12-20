@@ -184,6 +184,47 @@ describe('button text around a piece', () => {
   });
 });
 
+describe('reader noise next to a name', () => {
+  it('cleans the junk from Tiffany\'s Wide Cargo Pants', () => {
+    expect(cleanName('ull = GE Wide Cargo Pants')).toBe('Wide Cargo Pants');
+    const items = parseOrderLines([
+      L('ull = GE Wide Cargo Pants', 386, 20),
+      L('Product ID: 492574', 386, 60),
+      L('Color: 39 BROWN', 386, 100),
+      L('Size: MEN S', 386, 140),
+      L('S49.90', 386, 180),
+      L('Quantity: 1', 386, 220),
+    ]);
+    expect(items[0]).toMatchObject({ name: 'Wide Cargo Pants', productCode: '492574', colorCode: '39', size: 'MEN S', price: 49.9 });
+  });
+
+  it('drops a noise line above the name', () => {
+    const items = parseOrderLines([
+      L('= ~ |', 386, 0),
+      L('ull = GE', 386, 20),
+      L('Wide Cargo Pants', 386, 50),
+      L('Product ID: 492574', 386, 90),
+      L('Color: 39 BROWN', 386, 130),
+    ]);
+    expect(items[0].name).toBe('Wide Cargo Pants');
+  });
+
+  it('keeps real short words and marks', () => {
+    expect(cleanName('UV Protection Pocketable Parka')).toBe('UV Protection Pocketable Parka');
+    expect(cleanName('SUPIMA® Cotton T-Shirt')).toBe('SUPIMA® Cotton T-Shirt');
+    expect(cleanName('AIRism Cotton Oversized T-Shirt | Half-Sleeve')).toBe('AIRism Cotton Oversized T-Shirt | Half-Sleeve');
+    expect(cleanName('3-Pack Socks')).toBe('3-Pack Socks');
+    expect(cleanName('Cargo Shorts | 10.5"')).toBe('Cargo Shorts | 10.5"');
+  });
+
+  it('finds the price wherever the reader put it', () => {
+    const base = [L('Wide Cargo Pants', 0, 0), L('Product ID: 492574', 0, 30), L('Color: 39 BROWN', 0, 60)];
+    expect(parseOrderLines([...base, L('49.90', 0, 90)])[0].price).toBe(49.9);
+    expect(parseOrderLines([...base, L('Quantity: 1 $49.90', 0, 90)])[0].price).toBe(49.9);
+    expect(parseOrderLines([L('Wide Cargo Pants $49.90', 0, 0), ...base.slice(1)])[0]).toMatchObject({ name: 'Wide Cargo Pants', price: 49.9 });
+  });
+});
+
 describe('photo areas', () => {
   it('finds the text column to the right of the photos', () => {
     expect(findTextColumnLeft(uniqloOrder, 842)).toBe(386);
