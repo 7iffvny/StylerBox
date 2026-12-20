@@ -75,6 +75,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- American Eagle order PDFs: the arrival dates ("November 13 - November 14") no longer end up
+  in the first piece's name; a size "S" read as "§" is S again; store colours like Chocolate,
+  Sandalwood, Dark Indigo Wash and Light Vintage pick the right colour; and the store is named
+  American Eagle. Photos no longer carry the "Track Order" button's edge or a line from the
+  page break, and pieces on a PDF's second page get their photo too.
+
 - Outfit ideas no longer put the same top in every idea: each of the six uses a different look of
   top (not five black tees), and a bottom at most twice. Shuffle moves on to new tops.
 - Outfit ideas are named after their pieces ("Olive Tee & Red Shorts") instead of all reading
