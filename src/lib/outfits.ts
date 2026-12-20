@@ -255,24 +255,26 @@ export function generateOutfitSuggestions(
 
   // With a style profile, look at a few more pairings so there's more to pick from.
   const breadth = influence > 0 || skipped.size > 0 ? 7 : 5;
-  // Each shuffle moves on to the next set of tops and bottoms, rather than one place along.
   // Six ideas with six different tops need more than six tops to choose from.
   const topsTried = breadth + 3;
-  // One piece of each look ("Black Tee") is tried before a second, so a closet with many black
-  // tees still gets its other tops tried.
-  const looksFirst = (arr: WardrobeItem[]): WardrobeItem[] => {
-    const seen = new Set<string>();
-    const first: WardrobeItem[] = [];
-    const rest: WardrobeItem[] = [];
+  /**
+   * Orders pieces so the first ones are each of a different look ("Black Tee", "Cream Tee"),
+   * with the looks starting further along on each shuffle and a different piece of each look
+   * picked. A closet with runs of black or brown tees still gets all its looks tried.
+   */
+  const byLook = (arr: WardrobeItem[], step: number): WardrobeItem[] => {
+    const groups = new Map<string, WardrobeItem[]>();
     for (const item of arr) {
       const look = pieceLabel(item);
-      (seen.has(look) ? rest : first).push(item);
-      seen.add(look);
+      groups.set(look, [...(groups.get(look) ?? []), item]);
     }
+    const looks = rotate([...groups.values()], seedOffset * step).map((g) => rotate(g, seedOffset));
+    const first = looks.map((g) => g[0]);
+    const rest = looks.flatMap((g) => g.slice(1));
     return [...first, ...rest];
   };
-  const rTops = anchor?.category === 'tops' ? [anchor] : looksFirst(rotate(tops, seedOffset * topsTried));
-  const rBottoms = anchor?.category === 'bottoms' ? [anchor] : looksFirst(rotate(bottoms, seedOffset * 3));
+  const rTops = anchor?.category === 'tops' ? [anchor] : byLook(tops, topsTried);
+  const rBottoms = anchor?.category === 'bottoms' ? [anchor] : byLook(bottoms, 3);
   const rShoes = anchor?.category === 'shoes' ? [anchor] : rotate(shoes, seedOffset);
   const rOuter = anchor?.category === 'outerwear' ? [anchor] : rotate(outerwear, seedOffset);
   const rAcc = anchor?.category === 'accessories' ? [anchor] : rotate(accessories, seedOffset);
@@ -329,7 +331,8 @@ export function generateOutfitSuggestions(
   const sorted = Array.from(unique.values()).sort((a, b) => b.score - a.score);
   // When every top is already tried, a shuffle can't bring in new ones, so it starts further
   // down the list instead and shows the next ideas.
-  const start = seedOffset > 0 && tops.length <= topsTried && sorted.length > 6 ? (seedOffset * 6) % sorted.length : 0;
+  const topLooks = new Set(tops.map(pieceLabel)).size;
+  const start = seedOffset > 0 && topLooks <= topsTried && sorted.length > 6 ? (seedOffset * 6) % sorted.length : 0;
   const ordered = [...sorted.slice(start), ...sorted.slice(0, start)];
   return distinctTitles(pickVaried(ordered, 6, anchor?.id));
 }

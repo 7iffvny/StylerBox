@@ -190,6 +190,21 @@ describe('variety', () => {
     expect(new Set(looks).size).toBe(4);
   });
 
+  it('keeps six different looks of top on every shuffle, with tops in runs of one colour', () => {
+    // Like her closet: many black and brown tees in a row, and fewer of other colours.
+    const runs: Array<[string, number]> = [['Black', 10], ['Brown', 8], ['White', 5], ['Gray', 4], ['Cream', 3], ['Olive', 3], ['Navy', 2], ['Charcoal', 2], ['Tan', 2]];
+    const tees = runs.flatMap(([c, n]) => Array.from({ length: n }, () => makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: [c] })));
+    const pants = ['Black', 'Tan', 'Cream', 'Navy', 'Olive', 'Gray', 'Brown'].map((c) =>
+      makeItem({ category: 'bottoms', subcategory: 'Pants', colors: [c] })
+    );
+    for (let seedOffset = 0; seedOffset < 5; seedOffset++) {
+      const looks = generateOutfitSuggestions([...tees, ...pants], { seedOffset }).map((s) =>
+        pieceLabel(s.items.find((i) => i.category === 'tops')!)
+      );
+      expect(new Set(looks).size).toBe(6);
+    }
+  });
+
   it('gives every idea its own name, after its pieces', () => {
     const titles = generateOutfitSuggestions(closet).map((s) => s.title);
     expect(new Set(titles).size).toBe(titles.length);
