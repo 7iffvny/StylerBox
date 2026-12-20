@@ -7,6 +7,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Import Order reads PDFs too: a receipt or order email saved as a PDF. Each page
+  is turned into a picture on the device and read like a screenshot, so names,
+  prices, photos and the order date come out the same way. Up to 10 pages. Uses
+  pdf.js (free, open source), loaded only when a PDF is picked.
 - Trips sync between devices with cloud sync, packed ticks included. A cloud
   project set up earlier needs `supabase/schema.sql` run once more; until then
   everything else keeps syncing and Settings says what to do.
