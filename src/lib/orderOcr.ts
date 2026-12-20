@@ -8,6 +8,7 @@ import {
   isCentredIn,
   isPanelTrim,
   photoMargin,
+  smoothSeams,
   parseOrderLines,
   photoRegions,
   splitSideBySide,
@@ -223,6 +224,8 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null
     const fw = Math.min(bx + cw, found.box.x1) - fx + 1;
     const fh = Math.min(by + ch, found.box.y1) - fy + 1;
     octx.drawImage(source, fx, fy, fw, fh, fx - bx, fy - by, fw, fh);
+    const pixels = octx.getImageData(0, 0, out.width, out.height);
+    if (smoothSeams(pixels.data, out.width, out.height, bg)) octx.putImageData(pixels, 0, 0);
   }
   return out.toDataURL('image/jpeg', 0.88);
 }

@@ -754,3 +754,57 @@ export function photoMargin(box: Box, trimmedInPanel: boolean, onPanel: boolean)
   if (onPanel && !trimmedInPanel) return -2;
   return Math.max(6, Math.round(Math.min(box.x1 - box.x0, box.y1 - box.y0) * 0.04));
 }
+
+/**
+ * Paints over a thin light seam near the edge of a cut-out photo: the line a store page
+ * leaves where a product picture meets its grey panel. Near each edge it looks for one
+ * light line (row or column) that runs nearly the whole way across, with backdrop on its
+ * outer side and no light line on its inner side, and copies the backdrop line over it. A
+ * white piece is left alone: its first light line is narrow, or the next one is light too.
+ * Changes `data` (RGBA, as from getImageData) in place and returns how many lines it fixed.
+ */
+export function smoothSeams(data: Uint8ClampedArray, width: number, height: number, bg: ArrayLike<number>, depth = 16): number {
+  const level = (i: number) => (data[i] + data[i + 1] + data[i + 2]) / 3;
+  const base = (bg[0] + bg[1] + bg[2]) / 3;
+  const lineAt = (horizontal: boolean, n: number) => {
+    const len = horizontal ? width : height;
+    let sum = 0;
+    let light = 0;
+    for (let k = 0; k < len; k++) {
+      const v = level(horizontal ? (n * width + k) * 4 : (k * width + n) * 4);
+      sum += v;
+      if (v > base + 3) light++;
+    }
+    return { mean: sum / len, lightShare: light / len };
+  };
+  const copyLine = (horizontal: boolean, from: number, to: number) => {
+    const len = horizontal ? width : height;
+    for (let k = 0; k < len; k++) {
+      const a = horizontal ? (from * width + k) * 4 : (k * width + from) * 4;
+      const b = horizontal ? (to * width + k) * 4 : (k * width + to) * 4;
+      data[b] = data[a];
+      data[b + 1] = data[a + 1];
+      data[b + 2] = data[a + 2];
+    }
+  };
+  let fixed = 0;
+  for (const horizontal of [true, false]) {
+    const count = horizontal ? height : width;
+    for (const fromEnd of [false, true]) {
+      for (let k = 1; k < Math.min(depth, count - 1); k++) {
+        const at = fromEnd ? count - 1 - k : k;
+        const outer = fromEnd ? at + 1 : at - 1;
+        const inner = fromEnd ? at - 1 : at + 1;
+        const here = lineAt(horizontal, at);
+        const out = lineAt(horizontal, outer);
+        if (Math.abs(out.mean - base) > 4) break; // the piece starts here: stop looking
+        if (here.mean - base > 5 && here.lightShare >= 0.8 && lineAt(horizontal, inner).mean - base <= 4) {
+          copyLine(horizontal, outer, at);
+          fixed++;
+        }
+      }
+    }
+  }
+  return fixed;
+}
+

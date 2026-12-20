@@ -6,6 +6,7 @@ import {
   isCentredIn,
   isPanelTrim,
   photoMargin,
+  smoothSeams,
   findOrderDate,
   isPrintMark,
   findTextColumnLeft,
@@ -624,5 +625,47 @@ describe('photoMargin', () => {
 
   it('keeps the margin for a photo straight on the page', () => {
     expect(photoMargin(box, false, false)).toBe(8);
+  });
+});
+
+
+describe('smoothSeams', () => {
+  const W = 20;
+  const H = 30;
+  const BG: [number, number, number] = [236, 236, 236];
+  /** A grey panel; `paint` sets each pixel's level. */
+  const picture = (paint: (x: number, y: number) => number) => {
+    const data = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const v = paint(x, y);
+        data.set([v, v, v, 255], (y * W + x) * 4);
+      }
+    return data;
+  };
+  const at = (data: Uint8ClampedArray, x: number, y: number) => data[(y * W + x) * 4];
+
+  it('paints over a light seam line above a dark piece', () => {
+    const data = picture((x, y) => (y === 6 ? 246 : y >= 7 && y < 25 && x > 3 && x < 16 ? 60 : 236));
+    expect(smoothSeams(data, W, H, BG)).toBe(1);
+    expect(at(data, 10, 6)).toBe(236);
+    expect(at(data, 10, 8)).toBe(60);
+  });
+
+  it('leaves a white tee alone: its top is narrow, and light all the way down', () => {
+    const data = picture((x, y) => (y >= 6 && y < 25 && x > 3 && x < 16 ? 252 : 236));
+    expect(smoothSeams(data, W, H, BG)).toBe(0);
+    expect(at(data, 10, 6)).toBe(252);
+  });
+
+  it("leaves a white piece's top alone even when it runs the full width", () => {
+    const data = picture((_x, y) => (y >= 6 && y < 25 ? 252 : 236));
+    expect(smoothSeams(data, W, H, BG)).toBe(0);
+  });
+
+  it('finds a seam line down a side as well', () => {
+    const data = picture((x) => (x === W - 3 ? 247 : x < 14 && x > 3 ? 70 : 236));
+    expect(smoothSeams(data, W, H, BG)).toBe(1);
+    expect(at(data, W - 3, 10)).toBe(236);
   });
 });

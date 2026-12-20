@@ -56,6 +56,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
   white no longer show as a strip along the photo's edge.
 - A photo taken whole from an order PDF is pulled in by 2 px, since its outer edge is
   blended with the white page and showed as a faint light line on the card.
+- A thin light seam where a store's product picture meets its grey panel (seen on the
+  Abercrombie hoodie and popovers) is painted over with the panel colour when the
+  photo is cut out. White pieces are left alone.
 - The colour picker on a piece shows every colour again. It stopped after the first 18,
   so Mustard, Terracotta, Rust, Red, Burgundy, Pink and Lavender couldn't be picked.
 - Photos that aren't the store's 3:4 shape, like the wide '47 cap shots, show
