@@ -52,9 +52,7 @@ import {
   findSmallStorePhotos,
   markStoreOriginalsDropped,
   storeOriginalsDropped,
-  markPhotoFixDone,
-  photoFixDone,
-  trimItemPhoto,
+  tidyNewPhotos,
   type StorePhotoResult,
 } from './lib/photoRepair';
 import { CheckOwnedView } from './components/CheckOwnedView';
@@ -186,27 +184,18 @@ export default function App() {
   // Once, after loading: trim the white strips left around photos cut from order
   // screenshots. Then look for Uniqlo pieces whose photo is small enough to look blurry.
   const [smallStorePhotos, setSmallStorePhotos] = useState<WardrobeItem[]>([]);
-  const photoCheckRan = useRef(false);
+  const photoCheckRunning = useRef(false);
+  const smallPhotosFound = useRef(false);
   useEffect(() => {
-    if (loading || photoCheckRan.current || items.length === 0) return;
-    photoCheckRan.current = true;
+    if (loading || photoCheckRunning.current || items.length === 0) return;
+    photoCheckRunning.current = true;
     (async () => {
       let current = items;
-      if (!photoFixDone()) {
-        let fixed = 0;
-        for (const item of items) {
-          const trimmed = await trimItemPhoto(item).catch(() => null);
-          if (trimmed) {
-            await dbSaveItem(trimmed);
-            fixed++;
-          }
-        }
-        markPhotoFixDone();
-        if (fixed) {
-          current = await getAllItems();
-          setItems(current);
-          notify(`Tidied the photo edges on ${fixed} ${fixed === 1 ? 'piece' : 'pieces'}`);
-        }
+      const fixed = await tidyNewPhotos(items, dbSaveItem).catch(() => 0);
+      if (fixed) {
+        current = await getAllItems();
+        setItems(current);
+        notify(`Tidied the photo edges on ${fixed} ${fixed === 1 ? 'piece' : 'pieces'}`);
       }
       // Store-photo swaps used to keep the old photo; she'd rather save the space.
       if (!storeOriginalsDropped()) {
@@ -224,8 +213,13 @@ export default function App() {
           setItems(current);
         }
       }
-      setSmallStorePhotos(await findSmallStorePhotos(current));
-    })();
+      if (!smallPhotosFound.current) {
+        smallPhotosFound.current = true;
+        setSmallStorePhotos(await findSmallStorePhotos(current));
+      }
+    })().finally(() => {
+      photoCheckRunning.current = false;
+    });
   }, [loading, items]);
 
   /** Swaps photos for the store's own sharp ones, reporting progress as it goes. */

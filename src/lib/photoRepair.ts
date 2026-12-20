@@ -15,23 +15,56 @@ import {
 /** Photos narrower than this look soft on a phone's sharp screen. */
 export const SMALL_PHOTO_PX = 700;
 
-const FIX_KEY = 'stylerbox_photo_fix_v1';
+const CHECKED_KEY = 'stylerbox_photo_checked_v2';
 const DROP_KEY = 'stylerbox_store_photo_originals_dropped_v1';
 
-export function photoFixDone(): boolean {
+/** "id@updatedAt" of photos already checked for borders, so each version is checked once. */
+function checkedKey(item: WardrobeItem): string {
+  return `${item.id}@${item.updatedAt}`;
+}
+
+function loadChecked(): Set<string> {
   try {
-    return localStorage.getItem(FIX_KEY) === '1';
+    return new Set(JSON.parse(localStorage.getItem(CHECKED_KEY) || '[]') as string[]);
   } catch {
-    return true;
+    return new Set();
   }
 }
 
-export function markPhotoFixDone(): void {
-  try {
-    localStorage.setItem(FIX_KEY, '1');
-  } catch {
-    // Private mode: it just runs again next time, which is harmless.
+/**
+ * Trims borders off any photo not checked yet: new imports, pieces synced from another
+ * device, and (once, after an update to the trimming) everything. Saves each piece it fixes
+ * and returns how many that was.
+ */
+export async function tidyNewPhotos(
+  items: WardrobeItem[],
+  save: (item: WardrobeItem) => Promise<void>
+): Promise<number> {
+  const checked = loadChecked();
+  const keep = new Set<string>();
+  let fixed = 0;
+  for (const item of items) {
+    const key = checkedKey(item);
+    if (checked.has(key)) {
+      keep.add(key);
+      continue;
+    }
+    const trimmed = await trimItemPhoto(item).catch(() => null);
+    if (trimmed) {
+      await save(trimmed);
+      fixed++;
+      keep.add(checkedKey(trimmed));
+    } else {
+      keep.add(key);
+    }
   }
+  try {
+    // Only current pieces are remembered, so the list never grows past the closet.
+    localStorage.setItem(CHECKED_KEY, JSON.stringify([...keep]));
+  } catch {
+    // Private mode: photos are just checked again next time.
+  }
+  return fixed;
 }
 
 function isStoredPhoto(url: string | undefined): url is string {

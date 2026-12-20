@@ -107,3 +107,38 @@ describe('findTrimBox', () => {
     expect(findTrimBox(data, 60, 60)).toBeNull();
   });
 });
+
+describe('findTrimBox with real-world noise', () => {
+  const image = (w: number, h: number, colour: (x: number, y: number) => number[]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const [r, g, b] = colour(x, y);
+        data.set([r, g, b, 255], (y * w + x) * 4);
+      }
+    }
+    return data;
+  };
+
+  it('trims a white page band even with a divider line and specks of text in it', () => {
+    // A gray product photo flush top-left, white page to the right and below, as when an
+    // order screenshot crop runs past the photo.
+    const data = image(200, 220, (x, y) => {
+      if (y === 200) return [225, 225, 225]; // divider under the photo
+      if (x >= 180 && y >= 30 && y < 34 && x % 3 === 0) return [40, 40, 40]; // text bits
+      if (x >= 180 || y >= 190) return [254, 254, 253];
+      if (x > 60 && x < 120 && y > 30 && y < 160) return [30, 30, 30]; // black bag
+      return [234, 234, 237];
+    });
+    expect(findTrimBox(data, 200, 220)).toEqual({ x: 0, y: 0, w: 180, h: 190 });
+  });
+
+  it('trims near-white bands like #fafafa', () => {
+    const data = image(100, 100, (x, y) => {
+      if (x >= 90 || y >= 92) return [250, 250, 250];
+      if (x > 30 && x < 60 && y > 20 && y < 70) return [120, 140, 90];
+      return [236, 236, 238];
+    });
+    expect(findTrimBox(data, 100, 100)).toEqual({ x: 0, y: 0, w: 90, h: 92 });
+  });
+});

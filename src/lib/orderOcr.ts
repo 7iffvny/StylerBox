@@ -56,44 +56,120 @@ function toCanvas(img: HTMLImageElement): HTMLCanvasElement {
   return canvas;
 }
 
+/** The most common colour along the four edges of an RGBA image. */
+export function edgeColor(data: ArrayLike<number>, w: number, h: number): [number, number, number] {
+  const counts = new Map<string, { n: number; r: number; g: number; b: number }>();
+  const add = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const key = `${r >> 4},${g >> 4},${b >> 4}`;
+    const e = counts.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
+    e.n++;
+    e.r += r;
+    e.g += g;
+    e.b += b;
+    counts.set(key, e);
+  };
+  for (let x = 0; x < w; x++) {
+    add(x, 0);
+    add(x, h - 1);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    add(0, y);
+    add(w - 1, y);
+  }
+  let best = { n: 0, r: 255, g: 255, b: 255 };
+  for (const e of counts.values()) if (e.n > best.n) best = e;
+  return best.n ? [best.r / best.n, best.g / best.n, best.b / best.n] : [255, 255, 255];
+}
+
 /**
- * Cuts a piece's photo out of the screenshot: takes the area left of its text, then trims
- * away the plain background around the photo.
+ * Rows of a photo block: given which rows have photo in them, the run of rows (small gaps
+ * allowed) that holds the anchor row, or the run nearest to it.
+ */
+export function photoRowRun(rows: boolean[], anchor: number, maxGap = 3): [number, number] | null {
+  const runs: Array<[number, number]> = [];
+  let start = -1;
+  let last = -1;
+  rows.forEach((has, r) => {
+    if (!has) return;
+    if (start < 0 || r - last > maxGap + 1) {
+      if (start >= 0) runs.push([start, last]);
+      start = r;
+    }
+    last = r;
+  });
+  if (start >= 0) runs.push([start, last]);
+  if (!runs.length) return null;
+  const dist = ([a, b]: [number, number]) => (anchor < a ? a - anchor : anchor > b ? anchor - b : 0);
+  return runs.reduce((best, run) => (dist(run) < dist(best) ? run : best));
+}
+
+/**
+ * Cuts a piece's photo out of the screenshot: looks left of its text, finds the block of
+ * photo beside the text (reaching above or below the text when the photo is taller), and
+ * keeps just that block, so neither the page around it nor the next piece's photo comes along.
  */
 export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null {
   const x = Math.max(0, Math.floor(region.x0));
-  const y = Math.max(0, Math.floor(region.y0));
   const w = Math.min(source.width, Math.ceil(region.x1)) - x;
-  const h = Math.min(source.height, Math.ceil(region.y1)) - y;
-  if (w < 40 || h < 40) return null;
+  const regionTop = Math.max(0, Math.floor(region.y0));
+  const regionBottom = Math.min(source.height, Math.ceil(region.y1));
+  if (w < 40 || regionBottom - regionTop < 40) return null;
   const ctx = source.getContext('2d');
   if (!ctx) return null;
+
+  // The page colour: the strip just left of the text is page, whatever the photo does.
+  const strip = Math.min(6, w);
+  const bg = edgeColor(
+    ctx.getImageData(x + w - strip, regionTop, strip, regionBottom - regionTop).data,
+    strip,
+    regionBottom - regionTop
+  );
+
+  // Look further up and down too: a photo can be taller than its text.
+  const reach = regionBottom - regionTop;
+  const y = Math.max(0, regionTop - reach);
+  const h = Math.min(source.height, regionBottom + reach) - y;
   const { data } = ctx.getImageData(x, y, w, h);
-  const bg = [data[0], data[1], data[2]];
+  const differs = (i: number) =>
+    Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) > 36;
+
+  const rows: boolean[] = [];
+  for (let py = 0; py < h; py++) {
+    let n = 0;
+    let hit = 0;
+    for (let px = 0; px < w; px += 3) {
+      n++;
+      if (differs((py * w + px) * 4)) hit++;
+    }
+    rows.push(hit / n >= 0.12);
+  }
+  const anchor = Math.round((regionTop + regionBottom) / 2) - y;
+  const run = photoRowRun(rows, anchor);
+  if (!run) return null;
+  const [minY, maxY] = run;
+
   let minX = w;
-  let minY = h;
   let maxX = -1;
-  let maxY = -1;
-  for (let py = 0; py < h; py += 2) {
-    for (let px = 0; px < w; px += 2) {
-      const i = (py * w + px) * 4;
-      const diff = Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]);
-      if (diff > 36) {
+  for (let py = minY; py <= maxY; py += 2) {
+    for (let px = 0; px < w; px++) {
+      if (differs((py * w + px) * 4)) {
         if (px < minX) minX = px;
         if (px > maxX) maxX = px;
-        if (py < minY) minY = py;
-        if (py > maxY) maxY = py;
       }
     }
   }
-  const cw = maxX - minX;
-  const ch = maxY - minY;
+  const cw = maxX - minX + 1;
+  const ch = maxY - minY + 1;
   if (cw < 60 || ch < 60) return null;
   const out = document.createElement('canvas');
-  out.width = cw + 1;
-  out.height = ch + 1;
-  out.getContext('2d')?.drawImage(source, x + minX, y + minY, cw + 1, ch + 1, 0, 0, cw + 1, ch + 1);
-  return out.toDataURL('image/jpeg', 0.88);
+  out.width = cw;
+  out.height = ch;
+  out.getContext('2d')?.drawImage(source, x + minX, y + minY, cw, ch, 0, 0, cw, ch);
+  return out.toDataURL('image/jpeg', 0.92);
 }
 
 export async function readOrderScreenshot(dataUrl: string, onProgress?: ProgressFn): Promise<ReadOrderResult> {

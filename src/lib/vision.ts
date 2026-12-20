@@ -160,68 +160,79 @@ export function findTrimBox(data: ArrayLike<number>, w: number, h: number): Trim
   let x1 = w; // exclusive
   let y1 = h;
 
-  /** The line's shared colour when nearly all of it is one plain colour, else null. */
-  const plainLine = (horizontal: boolean, index: number): number[] | null => {
-    const start = horizontal ? x0 : y0;
-    const end = horizontal ? x1 : y1;
+  const lineRange = (horizontal: boolean) => (horizontal ? [x0, x1] : [y0, y1]);
+
+  /** The most common colour on a line (bucketed), with the share of the line it covers. */
+  const lineMode = (horizontal: boolean, index: number): { color: number[]; share: number } | null => {
+    const [start, end] = lineRange(horizontal);
     const len = end - start;
     if (len <= 0) return null;
-    const step = Math.max(1, Math.floor(len / 120));
-    const at = (k: number) => (horizontal ? px(k, index) : px(index, k));
-    const ref = [0, 0, 0];
-    let n = 0;
+    const step = Math.max(1, Math.floor(len / 160));
+    const buckets = new Map<string, { n: number; r: number; g: number; b: number }>();
     for (let k = start; k < end; k += step) {
-      const c = at(k);
-      ref[0] += c[0];
-      ref[1] += c[1];
-      ref[2] += c[2];
-      n++;
+      const c = horizontal ? px(k, index) : px(index, k);
+      const key = `${c[0] >> 4},${c[1] >> 4},${c[2] >> 4}`;
+      const e = buckets.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
+      e.n++;
+      e.r += c[0];
+      e.g += c[1];
+      e.b += c[2];
+      buckets.set(key, e);
     }
-    ref[0] /= n;
-    ref[1] /= n;
-    ref[2] /= n;
+    let best = { n: 0, r: 0, g: 0, b: 0 };
+    for (const e of buckets.values()) if (e.n > best.n) best = e;
+    const color = [best.r / best.n, best.g / best.n, best.b / best.n];
+    return { color, share: lineShare(horizontal, index, color) };
+  };
+
+  /** Share of a line within tolerance of a colour. */
+  const lineShare = (horizontal: boolean, index: number, color: number[]): number => {
+    const [start, end] = lineRange(horizontal);
+    const len = end - start;
+    if (len <= 0) return 0;
+    const step = Math.max(1, Math.floor(len / 160));
+    let n = 0;
     let match = 0;
-    for (let k = start; k < end; k += step) if (close(at(k), ref, 30)) match++;
-    return match / n >= 0.97 ? ref : null;
+    for (let k = start; k < end; k += step) {
+      n++;
+      if (close(horizontal ? px(k, index) : px(index, k), color, 30)) match++;
+    }
+    return match / n;
   };
 
   /**
-   * True when the line is mostly (85%+) one plain colour that isn't the border's: the photo's
+   * True when the line is mostly (80%+) one plain colour that isn't the border's: the photo's
    * own backdrop starting. A garment running into the border doesn't count.
    */
   const differsMostly = (horizontal: boolean, index: number, edge: number[]): boolean => {
-    const start = horizontal ? x0 : y0;
-    const end = horizontal ? x1 : y1;
-    const len = end - start;
-    if (len <= 0) return false;
-    const at = (k: number) => (horizontal ? px(k, index) : px(index, k));
-    const step = Math.max(1, Math.floor(len / 120));
-    for (const frac of [0.5, 0.2, 0.8]) {
-      const ref = at(start + Math.floor(len * frac));
-      if (close(ref, edge, 18)) continue;
-      let n = 0;
-      let match = 0;
-      for (let k = start; k < end; k += step) {
-        n++;
-        if (close(at(k), ref, 30)) match++;
-      }
-      if (match / n >= 0.85) return true;
-    }
-    return false;
+    const mode = lineMode(horizontal, index);
+    return !!mode && mode.share >= 0.8 && !close(mode.color, edge, 24);
   };
 
+  /**
+   * How many lines to cut from one side. The border is the edge line's main colour; lines
+   * count as border while 90% of them is that colour, and up to 3 odd lines in a row (a
+   * divider, a bit of text) are skipped over. It's cut only where the photo's own plain
+   * backdrop begins, and never when the plain colour runs on (that's the backdrop itself).
+   */
   const trimSide = (horizontal: boolean, from: number, dir: 1 | -1, limit: number): number => {
-    const edge = plainLine(horizontal, from);
-    if (!edge) return 0;
-    let depth = 0;
-    while (depth < limit) {
-      const line = plainLine(horizontal, from + dir * (depth + 1));
-      if (!line || !close(line, edge, 18)) break;
-      depth++;
+    const edgeMode = lineMode(horizontal, from);
+    if (!edgeMode || edgeMode.share < 0.9) return 0;
+    const edge = edgeMode.color;
+    let lastBorder = 0; // lines from the edge that are border, counting the edge line
+    let gap = 0;
+    let depth = 1;
+    for (; depth < limit; depth++) {
+      if (lineShare(horizontal, from + dir * depth, edge) >= 0.9) {
+        lastBorder = depth;
+        gap = 0;
+      } else if (++gap > 3) {
+        break;
+      }
     }
-    if (depth >= limit) return 0; // all plain: it's the photo's backdrop, not a border
-    // Trim only when the strip gives way to mostly something else (the photo itself).
-    return differsMostly(horizontal, from + dir * (depth + 1), edge) ? depth + 1 : 0;
+    if (depth >= limit) return 0; // all border colour: it's the photo's backdrop
+    const cut = lastBorder + 1;
+    return differsMostly(horizontal, from + dir * cut, edge) ? cut : 0;
   };
 
   for (let pass = 0; pass < 2; pass++) {
