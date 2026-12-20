@@ -120,6 +120,7 @@ const FILLABLE: Array<{ key: keyof WardrobeItem; label: string }> = [
   { key: 'colorCode', label: 'Color Code' },
   { key: 'sku', label: 'SKU' },
   { key: 'purchaseUrl', label: 'Product link' },
+  { key: 'storeImageId', label: 'Store photo' },
 ];
 
 /** A placeholder colour swatch rather than a real photo. */

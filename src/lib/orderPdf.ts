@@ -7,6 +7,8 @@
  * a PDF is picked. Nothing is sent anywhere.
  */
 
+import type { PageLink } from './aePhotos';
+
 /** A long order PDF is read up to this many pages; past that it's rarely the order itself. */
 export const MAX_PDF_PAGES = 10;
 
@@ -39,6 +41,8 @@ export function pageScale(widthPt: number, heightPt: number): number {
 export interface PdfPages {
   /** One PNG data URL per page read, in order. */
   pages: string[];
+  /** Each page's web links, placed in its picture's pixels (orders link pieces to their pages). */
+  links: PageLink[][];
   /** Pages in the file, including any past MAX_PDF_PAGES that weren't read. */
   totalPages: number;
 }
@@ -70,6 +74,7 @@ export async function pdfToPageImages(
     }
     const count = Math.min(doc.numPages, MAX_PDF_PAGES);
     const pages: string[] = [];
+    const links: PageLink[][] = [];
     for (let n = 1; n <= count; n++) {
       const page = await doc.getPage(n);
       const base = page.getViewport({ scale: 1 });
@@ -79,12 +84,38 @@ export async function pdfToPageImages(
       canvas.height = Math.ceil(viewport.height);
       await page.render({ canvas, viewport, background: '#FFFFFF' }).promise;
       pages.push(canvas.toDataURL('image/png'));
+      links.push(await pageLinks(page, viewport).catch(() => []));
       page.cleanup();
       onPage?.(n, count);
     }
-    return { pages, totalPages: doc.numPages };
+    return { pages, links, totalPages: doc.numPages };
   } finally {
     // Frees the document and stops its worker.
     await task.destroy();
   }
+}
+
+interface LinkAnnotation {
+  url?: string;
+  rect?: number[];
+}
+
+interface PageLike {
+  getAnnotations(): Promise<LinkAnnotation[]>;
+}
+
+interface ViewportLike {
+  convertToViewportPoint(x: number, y: number): number[];
+}
+
+/** A page's web links, with where each sits on the drawn page. */
+export async function pageLinks(page: PageLike, viewport: ViewportLike): Promise<PageLink[]> {
+  const out: PageLink[] = [];
+  for (const a of await page.getAnnotations()) {
+    if (!a.url || !/^https?:/i.test(a.url) || a.rect?.length !== 4) continue;
+    const [, y1] = viewport.convertToViewportPoint(a.rect[0], a.rect[1]);
+    const [, y2] = viewport.convertToViewportPoint(a.rect[2], a.rect[3]);
+    out.push({ url: a.url, top: Math.min(y1, y2), bottom: Math.max(y1, y2) });
+  }
+  return out;
 }

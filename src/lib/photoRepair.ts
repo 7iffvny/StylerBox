@@ -1,9 +1,10 @@
 // Fixes for photos already in the closet: trimming the white strips left around photos
 // cropped from order screenshots, and swapping small screenshot photos for the store's own
 // sharp photo: Uniqlo's found from the Product ID and Color Code, Abercrombie's from the
-// photo id saved on the piece.
+// photo id saved on the piece, American Eagle's from the id its order PDF linked.
 import type { WardrobeItem } from '../types';
 import { anfPhotoUrl, isAbercrombie, isAnfImageId } from './anfPhotos';
+import { AE_RATIO, aePhotoUrl, isAeImageId, isAmericanEagle } from './aePhotos';
 import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './vision';
 import {
   fetchImageAsDataUrl,
@@ -18,12 +19,13 @@ import {
 /** Photos narrower than this look soft on a phone's sharp screen. */
 export const SMALL_PHOTO_PX = 700;
 
-/** Uniqlo's photos are all 3:4 (width / height); Abercrombie's are 4:5. */
+/** Uniqlo's photos are all 3:4 (width / height); Abercrombie's are 4:5; American Eagle's 0.78. */
 const UNIQLO_RATIO = 3 / 4;
 const ANF_RATIO = 4 / 5;
 
 /** The shape of the store's photos for this piece's brand. */
 export function storeRatio(item: WardrobeItem): number {
+  if (isAmericanEagle(item.brand)) return AE_RATIO;
   return isAbercrombie(item.brand) ? ANF_RATIO : UNIQLO_RATIO;
 }
 
@@ -109,6 +111,7 @@ export async function trimItemPhoto(item: WardrobeItem): Promise<WardrobeItem | 
 /** True when the store's own photo can be found from the piece's codes or saved photo id. */
 export function canFetchStorePhoto(item: WardrobeItem): boolean {
   if (isAbercrombie(item.brand)) return isAnfImageId(item.storeImageId);
+  if (isAmericanEagle(item.brand)) return isAeImageId(item.storeImageId);
   return isUniqlo(item.brand) && /^\d{6}$/.test(item.productCode?.trim() ?? '');
 }
 
@@ -232,7 +235,9 @@ export async function fetchStorePhoto(item: WardrobeItem): Promise<WardrobeItem 
   const photo = isAbercrombie(item.brand)
     ? // Abercrombie's server doesn't allow other sites, so go straight through the free proxy.
       await fetchImageAsDataUrl(proxiedImageUrl(anfPhotoUrl(item.storeImageId!)))
-    : await findStorePhoto(item.productCode!.trim(), item.colorCode);
+    : isAmericanEagle(item.brand)
+      ? await fetchImageAsDataUrl(aePhotoUrl(item.storeImageId!))
+      : await findStorePhoto(item.productCode!.trim(), item.colorCode);
   if (!photo) return null;
   const next = await dataUrlToProcessedImages(photo);
   return {

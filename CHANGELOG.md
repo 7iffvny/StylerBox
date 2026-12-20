@@ -75,6 +75,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- American Eagle and Aerie orders imported from a PDF now get the store's own sharp photo
+  (1400 × 1796) instead of the small one printed in the order. The PDF links each piece to
+  its product page, and that link names the photo. The id is kept on the piece, so
+  "Get sharp photos" works for them too, and importing an old order again fills it in.
+
 - After a new version goes live, an app that was already open no longer breaks when it
   needs a part it hadn't loaded yet (Import Order just closed). It reloads into the new
   version once instead; nothing saved is lost. The offline cache also never keeps a page in

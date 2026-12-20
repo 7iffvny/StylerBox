@@ -100,6 +100,34 @@ describe('findSmallStorePhotos', () => {
   });
 });
 
+const ae = (overrides = {}) =>
+  makeItem({
+    brand: 'American Eagle',
+    storeImageId: '0123_5477_342',
+    imageDataUrl: 'data:image/jpeg;base64,photo',
+    ...overrides,
+  });
+
+describe('American Eagle store photos', () => {
+  it('can be fetched once the id from the order PDF is saved', () => {
+    expect(canFetchStorePhoto(ae())).toBe(true);
+    expect(canFetchStorePhoto(ae({ storeImageId: undefined }))).toBe(false);
+    expect(canFetchStorePhoto(ae({ storeImageId: 'KIC_118-5127-00264-336' }))).toBe(false);
+  });
+
+  it('offers the small photo cut from an order PDF (200 x 260)', async () => {
+    photo.width = 200;
+    photo.height = 260;
+    expect(await findSmallStorePhotos([ae()])).toHaveLength(1);
+  });
+
+  it('leaves its own sharp store photo alone', async () => {
+    photo.width = 1091;
+    photo.height = 1400;
+    expect(await findSmallStorePhotos([ae()])).toHaveLength(0);
+  });
+});
+
 describe('Abercrombie store photos', () => {
   it('can be fetched only once the photo id is saved', () => {
     expect(canFetchStorePhoto(anf())).toBe(true);

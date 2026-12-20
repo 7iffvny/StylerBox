@@ -37,7 +37,7 @@ so a new model needs a new file name.
 | --- | --- |
 | `db.ts` | IndexedDB storage and backups. Writes fire `dataEvents` so sync notices them. |
 | `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints and duplicate matching |
-| `photoRepair.ts` / `anfPhotos.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (Uniqlo by codes, Abercrombie by `storeImageId`), store-photo misses |
+| `photoRepair.ts` / `anfPhotos.ts` / `aePhotos.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (Uniqlo by codes, Abercrombie and American Eagle by `storeImageId`), store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
 | `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js) |
 | `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
@@ -92,5 +92,9 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
   worked out from the order's Store Item number (125-294-00426-900 is KIC_125-6294-00426-900), and
   product pages and `/api/bff` are behind a bot check (Microlink needs its paid plan there), so the
   id is saved on the piece as `storeImageId`. The order PDF links each piece to its product page.
+- **American Eagle / Aerie photos:** `s7d2.scene7.com/is/image/aeo/{id}_f?wid=1400&fmt=jpeg`
+  is open and sends `Access-Control-Allow-Origin: *`, so no proxy. The id (`0123_5477_342`,
+  style and colour) is the end of the product link the order PDF puts on each piece's photo and
+  name; `aePhotos.ts` matches links to pieces by position and saves it as `storeImageId`.
 - **Open-Meteo:** free and needs no key. **Tesseract.js** and the **U²-Net** model are
   self-hosted at build time by `scripts/`.

@@ -11,7 +11,8 @@ import {
 } from '../lib/vision';
 import { generateId, toLocalDateKey } from '../lib/db';
 import { guessSeasons } from '../lib/seasons';
-import { findUniqloPhoto, isUniqlo, uniqloProductUrl } from '../lib/linkImport';
+import { fetchImageAsDataUrl, findUniqloPhoto, isUniqlo, uniqloProductUrl } from '../lib/linkImport';
+import { aeImageIdNear, aePhotoUrl, aeProductUrl, isAmericanEagle, type PageLink } from '../lib/aePhotos';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
 import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages } from '../lib/orderPdf';
 import { normalizeSize, piecesFromAI } from '../lib/orderParse';
@@ -45,6 +46,8 @@ interface Row {
   purchasedAt: string;
   screenshotPhoto: string | null;
   storePhoto: string | null;
+  /** The store's own photo id, read off the order's product link (American Eagle). */
+  storeImageId: string;
   useScreenshotPhoto: boolean;
   findingPhoto: boolean;
   /** For a piece already owned: fill in what the owned one is missing. */
@@ -78,8 +81,21 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   const updateRow = (key: string, patch: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  /** For Uniqlo, the product ID and colour code point straight at the store's own photo. */
+  /**
+   * The store's own sharp photo, in place of the small one cut from the order: Uniqlo's from
+   * the product ID and colour code, American Eagle's from the product link in the PDF.
+   */
   const findStorePhotos = (list: Row[], storeName: string) => {
+    if (isAmericanEagle(storeName)) {
+      for (const row of list) {
+        if (!row.storeImageId) continue;
+        updateRow(row.key, { findingPhoto: true });
+        fetchImageAsDataUrl(aePhotoUrl(row.storeImageId))
+          .then((found) => updateRow(row.key, { storePhoto: found, findingPhoto: false }))
+          .catch(() => updateRow(row.key, { findingPhoto: false }));
+      }
+      return;
+    }
     if (!isUniqlo(storeName)) return;
     for (const row of list) {
       if (!/^\d{6}$/.test(row.productCode)) continue;
@@ -95,7 +111,13 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   const [aiReadCount, setAiReadCount] = useState(0);
   const aiReady = isAIConfigured(settings);
 
-  const toRow = (item: ReadOrderResult['items'][number], include: boolean, n: number, purchasedAt = ''): Row => ({
+  const toRow = (
+    item: ReadOrderResult['items'][number],
+    include: boolean,
+    n: number,
+    purchasedAt = '',
+    storeImageId = ''
+  ): Row => ({
     key: `row_${n}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     // A piece the order says went back starts unticked.
     include: include && !item.returned,
@@ -113,6 +135,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     purchasedAt,
     screenshotPhoto: item.screenshotPhoto,
     storePhoto: null,
+    storeImageId,
     useScreenshotPhoto: false,
     findingPhoto: false,
     update: true,
@@ -142,10 +165,13 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     setStage('reading');
     // PDFs become one picture per page first, so every page is read just like a screenshot.
     const pages: string[] = [];
+    // Each page's links (PDFs only), to find the store's photo id beside each piece.
+    const pageLinks: PageLink[][] = [];
     const notes: string[] = [];
     for (const file of files) {
       if (!isPdfFile(file)) {
         pages.push(await blobToDataUrl(file));
+        pageLinks.push([]);
         continue;
       }
       setProgress({ label: 'Opening the PDF…', fraction: 0.02 });
@@ -154,6 +180,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
           setProgress({ label: `Opening the PDF: page ${done} of ${total}…`, fraction: 0.02 })
         );
         pages.push(...pdf.pages);
+        pageLinks.push(...pdf.pages.map((_, n) => pdf.links[n] ?? []));
         if (pdf.totalPages > pdf.pages.length) {
           notes.push(`Only the first ${MAX_PDF_PAGES} of the PDF's ${pdf.totalPages} pages were read.`);
         }
@@ -200,7 +227,13 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         const dupes = findDuplicates(existingItems, [...earlier, ...added]).slice(earlier.length);
         added.forEach((item, j) =>
           newRows.push(
-            toRow(item, !dupes[j].owned && dupes[j].repeatOf === undefined, earlier.length + j, screenshotDate)
+            toRow(
+              item,
+              !dupes[j].owned && dupes[j].repeatOf === undefined,
+              earlier.length + j,
+              screenshotDate,
+              aeImageIdNear(item.box, pageLinks[i] ?? []) ?? ''
+            )
           )
         );
       } catch (err) {
@@ -287,7 +320,10 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       purchaseUrl:
         isUniqlo(brand) && /^\d{6}$/.test(row.productCode)
           ? uniqloProductUrl(row.productCode, row.colorCode || undefined)
-          : undefined,
+          : row.storeImageId
+            ? aeProductUrl(row.storeImageId)
+            : undefined,
+      storeImageId: row.storeImageId || undefined,
       productCode: row.productCode.trim() || undefined,
       colorCode: row.colorCode.trim() || undefined,
       sku: row.sku.trim() || undefined,
@@ -324,7 +360,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       productCode: row.productCode.trim() || undefined,
       colorCode: row.colorCode.trim() || undefined,
       sku: row.sku.trim() || undefined,
-      purchaseUrl: isUniqlo(store) && /^\d{6}$/.test(row.productCode) ? 'uniqlo' : undefined,
+      purchaseUrl: (isUniqlo(store) && /^\d{6}$/.test(row.productCode)) || row.storeImageId ? 'link' : undefined,
+      storeImageId: row.storeImageId || undefined,
       hasPhoto: Boolean(photoFor(row)),
     });
   });

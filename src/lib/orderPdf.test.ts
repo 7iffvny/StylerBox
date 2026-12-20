@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOrderFile, isPdfFile, pageScale } from './orderPdf';
+import { isOrderFile, isPdfFile, pageLinks, pageScale } from './orderPdf';
 
 const file = (type: string, name = '') => Object.assign(new Blob(['x'], { type }), { name });
 
@@ -37,5 +37,22 @@ describe('pageScale', () => {
 
   it('falls back to 2x for a page with no size', () => {
     expect(pageScale(0, 0)).toBe(2);
+  });
+});
+
+describe('pageLinks', () => {
+  it("places each web link on the drawn page, top down, and skips other kinds", async () => {
+    // PDF points start at the bottom; the drawn page starts at the top, 2x bigger here.
+    const viewport = { convertToViewportPoint: (x: number, y: number) => [x * 2, (792 - y) * 2] };
+    const page = {
+      getAnnotations: async () => [
+        { url: 'https://www.ae.com/us/en/p/0123_5477_342', rect: [48, 92, 125, 104] },
+        { url: 'mailto:help@example.com', rect: [0, 0, 10, 10] },
+        { rect: [0, 0, 10, 10] },
+      ],
+    };
+    expect(await pageLinks(page, viewport)).toEqual([
+      { url: 'https://www.ae.com/us/en/p/0123_5477_342', top: 1376, bottom: 1400 },
+    ]);
   });
 });
