@@ -87,6 +87,13 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- My Style photo colours were off: they came from the whole photo, so walls, floors and an
+  app's buttons in a screenshot counted, and each piece's colour was the average of its
+  pixels (a black shirt over a white tee came out grey). With photo matching on, a photo's
+  colours now come only from the pieces found in it, each read from its main shades and named
+  the way a person would (washed jeans are Light Blue, khaki in shade is Tan, a lit black bag
+  is Black). Photos already on the board are read again once. Colours fixed by hand are kept.
+
 - American Eagle and Aerie orders imported from a PDF now get the store's own sharp photo
   (1400 × 1796) instead of the small one printed in the order. The PDF links each piece to
   its product page, and that link names the photo. The id is kept on the piece, so

@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePasteListener } from '../hooks/usePasteListener';
 import { ImagePlus, Link2, Loader2, Plus, RotateCcw, ScanSearch, Shirt, Sparkles, Trash2, X } from 'lucide-react';
 import type { AppSettings, InspirationPhoto, WardrobeItem } from '../types';
 import type { LookAlikeState } from '../hooks/useLookAlike';
-import { KIND_LABEL, LOOK_ALIKE_MB, MATCH_WORDS } from '../lib/lookAlike';
+import { colorsFromPieces, KIND_LABEL, LOOK_ALIKE_MB, MATCH_WORDS } from '../lib/lookAlike';
 import { canBe, matchPieces, recreateLook } from '../lib/lookMatch';
 import { explainTaste, lookFavorites, type TasteModel } from '../lib/tasteModel';
 import { NAMED_COLORS, PATTERN_LABEL } from '../lib/constants';
@@ -12,6 +12,7 @@ import { dataUrlToProcessedImages, blobToDataUrl, getColorHexByName } from '../l
 import { analyzeStyleWithAI, AILimitError, isAIConfigured } from '../lib/ai';
 import { fetchImageAsDataUrl, fetchLinkPreview } from '../lib/linkImport';
 import {
+  colorsAreAuto,
   colorsFromFingerprint,
   describeTone,
   topColors,
@@ -83,6 +84,20 @@ export function StyleBoard({
   const photosRef = useRef(photos);
   photosRef.current = photos;
 
+  // Once photo matching has found the pieces in a photo, its colours come from those pieces
+  // alone, so the wall, the floor or an app's buttons in a screenshot don't count. Colours she
+  // fixed herself are kept.
+  useEffect(() => {
+    for (const photo of photos) {
+      const pieces = photoPieces.get(photo.id);
+      if (!pieces?.length || !colorsAreAuto(photo)) continue;
+      const colors = colorsFromPieces(pieces);
+      if (!colors.length) continue;
+      if (photo.colorsSource === 'pieces' && colors.join('|') === photo.colors.join('|')) continue;
+      void onSave({ ...photo, colors, colorsSource: 'pieces' });
+    }
+  }, [photos, photoPieces, onSave]);
+
   const readWithAI = async (photo: InspirationPhoto) => {
     setReading((prev) => [...prev, photo.id]);
     try {
@@ -107,6 +122,7 @@ export function StyleBoard({
       thumbnailDataUrl,
       fingerprint,
       colors: colorsFromFingerprint(fingerprint),
+      colorsSource: 'photo',
       createdAt: new Date().toISOString(),
     };
     await onSave(photo);
@@ -177,11 +193,11 @@ export function StyleBoard({
   });
 
   const removeColor = (photo: InspirationPhoto, color: string) =>
-    onSave({ ...photo, colors: photo.colors.filter((c) => c !== color) });
+    onSave({ ...photo, colors: photo.colors.filter((c) => c !== color), colorsSource: 'user' });
 
   const addColor = (photo: InspirationPhoto, color: string) => {
     if (!color || photo.colors.includes(color)) return;
-    void onSave({ ...photo, colors: [...photo.colors, color] });
+    void onSave({ ...photo, colors: [...photo.colors, color], colorsSource: 'user' });
   };
 
   const likedColors = topColors(profile);

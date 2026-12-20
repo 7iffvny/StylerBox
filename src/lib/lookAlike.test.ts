@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { argmaxLabels, itemKind, matchLabel, normalizeVec, regionsFromLabels, showsPerson, similarity, toModelInput } from './lookAlike';
+import { argmaxLabels, colorsFromPieces, colorsOfShades, isShadeOf, itemKind, mainShades, matchLabel, nameOfShade, normalizeVec, regionsFromLabels, showsPerson, similarity, toModelInput } from './lookAlike';
+import { NAMED_COLORS } from './constants';
+import type { FoundPiece } from './lookAlike';
 
 describe('regionsFromLabels', () => {
   // A 10 × 10 grid: a top (4) on rows 1-3, pants (6) on rows 4-7, shoes (9 and 10) on row 8.
@@ -60,5 +62,88 @@ describe('model helpers', () => {
     expect(itemKind({ category: 'outerwear', subcategory: 'Hoodie' })).toBe('top');
     expect(itemKind({ category: 'accessories', subcategory: 'Hat' })).toBe('hat');
     expect(itemKind({ category: 'accessories', subcategory: 'Necklace' })).toBeNull();
+  });
+});
+
+describe('piece colours', () => {
+  /** Flat r, g, b pixels: `count` of each colour. */
+  const pixels = (...groups: Array<[number, [number, number, number]]>) =>
+    groups.flatMap(([count, rgb]) => Array.from({ length: count }, () => rgb).flat());
+
+  it('names a black shirt over a white tee as both, not grey', () => {
+    const shades = mainShades(pixels([600, [30, 30, 32]], [400, [240, 240, 236]]));
+    const { colors, hex } = colorsOfShades(shades);
+    expect(colors).toEqual(['Black', 'White']);
+    expect(hex).toBe('#1E1E20');
+  });
+
+  it('keeps light jeans light blue through their shadows and highlights', () => {
+    const shades = mainShades(
+      pixels([500, [152, 180, 212]], [250, [118, 140, 168]], [80, [210, 222, 236]], [40, [60, 70, 85]])
+    );
+    expect(colorsOfShades(shades).colors[0]).toBe('Light Blue');
+  });
+
+  it('does not name a small second shade', () => {
+    // Khaki cargos with dark pocket seams and a black belt.
+    const shades = mainShades(pixels([800, [150, 128, 95]], [120, [40, 36, 30]], [60, [190, 170, 135]]));
+    expect(colorsOfShades(shades).colors).toEqual(['Tan']);
+  });
+
+  it("doesn't name the shaded side of a piece as a second colour", () => {
+    // White sneakers: half in light, a third in shade.
+    const shades = mainShades(pixels([480, [241, 240, 238]], [370, [200, 200, 199]], [70, [160, 159, 156]]));
+    expect(colorsOfShades(shades).colors).toEqual(['White']);
+    expect(isShadeOf('White', 'Gray')).toBe(true);
+    expect(isShadeOf('Black', 'White')).toBe(false);
+    expect(isShadeOf('Light Blue', 'Denim')).toBe(true);
+    expect(isShadeOf('Tan', 'Navy')).toBe(false);
+  });
+
+  it('copes with no pixels', () => {
+    expect(mainShades([])).toEqual([]);
+    expect(colorsOfShades([])).toEqual({ colors: [], hex: '#8F9299' });
+  });
+
+  it("reads a photo's colours from its pieces, biggest first, and never more than four", () => {
+    const piece = (share: number, colors: string[]): FoundPiece => ({
+      kind: 'top',
+      box: [0, 0, 1, 1],
+      share,
+      color: colors[0],
+      hex: '#000000',
+      colors,
+      look: new Float32Array(),
+    });
+    expect(
+      colorsFromPieces([
+        { ...piece(0.08, ['White']), kind: 'shoes' },
+        piece(0.2, ['Black', 'White']),
+        { ...piece(0.25, ['Light Blue']), kind: 'bottom' },
+      ])
+    ).toEqual(['Light Blue', 'Black', 'White']);
+    // Pieces read before colours were kept fall back to their one colour.
+    expect(colorsFromPieces([{ ...piece(0.2, []), colors: undefined, color: 'Olive' }])).toEqual(['Olive']);
+  });
+});
+
+describe('nameOfShade', () => {
+  it('names the shades read off real outfit photos the way a person would', () => {
+    // Pale washed jeans, lit and in shadow.
+    expect(nameOfShade([124, 131, 140])).toBe('Light Blue');
+    expect(nameOfShade([160, 168, 177])).toBe('Light Blue');
+    // Khaki cargos in a dim room.
+    expect(nameOfShade([122, 105, 89])).toBe('Tan');
+    expect(nameOfShade([107, 91, 77])).toBe('Tan');
+    // A black bag and a black sweater with light on them.
+    expect(nameOfShade([59, 56, 59])).toBe('Black');
+    expect(nameOfShade([28, 25, 31])).toBe('Black');
+  });
+
+  it("gives each of the app's own swatches its own name", () => {
+    for (const c of NAMED_COLORS) {
+      const rgb = [1, 3, 5].map((i) => parseInt(c.hex.slice(i, i + 2), 16));
+      expect(nameOfShade(rgb), c.name).toBe(c.name);
+    }
   });
 });

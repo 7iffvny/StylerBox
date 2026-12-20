@@ -32,6 +32,18 @@ export function photoSig(dataUrl: string): string {
   return `${dataUrl.length}:${(h >>> 0).toString(36)}`;
 }
 
+/**
+ * Bumped when what's read from outfit photos changes, so photos read before are read again.
+ * p2: each piece's colours come from its main shades, not the average of its pixels (a black
+ * shirt over a white tee averaged to grey).
+ */
+export const PIECES_VERSION = 'p2';
+
+/** The signature an outfit photo's pieces are saved under: the version and the photo's sig. */
+export function piecesSig(dataUrl: string): string {
+  return `${PIECES_VERSION}:${photoSig(dataUrl)}`;
+}
+
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDB(): Promise<IDBDatabase> {

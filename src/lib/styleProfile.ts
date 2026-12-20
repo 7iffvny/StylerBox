@@ -62,6 +62,17 @@ export function colorsFromFingerprint(fp: VisualFingerprint, max = 4): string[] 
   return names;
 }
 
+/**
+ * Whether a photo's colours were read automatically, so a better read may replace them. Her
+ * own fixes never are. Photos saved before the source was kept count as automatic while
+ * their colours are still exactly what the whole photo gave.
+ */
+export function colorsAreAuto(photo: Pick<InspirationPhoto, 'colors' | 'colorsSource' | 'fingerprint'>): boolean {
+  if (photo.colorsSource) return photo.colorsSource !== 'user';
+  const read = colorsFromFingerprint(photo.fingerprint);
+  return read.length === photo.colors.length && read.every((c) => photo.colors.includes(c));
+}
+
 export function pairKey(a: string, b: string): string {
   return [a.trim().toLowerCase(), b.trim().toLowerCase()].sort().join('|');
 }

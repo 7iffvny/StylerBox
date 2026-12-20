@@ -196,6 +196,11 @@ export interface InspirationPhoto {
   fingerprint: VisualFingerprint;
   /** Colour names read on the device; can be edited when a read is off. */
   colors: string[];
+  /**
+   * Where the colours came from: the whole photo, the pieces photo matching found in it, or
+   * her own fixes (never replaced). Missing on photos saved before it was added.
+   */
+  colorsSource?: 'photo' | 'pieces' | 'user';
   /** Filled in only when an AI key is set up. */
   cues?: StyleCues;
   createdAt: string;

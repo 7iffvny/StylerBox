@@ -6,6 +6,8 @@ import {
   getItemLooks,
   getPhotoLooks,
   photoSig,
+  piecesSig,
+  PIECES_VERSION,
   pruneLooks,
   putItemLook,
   putPhotoLook,
@@ -69,13 +71,16 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
             photos: new Map(photoRecs.map((r) => [r.id, r.sig])),
           };
           setItemLooks(new Map(itemRecs.map((r) => [r.id, r.look])));
-          setPhotoPieces(new Map(photoRecs.map((r) => [r.id, r.pieces])));
+          // Photos read by an older version are read again before their pieces are shown.
+          setPhotoPieces(
+            new Map(photoRecs.filter((r) => r.sig.startsWith(`${PIECES_VERSION}:`)).map((r) => [r.id, r.pieces]))
+          );
         }
         const known = sigs.current;
         const pending = () => {
           const { items: its, photos: phs } = latest.current;
           return {
-            photos: phs.filter((p) => known.photos.get(p.id) !== photoSig(p.imageDataUrl)),
+            photos: phs.filter((p) => known.photos.get(p.id) !== piecesSig(p.imageDataUrl)),
             items: its.filter((i) => photoOf(i) && known.items.get(i.id) !== photoSig(photoOf(i))),
           };
         };
@@ -92,7 +97,7 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
           while (!stale() && (todo.photos.length || todo.items.length)) {
             const photo = todo.photos[0];
             if (photo) {
-              const sig = photoSig(photo.imageDataUrl);
+              const sig = piecesSig(photo.imageDataUrl);
               let pieces: FoundPiece[] = [];
               try {
                 pieces = await lookAlike.findPiecesInPhoto(photo.imageDataUrl);

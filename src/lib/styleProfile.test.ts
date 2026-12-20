@@ -3,6 +3,7 @@ import type { InspirationPhoto } from '../types';
 import {
   EMPTY_PROFILE,
   buildStyleProfile,
+  colorsAreAuto,
   colorsFromFingerprint,
   describeTone,
   feedbackFromOutfit,
@@ -40,6 +41,30 @@ describe('colorsFromFingerprint', () => {
       ],
     });
     expect(colorsFromFingerprint(fp)).toEqual(['Navy', 'Cream']);
+  });
+});
+
+describe('colorsAreAuto', () => {
+  const fingerprint = makeFingerprint({
+    dominantColors: [
+      { hex: '#B0A0C8', weight: 0.4 },
+      { hex: '#8F9299', weight: 0.3 },
+    ],
+  });
+
+  it('lets a better read replace colours read automatically', () => {
+    expect(colorsAreAuto(makePhoto(['Lavender'], { colorsSource: 'photo' }))).toBe(true);
+    expect(colorsAreAuto(makePhoto(['Black'], { colorsSource: 'pieces' }))).toBe(true);
+  });
+
+  it("never replaces colours she fixed herself", () => {
+    expect(colorsAreAuto(makePhoto(['Black'], { colorsSource: 'user' }))).toBe(false);
+  });
+
+  it('treats older photos as automatic only while their colours are still the whole-photo read', () => {
+    expect(colorsAreAuto(makePhoto(['Gray', 'Lavender'], { fingerprint }))).toBe(true);
+    expect(colorsAreAuto(makePhoto(['Gray', 'Lavender', 'Olive'], { fingerprint }))).toBe(false);
+    expect(colorsAreAuto(makePhoto(['Lavender'], { fingerprint }))).toBe(false);
   });
 });
 

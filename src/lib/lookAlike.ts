@@ -221,6 +221,11 @@ export interface FoundPiece {
   /** Its main colour, by name from the app's colour list. */
   color: string;
   hex: string;
+  /**
+   * Its colours, main first: a second one only when it covers a good part of the piece (a
+   * white tee under an open black shirt). Missing on pieces read before it was added.
+   */
+  colors?: string[];
   look: Float32Array;
 }
 
@@ -302,7 +307,7 @@ function cutOut(
   labels: Uint8Array,
   grid: number,
   region: PieceRegion
-): { piece: HTMLCanvasElement; hex: string; box: FoundPiece['box'] } {
+): { piece: HTMLCanvasElement; hex: string; colors: string[]; box: FoundPiece['box'] } {
   const sx = src.width / grid;
   const sy = src.height / grid;
   const pad = 1;
@@ -318,33 +323,173 @@ function cutOut(
   ctx.drawImage(src, x, y, w, h, 0, 0, w, h);
   const img = ctx.getImageData(0, 0, w, h);
   const d = img.data;
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  let n = 0;
+  // Every few pixels of the piece, for its shades (plenty, and quick on a phone).
+  const step = Math.max(1, Math.floor(Math.sqrt((w * h) / 6000)));
+  const samples: number[] = [];
   for (let py = 0; py < h; py++) {
     const gy = Math.min(grid - 1, Math.floor((y + py) / sy));
     for (let px = 0; px < w; px++) {
       const gx = Math.min(grid - 1, Math.floor((x + px) / sx));
       const i = (py * w + px) * 4;
       if (LABEL_KIND[labels[gy * grid + gx]] === region.kind) {
-        r += d[i];
-        g += d[i + 1];
-        b += d[i + 2];
-        n++;
+        if (px % step === 0 && py % step === 0) samples.push(d[i], d[i + 1], d[i + 2]);
       } else {
         d[i] = d[i + 1] = d[i + 2] = 255;
       }
     }
   }
   ctx.putImageData(img, 0, 0);
-  const hex = n
-    ? `#${[r, g, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('')}`.toUpperCase()
-    : '#8F9299';
+  const { hex, colors } = colorsOfShades(mainShades(samples));
   const box: FoundPiece['box'] = [x / src.width, y / src.height, w / src.width, h / src.height].map((v) =>
     Number(v.toFixed(3))
   ) as FoundPiece['box'];
-  return { piece: c, hex, box };
+  return { piece: c, hex, colors, box };
+}
+
+export interface Shade {
+  rgb: [number, number, number];
+  share: number;
+}
+
+const toHex = (rgb: readonly number[]) =>
+  `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+
+/**
+ * The main shades among a piece's pixels (flat r, g, b), biggest first: a few rounds of
+ * k-means from spread-out starting points, so a small highlight or shadow gets its own group
+ * instead of pulling the main colour off.
+ */
+export function mainShades(pixels: ArrayLike<number>, k = 3, rounds = 8): Shade[] {
+  const n = Math.floor(pixels.length / 3);
+  if (!n) return [];
+  const px = (i: number): [number, number, number] => [pixels[i * 3], pixels[i * 3 + 1], pixels[i * 3 + 2]];
+  const dist = (a: readonly number[], b: readonly number[]) =>
+    (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  // Start from the middle brightness, then each next start is the pixel farthest from those so far.
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => {
+    const la = pixels[a * 3] + pixels[a * 3 + 1] + pixels[a * 3 + 2];
+    const lb = pixels[b * 3] + pixels[b * 3 + 1] + pixels[b * 3 + 2];
+    return la - lb;
+  });
+  const centres: number[][] = [px(order[Math.floor(n / 2)])];
+  while (centres.length < Math.min(k, n)) {
+    let far = 0;
+    let farD = -1;
+    for (let i = 0; i < n; i++) {
+      const d = Math.min(...centres.map((c) => dist(px(i), c)));
+      if (d > farD) {
+        farD = d;
+        far = i;
+      }
+    }
+    if (farD <= 0) break;
+    centres.push(px(far));
+  }
+  const groups = new Int32Array(n);
+  for (let round = 0; round < rounds; round++) {
+    const sums = centres.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < n; i++) {
+      const p = px(i);
+      let best = 0;
+      for (let c = 1; c < centres.length; c++) if (dist(p, centres[c]) < dist(p, centres[best])) best = c;
+      groups[i] = best;
+      const sum = sums[best];
+      sum[0] += p[0];
+      sum[1] += p[1];
+      sum[2] += p[2];
+      sum[3]++;
+    }
+    sums.forEach((sum, c) => {
+      if (sum[3]) centres[c] = [sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3]];
+    });
+  }
+  const counts = centres.map(() => 0);
+  for (let i = 0; i < n; i++) counts[groups[i]]++;
+  return centres
+    .map((c, i) => ({ rgb: c.map((v) => Math.round(v)) as [number, number, number], share: counts[i] / n }))
+    .filter((s) => s.share > 0)
+    .sort((a, b) => b.share - a.share);
+}
+
+/**
+ * The name for one shade of fabric. Muted shades are named by their tint and how light they
+ * are, since fabric in real light rarely looks like the colour list's swatches: pale washed
+ * jeans are a greyish blue (the swatch "Light Blue" is far bluer), khaki in shade is a dull
+ * warm brown (nearest swatch: Olive), and a lit black bag is a dark grey (nearest: Espresso).
+ * Clear colours use the nearest swatch.
+ */
+export function nameOfShade(rgb: readonly number[]): string {
+  const [r, g, b] = rgb;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const chroma = max - min;
+  const light = (max + min) / 2;
+  // No tint: black, charcoal, grey or white by lightness.
+  if (chroma < 10) return light < 70 ? 'Black' : light < 115 ? 'Charcoal' : light < 205 ? 'Gray' : 'White';
+  // A cool blue tint: washed denim and faded navy.
+  if (chroma < 40 && b === max && b - r >= 12) return light < 80 ? 'Navy' : light < 125 ? 'Denim' : 'Light Blue';
+  // A warm tint (red over green over blue): khaki, tan, camel and browns.
+  if (chroma < 70 && r >= g && g >= b && r - b >= 15) {
+    if (light >= 205) return 'Cream';
+    if (light >= 150) return 'Beige';
+    if (light >= 90) return 'Tan';
+    return light >= 55 ? 'Brown' : 'Espresso';
+  }
+  return findNearestColorName(toHex(rgb)).name;
+}
+
+/** Shades of one colour from dark to light: next to each other, they're one fabric in light and shade. */
+const SHADE_STEPS = [
+  ['Black', 'Charcoal', 'Gray', 'White'],
+  ['Navy', 'Denim', 'Light Blue'],
+  ['Espresso', 'Brown', 'Tan', 'Beige', 'Cream'],
+];
+
+/** True when two names are one step apart on the same scale (white sneakers' shaded side reads Gray). */
+export function isShadeOf(a: string, b: string): boolean {
+  return SHADE_STEPS.some((steps) => {
+    const i = steps.indexOf(a);
+    const j = steps.indexOf(b);
+    return i >= 0 && j >= 0 && Math.abs(i - j) === 1;
+  });
+}
+
+/** A second colour is named only when it covers at least this share of the piece. */
+const SECOND_COLOR_SHARE = 0.3;
+
+/**
+ * A piece's colour names from its shades, main first. Shades with the same name count
+ * together (a light and a shaded side of the same jeans), and a second colour is named only
+ * when it covers a good part of the piece.
+ */
+export function colorsOfShades(shades: Shade[]): { colors: string[]; hex: string } {
+  const byName = new Map<string, { share: number; best: Shade }>();
+  for (const shade of shades) {
+    const name = nameOfShade(shade.rgb);
+    const entry = byName.get(name);
+    if (entry) entry.share += shade.share;
+    else byName.set(name, { share: shade.share, best: shade });
+  }
+  const named = [...byName.entries()].sort((a, b) => b[1].share - a[1].share);
+  if (!named.length) return { colors: [], hex: '#8F9299' };
+  const colors = [named[0][0]];
+  const second = named.find(([name, { share }], i) => i > 0 && share >= SECOND_COLOR_SHARE && !isShadeOf(name, named[0][0]));
+  if (second) colors.push(second[0]);
+  return { colors, hex: toHex(named[0][1].best.rgb) };
+}
+
+/**
+ * The colours of an outfit photo from the pieces found in it, biggest pieces first, so the
+ * wall, the floor and an app's buttons in a screenshot never count.
+ */
+export function colorsFromPieces(pieces: FoundPiece[], max = 4): string[] {
+  const out: string[] = [];
+  for (const piece of [...pieces].sort((a, b) => b.share - a.share)) {
+    for (const color of piece.colors ?? [piece.color]) {
+      if (!out.includes(color)) out.push(color);
+    }
+  }
+  return out.slice(0, max);
 }
 
 /** Finds the pieces in an outfit photo and reads how each one looks. */
@@ -353,13 +498,14 @@ export async function findPiecesInPhoto(dataUrl: string): Promise<FoundPiece[]> 
   const { labels, size } = await labelGrid(src);
   const pieces: FoundPiece[] = [];
   for (const region of regionsFromLabels(labels, size, size)) {
-    const { piece, hex, box } = cutOut(src, labels, size, region);
+    const { piece, hex, colors, box } = cutOut(src, labels, size, region);
     pieces.push({
       kind: region.kind,
       box,
       share: region.share,
-      color: findNearestColorName(hex).name,
+      color: colors[0] ?? findNearestColorName(hex).name,
       hex,
+      colors,
       look: await lookOf(piece),
     });
   }
