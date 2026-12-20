@@ -8,11 +8,13 @@ import {
   Plus,
   Shuffle,
   Sparkles,
+  Sun,
   ThumbsDown,
   Trash2,
 } from 'lucide-react';
 import type {
   AppSettings,
+  DayWeather,
   InspirationPhoto,
   Occasion,
   Outfit,
@@ -34,6 +36,11 @@ import { getColorHexByName } from '../lib/vision';
 import { buildStyleProfile, describeTone, feedbackFromOutfit } from '../lib/styleProfile';
 import { isAIConfigured, styleTipsWithAI } from '../lib/ai';
 import { StyleBoard } from './StyleBoard';
+import { TodayWeather } from './TodayWeather';
+import { TripsView } from './TripsView';
+import { generateWeatherOutfits, type WeatherOutfit } from '../lib/weatherStyle';
+
+const WEATHER_ON_KEY = 'stylerbox_weather_ideas_v1';
 
 interface OutfitsViewProps {
   items: WardrobeItem[];
@@ -54,7 +61,7 @@ interface OutfitsViewProps {
   onSelectItem: (item: WardrobeItem) => void;
 }
 
-type OutfitSubTab = 'suggest' | 'saved' | 'build' | 'style';
+type OutfitSubTab = 'suggest' | 'saved' | 'build' | 'trips' | 'style';
 
 export function OutfitsView({
   items,
@@ -118,17 +125,33 @@ export function OutfitsView({
     [inspiration, styleFeedback]
   );
 
-  const suggestions = useMemo(
-    () =>
-      generateOutfitSuggestions(items, {
+  // Outfit of the day: when today's weather is known and the switch is on, Ideas follow it.
+  const [todayWeather, setTodayWeather] = useState<DayWeather | null>(null);
+  const [weatherOn, setWeatherOn] = useState(() => localStorage.getItem(WEATHER_ON_KEY) !== '0');
+  const toggleWeather = (on: boolean) => {
+    setWeatherOn(on);
+    localStorage.setItem(WEATHER_ON_KEY, on ? '1' : '0');
+  };
+  const byWeather = weatherOn && todayWeather !== null;
+
+  const suggestions: Array<SuggestedOutfit & { weatherNote?: string }> = useMemo(() => {
+    if (byWeather && todayWeather) {
+      const fromWeather: WeatherOutfit[] = generateWeatherOutfits(items, todayWeather, {
         occasion,
-        season,
         anchorItemId: anchorId || undefined,
         seedOffset,
         profile,
-      }),
-    [items, occasion, season, anchorId, seedOffset, profile]
-  );
+      });
+      return fromWeather.slice(0, 6);
+    }
+    return generateOutfitSuggestions(items, {
+      occasion,
+      season,
+      anchorItemId: anchorId || undefined,
+      seedOffset,
+      profile,
+    });
+  }, [items, occasion, season, anchorId, seedOffset, profile, byWeather, todayWeather]);
 
   // Written styling tips, by outfit key. Asked for one outfit at a time to stay within free limits.
   const [tips, setTips] = useState<Record<string, string[]>>({});
@@ -249,6 +272,12 @@ export function OutfitsView({
             Create
           </button>
           <button
+            className={subTab === 'trips' ? 'active' : ''}
+            onClick={() => setSubTab('trips')}
+          >
+            Trips
+          </button>
+          <button
             className={subTab === 'style' ? 'active' : ''}
             onClick={() => setSubTab('style')}
           >
@@ -270,9 +299,20 @@ export function OutfitsView({
         />
       )}
 
+      {subTab === 'trips' && (
+        <TripsView
+          items={items}
+          profile={profile}
+          onSaveOutfit={onSaveOutfit}
+          onSelectItem={onSelectItem}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* SMART SUGGESTIONS */}
       {subTab === 'suggest' && (
         <div className="stack-md">
+          <TodayWeather enabled={weatherOn} onToggle={toggleWeather} onWeather={setTodayWeather} />
           <div className="controls-row">
             <select
               className="select-pill"
@@ -287,6 +327,7 @@ export function OutfitsView({
               ))}
             </select>
 
+            {!byWeather && (
             <select
               className="select-pill"
               value={season}
@@ -299,6 +340,7 @@ export function OutfitsView({
                 </option>
               ))}
             </select>
+            )}
 
             <select
               className="select-pill"
@@ -357,6 +399,18 @@ export function OutfitsView({
                 occasion or season, or add a few more pieces.
               </p>
             </div>
+          ) : suggestions.length === 0 && byWeather && items.length >= 3 ? (
+            <div className="card empty-state">
+              <div className="empty-icon">
+                <Sun size={24} />
+              </div>
+              <h3 className="section-title" style={{ marginBottom: 6 }}>
+                Nothing here suits today&apos;s weather
+              </h3>
+              <p className="muted text-sm" style={{ maxWidth: 380, margin: '0 auto' }}>
+                Add a few pieces for this weather, or turn off Match weather to see every idea.
+              </p>
+            </div>
           ) : suggestions.length === 0 ? (
             <div className="card empty-state">
               <div className="empty-icon">
@@ -372,13 +426,18 @@ export function OutfitsView({
             </div>
           ) : (
             <div className="outfits-grid">
-              {suggestions.map((s) => {
+              {suggestions.map((s, index) => {
                 const alreadySaved = outfits.some(
                   (o) =>
                     [...o.itemIds].sort().join('|') === s.key
                 );
                 return (
-                  <article key={s.key} className="outfit-card">
+                  <article key={s.key} className={`outfit-card ${byWeather && index === 0 ? 'outfit-of-day' : ''}`}>
+                    {byWeather && index === 0 && (
+                      <div className="ootd-ribbon">
+                        <Sun size={13} /> Outfit of the day
+                      </div>
+                    )}
                     {renderCollage(s.items)}
                     <div className="outfit-card-body">
                       <div className="row-between">
@@ -397,6 +456,11 @@ export function OutfitsView({
                         </span>
                         <span>{s.note}</span>
                       </div>
+                      {s.weatherNote && (
+                        <div className="text-xs weather-note">
+                          <Sun size={12} /> {s.weatherNote}
+                        </div>
+                      )}
 
                       <div className="row-wrap">
                         {s.items.map((it) => (

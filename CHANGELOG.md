@@ -17,6 +17,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
   worn in 90 days; best value and priciest per wear; average cost per wear;
   breakdowns by color, category, pattern and brand; and spending over the last
   12 months, with a table view of every chart.
+- Outfit of the day by weather: Outfits > Ideas checks today's forecast for
+  your location or a city you type (free Open-Meteo, no key), keeps pieces that
+  don't suit the temperature or rain out, adds a layer when it's cold or wet and
+  drops it when it's hot. Switch it off with Match weather. °F or °C.
+- Trip packing: Outfits > Trips. Pick a place and dates, and StylerBox builds a
+  short packing list from your wardrobe that mixes into a different outfit each
+  day, with a checklist, day-by-day outfits and weather tips. Days past the
+  16-day forecast use last year's weather. Trips are kept on the device and in
+  backups.
 - Keep your closet safe: StylerBox now asks the browser to keep its data even
   when the device runs low on space, and Settings shows whether it agreed.
   A backup reminder appears after 14 days or 10 new pieces without a backup
