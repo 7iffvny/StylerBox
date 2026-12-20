@@ -7,6 +7,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Trainer, a new tab in Outfits: one outfit from your closet at a time, thumbs up or down (or
+  the arrow keys). Each answer retrains your taste model on the device and Ideas re-rank
+  straight away. It mostly asks about outfits the model is least sure of, where an answer
+  teaches it most, and every third turn shows its best guess so you can correct it.
+- The taste model learns how pieces look, not only their colours: with photo matching on, it
+  finds the few directions your closet's looks vary along (shape, fabric, fit) and learns which
+  way you lean on each, so a new piece is judged by its look before you've saved an outfit with
+  it. My Style shows "Your kind of look": the pieces that fit it best.
+
 - A personal taste model, trained on this device from saved and skipped ideas, days worn,
   hearted pieces and outfit photos. Outfit ideas lean on it more the more you teach it, and
   My Style shows what it learned ("You go for", and "You pass on" once you've skipped ideas).

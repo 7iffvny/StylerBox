@@ -2,8 +2,14 @@
 // or wears are "yes", ideas she skips are "no", and hearted pieces and the outfit photos she
 // likes are weaker "yes" signals. It is a logistic regression: each feature of an outfit
 // (colours by where they're worn, colour pairs, light-over-dark, kinds of piece, particular
-// pieces, likeness to her photos) gets a weight, learned so that her "yes" outfits score high
-// and her "no" outfits low. It retrains whenever she gives it something new, in a few
+// pieces, likeness to her photos, and, once photo matching is on, how the pieces look) gets a
+// weight, learned so that her "yes" outfits score high and her "no" outfits low.
+//
+// How the pieces look: photo matching gives every piece 512 numbers describing its look. Too many
+// to learn from a few dozen answers, so the model first finds the few directions her own closet
+// varies along most (boxy or slim, heavy or light, plain or busy: whatever they turn out to be,
+// by principal components) and learns a weight for where her tops and bottoms sit on each. A new
+// piece is then judged by its look before she has ever saved an outfit with it. It retrains whenever she gives it something new, in a few
 // milliseconds. Nothing leaves the device.
 import type { Category, DiaryEntry, InspirationPhoto, Outfit, Pattern, StyleFeedback, WardrobeItem } from '../types';
 import type { FoundPiece } from './lookAlike';
@@ -18,6 +24,22 @@ export interface TastePiece {
   colors: string[];
   primaryHex?: string;
   pattern?: Pattern;
+  /** Its look from photo matching, for photo pieces (closet pieces are looked up by id). */
+  look?: ArrayLike<number>;
+}
+
+/** The directions her closet's looks vary along most, to describe a piece's look in a few numbers. */
+export interface LookAxes {
+  mean: Float32Array;
+  axes: Float32Array[];
+  /** How far pieces usually sit along each axis, so every axis counts the same. */
+  spread: number[];
+}
+
+/** What the model needs to read looks: the axes and her pieces' looks by id. */
+export interface LookContext {
+  axes: LookAxes;
+  looks: ReadonlyMap<string, ArrayLike<number>>;
 }
 
 export interface TasteExample {
@@ -36,6 +58,69 @@ export interface TasteModel {
   confidence: number;
   /** What it learned from, for the style board. */
   counts: { saved: number; skipped: number; worn: number; hearted: number; photos: number };
+  /** For reading looks, when photo matching is on. Kept in memory only, like the model. */
+  look?: LookContext | null;
+}
+
+/** How many look directions to learn: enough to tell shapes apart, few enough to learn quickly. */
+export const LOOK_AXES = 6;
+
+/**
+ * The directions a set of looks varies along most (principal components, by power iteration).
+ * Null when there are too few pieces to tell.
+ */
+export function lookAxes(looks: ArrayLike<number>[], count = LOOK_AXES): LookAxes | null {
+  const n = looks.length;
+  if (n < Math.max(8, count + 2)) return null;
+  const dim = looks[0].length;
+  const mean = new Float32Array(dim);
+  for (const v of looks) for (let i = 0; i < dim; i++) mean[i] += v[i] / n;
+  const rows = looks.map((v) => {
+    const r = new Float32Array(dim);
+    for (let i = 0; i < dim; i++) r[i] = v[i] - mean[i];
+    return r;
+  });
+  const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+    let t = 0;
+    for (let i = 0; i < a.length; i++) t += a[i] * b[i];
+    return t;
+  };
+  const random = rng(n * 131 + dim);
+  const axes: Float32Array[] = [];
+  const spread: number[] = [];
+  for (let k = 0; k < count; k++) {
+    let v = new Float32Array(dim).map(() => random() - 0.5);
+    for (let iter = 0; iter < 60; iter++) {
+      // v = Xᵀ X v, then take out the axes already found and rescale.
+      const next = new Float32Array(dim);
+      for (const r of rows) {
+        const p = dot(r, v);
+        for (let i = 0; i < dim; i++) next[i] += p * r[i];
+      }
+      for (const a of axes) {
+        const p = dot(next, a);
+        for (let i = 0; i < dim; i++) next[i] -= p * a[i];
+      }
+      const len = Math.sqrt(dot(next, next));
+      if (!len) break;
+      v = next.map((x) => x / len);
+    }
+    const proj = rows.map((r) => dot(r, v));
+    const sd = Math.sqrt(proj.reduce((t, p) => t + p * p, 0) / n);
+    if (!(sd > 1e-6)) break;
+    axes.push(v);
+    spread.push(sd);
+  }
+  return axes.length ? { mean, axes, spread } : null;
+}
+
+/** Where a look sits on each axis, in spreads, kept within ±2.5. */
+export function lookPosition(look: ArrayLike<number>, axes: LookAxes): number[] {
+  return axes.axes.map((a, k) => {
+    let t = 0;
+    for (let i = 0; i < a.length; i++) t += (look[i] - axes.mean[i]) * a[i];
+    return Math.max(-2.5, Math.min(2.5, t / axes.spread[k]));
+  });
 }
 
 const PLAIN: Pattern[] = ['solid', 'denim', 'knit', 'textured'];
@@ -56,7 +141,7 @@ function lightness(p: TastePiece): 'light' | 'mid' | 'dark' | null {
 }
 
 /** The features of an outfit, each with its value (mostly 1). */
-export function outfitFeatures(pieces: TastePiece[], likeness?: number | null): Map<string, number> {
+export function outfitFeatures(pieces: TastePiece[], likeness?: number | null, look?: LookContext | null): Map<string, number> {
   const f = new Map<string, number>();
   const add = (k: string, v = 1) => f.set(k, (f.get(k) ?? 0) + v);
   const fams = pieces.map((p) => (p.colors[0] ? colorFamily(p.colors[0]) : ''));
@@ -80,6 +165,20 @@ export function outfitFeatures(pieces: TastePiece[], likeness?: number | null): 
     if (a && b) add(`tone:${a}>${b}`);
     if (upper.subcategory && lower.subcategory) {
       add(`kind:${upper.subcategory.toLowerCase()}+${lower.subcategory.toLowerCase()}`);
+    }
+  }
+  if (look) {
+    // How the top and the bottoms (or the dress) look, as their place on each look axis.
+    for (const where of ['upper', 'lower', 'dress']) {
+      const vecs = pieces
+        .filter((p) => slot(p.category) === where)
+        .map((p) => p.look ?? (p.id ? look.looks.get(p.id) : undefined))
+        .filter((v): v is ArrayLike<number> => Boolean(v));
+      if (!vecs.length) continue;
+      const pos = vecs.map((v) => lookPosition(v, look.axes));
+      for (let k = 0; k < pos[0].length; k++) {
+        add(`look:${where}:${k}`, (pos.reduce((t, p) => t + p[k], 0) / pos.length) * 0.5);
+      }
     }
   }
   if (likeness !== undefined && likeness !== null) {
@@ -107,10 +206,10 @@ function rng(seed: number): () => number {
 export function trainTasteModel(
   examples: TasteExample[],
   counts: TasteModel['counts'],
-  options: { epochs?: number; rate?: number; l2?: number } = {}
+  options: { epochs?: number; rate?: number; l2?: number; look?: LookContext | null } = {}
 ): TasteModel {
-  const { epochs = 120, rate = 0.2, l2 = 0.02 } = options;
-  const data = examples.map((e) => ({ x: outfitFeatures(e.pieces, e.likeness), y: e.label, w: e.weight }));
+  const { epochs = 120, rate = 0.2, l2 = 0.02, look = null } = options;
+  const data = examples.map((e) => ({ x: outfitFeatures(e.pieces, e.likeness, look), y: e.label, w: e.weight }));
   const weights: Record<string, number> = {};
   let bias = 0;
   const random = rng(data.length * 7919 + 17);
@@ -135,13 +234,13 @@ export function trainTasteModel(
     else weights[k] = Number(weights[k].toFixed(4));
   }
   const taught = counts.saved + counts.skipped + counts.worn + counts.photos * 0.7 + counts.hearted * 0.3;
-  return { weights, bias: Number(bias.toFixed(4)), confidence: Number(Math.min(1, taught / 15).toFixed(3)), counts };
+  return { weights, bias: Number(bias.toFixed(4)), confidence: Number(Math.min(1, taught / 15).toFixed(3)), counts, look };
 }
 
 /** How much she'd like an outfit, 0 to 1. */
 export function predictTaste(model: TasteModel, pieces: TastePiece[], likeness?: number | null): number {
   let z = model.bias;
-  for (const [k, v] of outfitFeatures(pieces, likeness)) z += (model.weights[k] ?? 0) * v;
+  for (const [k, v] of outfitFeatures(pieces, likeness, model.look)) z += (model.weights[k] ?? 0) * v;
   return sigmoid(z);
 }
 
@@ -173,6 +272,8 @@ export interface TasteSources {
   photoPieces?: ReadonlyMap<string, FoundPiece[]>;
   /** Each piece's likeness to her photos, when photo matching is on. */
   likeness?: ReadonlyMap<string, number>;
+  /** Each piece's look from photo matching, by item id, when it's on. */
+  itemLooks?: ReadonlyMap<string, ArrayLike<number>>;
 }
 
 /** Turns everything she has done into training examples. */
@@ -225,6 +326,7 @@ export function buildTasteExamples(src: TasteSources): { examples: TasteExample[
         category: PHOTO_KIND_CATEGORY[p.kind],
         colors: [p.color],
         primaryHex: p.hex,
+        look: p.look,
       }));
       // A photo is as alike to itself as it gets.
       examples.push({ pieces, label: 1, weight: 0.7, likeness: 0.95 });
@@ -257,7 +359,9 @@ export function buildTasteExamples(src: TasteSources): { examples: TasteExample[
 export function learnTaste(src: TasteSources): TasteModel | null {
   const { examples, counts } = buildTasteExamples(src);
   if (!examples.some((e) => e.label === 1)) return null;
-  return trainTasteModel(examples, counts);
+  const looks = src.itemLooks;
+  const axes = looks?.size ? lookAxes(src.items.map((i) => looks.get(i.id)).filter((v): v is ArrayLike<number> => Boolean(v))) : null;
+  return trainTasteModel(examples, counts, { look: axes && looks ? { axes, looks } : null });
 }
 
 const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -285,6 +389,7 @@ function describe(key: string, items: ReadonlyMap<string, WardrobeItem>): string
     case 'pat':
       return `${title(rest)} pattern`;
     default:
+      // Look axes have no words; lookFavorites shows them as pieces instead.
       return key === 'photo' ? 'Looks like your photos' : null;
   }
 }
@@ -303,3 +408,28 @@ export function explainTaste(model: TasteModel, items: WardrobeItem[], max = 5):
     dislikes: model.counts.skipped > 0 ? pick(ranked.filter((e) => e.w < -0.15).sort((a, b) => a.w - b.w)) : [],
   };
 }
+
+/**
+ * The pieces whose look fits what she likes best, judged by look alone (not colour or name),
+ * strongest first. Empty until the model has learned from looks.
+ */
+export function lookFavorites(model: TasteModel, items: WardrobeItem[], max = 6): WardrobeItem[] {
+  const look = model.look;
+  if (!look) return [];
+  const scored: Array<{ item: WardrobeItem; score: number }> = [];
+  for (const item of items) {
+    const where = slot(item.category);
+    const v = look.looks.get(item.id);
+    if (!v || (where !== 'upper' && where !== 'lower' && where !== 'dress')) continue;
+    const pos = lookPosition(v, look.axes);
+    let score = 0;
+    pos.forEach((p, k) => (score += (model.weights[`look:${where}:${k}`] ?? 0) * p * 0.5));
+    scored.push({ item, score });
+  }
+  return scored
+    .filter((s) => s.score > 0.15)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, max)
+    .map((s) => s.item);
+}
+

@@ -5,7 +5,7 @@ import type { AppSettings, InspirationPhoto, WardrobeItem } from '../types';
 import type { LookAlikeState } from '../hooks/useLookAlike';
 import { KIND_LABEL, LOOK_ALIKE_MB, MATCH_WORDS } from '../lib/lookAlike';
 import { canBe, matchPieces, recreateLook } from '../lib/lookMatch';
-import { explainTaste, type TasteModel } from '../lib/tasteModel';
+import { explainTaste, lookFavorites, type TasteModel } from '../lib/tasteModel';
 import { NAMED_COLORS, PATTERN_LABEL } from '../lib/constants';
 import { generateId } from '../lib/db';
 import { dataUrlToProcessedImages, blobToDataUrl, getColorHexByName } from '../lib/vision';
@@ -78,6 +78,8 @@ export function StyleBoard({
     return out;
   }, [photos, photoPieces, items, itemLooks]);
   const taste = useMemo(() => (tasteModel ? explainTaste(tasteModel, items) : null), [tasteModel, items]);
+  // Pieces whose look (shape, fabric, fit) fits what she likes, once it has learned from looks.
+  const lookPicks = useMemo(() => (tasteModel ? lookFavorites(tasteModel, items) : []), [tasteModel, items]);
   const photosRef = useRef(photos);
   photosRef.current = photos;
 
@@ -280,6 +282,26 @@ export function StyleBoard({
                 <span className="muted text-xs" style={{ minWidth: 92 }}>You pass on</span>
                 {taste.dislikes.map((w) => (
                   <span key={w} className="pill pill-soft">{w}</span>
+                ))}
+              </div>
+            )}
+            {lookPicks.length > 0 && (
+              <div className="row-wrap" style={{ alignItems: 'center' }}>
+                <span className="muted text-xs" style={{ minWidth: 92 }}>Your kind of look</span>
+                {lookPicks.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.name}
+                    onClick={() => onSelectItem(item)}
+                    style={{ width: 40, height: 50, padding: 0, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', background: '#f4f2ee' }}
+                  >
+                    <img
+                      src={item.thumbnailDataUrl || item.imageDataUrl}
+                      alt={item.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', position: 'static' }}
+                    />
+                  </button>
                 ))}
               </div>
             )}
