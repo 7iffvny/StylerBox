@@ -158,6 +158,32 @@ describe('parseOrderLines', () => {
   });
 });
 
+describe('button text around a piece', () => {
+  it("keeps 'Write a review' and similar out of names", () => {
+    const items = parseOrderLines([
+      L('WRITE A REVIEW', 386, 20),
+      L('Wide Cargo Pants', 386, 60),
+      L('Product ID: 492574', 386, 100),
+      L('Color: 58 GREEN', 386, 140),
+      L('Size: MEN L', 386, 180),
+      L('$49.90', 386, 220),
+      L('BUY IT AGAIN', 386, 260),
+      L('WRITE A REVIEW SUPIMA® Cotton T-Shirt', 386, 400),
+      L('Product ID: 465185', 386, 440),
+      L('Color: 09 BLACK', 386, 480),
+      L('Size: MEN M', 386, 520),
+      L('$14.90', 386, 560),
+      L('Add to cart', 386, 600),
+    ]);
+    expect(items.map((i) => i.name)).toEqual(['Wide Cargo Pants', 'SUPIMA® Cotton T-Shirt']);
+  });
+
+  it('leaves real names alone', () => {
+    expect(cleanName('Relaxed Linen Shirt')).toBe('Relaxed Linen Shirt');
+    expect(cleanName('Ultra Light Down Vest')).toBe('Ultra Light Down Vest');
+  });
+});
+
 describe('photo areas', () => {
   it('finds the text column to the right of the photos', () => {
     expect(findTextColumnLeft(uniqloOrder, 842)).toBe(386);

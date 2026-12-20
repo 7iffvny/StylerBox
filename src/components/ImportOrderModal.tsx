@@ -414,13 +414,13 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                           style={{ textDecoration: 'underline' }}
                           onClick={() => updateRow(row.key, { useScreenshotPhoto: !row.useScreenshotPhoto })}
                         >
-                          {row.useScreenshotPhoto ? 'Use store photo' : 'Use screenshot photo'}
+                          {row.useScreenshotPhoto ? 'Store photo' : 'Screenshot photo'}
                         </button>
                       )}
                     </div>
-                    <div className="stack-sm" style={{ flex: 1, minWidth: 0 }}>
+                    <div className="order-head stack-sm">
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                        <label className="row-wrap text-sm fw-600">
+                        <label className="row-wrap text-sm fw-600 order-check">
                           <input
                             type="checkbox"
                             checked={row.include}
@@ -442,7 +442,9 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                         <span className="field-label">Item name</span>
                         <input className="input" value={row.name} onChange={(e) => updateRow(row.key, { name: e.target.value })} />
                       </label>
-                      <div className="form-grid form-grid-2">
+                    </div>
+                    <div className="order-fields stack-sm">
+                      <div className="order-grid order-grid-2">
                         <label className="field">
                           <span className="field-label">Category</span>
                           <select
@@ -475,7 +477,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
                           </select>
                         </label>
                       </div>
-                      <div className="form-grid form-grid-3">
+                      <div className="order-grid order-grid-3">
                         <label className="field">
                           <span className="field-label">Product ID</span>
                           <input className="input" value={row.productCode} onChange={(e) => updateRow(row.key, { productCode: e.target.value })} />
@@ -531,7 +533,7 @@ export function ImportOrderModal({ existingItems, onSave, onClose }: ImportOrder
         </div>
 
         {stage === 'review' && rows.length > 0 && (
-          <div className="modal-footer">
+          <div className="modal-footer order-footer">
             {missingName && <span className="text-xs muted">Every piece needs a name.</span>}
             <button type="button" className="btn btn-ghost" onClick={startOver} disabled={saving}>
               Start over

@@ -7,6 +7,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order on phones: names no longer pick up button text like "WRITE A
+  REVIEW" or "Buy it again", the bottom buttons fit on narrow screens, and each
+  piece's photo sits beside its name instead of on its own row.
 - Closet photos fill their cards: white strips left around photos cut from order
   screenshots are trimmed when a photo is added, and once for pieces already in
   the closet. A product photo's own plain background is left alone.

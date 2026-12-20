@@ -59,6 +59,18 @@ const MONEY = /(?:[$£€]|USD\s?)\s?(\d{1,5}(?:,\d{3})*(?:\.\d{2})?)/gi;
 /** Order-level lines that are never part of a piece. */
 const SKIP = /\b(shipping|delivery|tax|discount|savings|promo|coupon|order\s*(?:number|no\.?|#|date|summary)|payment|billing|tracking|estimated|return)\b/i;
 
+/**
+ * Button and link text that order pages show around a piece ("WRITE A REVIEW", "Buy it again").
+ * Never part of a piece's name.
+ */
+const BUTTON_TEXT =
+  /\b(?:write\s+a\s+review|leave\s+a\s+review|rate\s+(?:this\s+)?(?:item|product)|reviews?|buy\s+(?:it\s+)?again|reorder|add\s+to\s+(?:cart|bag|basket|wish\s*list|favou?rites)|view\s+(?:item|product|details|order)|see\s+(?:details|item)|item\s+details|product\s+details|track\s+(?:package|order|shipment)|return\s+(?:or\s+replace\s+)?items?|start\s+a\s+return|cancel\s+item|remove|move\s+to\s+wish\s*list|save\s+for\s+later)\b/gi;
+
+/** Drops button and link text from a line; empty when the line was only that. */
+export function stripButtonText(text: string): string {
+  return text.replace(BUTTON_TEXT, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function moneyValues(text: string): number[] {
   return [...text.matchAll(MONEY)].map((m) => Number(m[1].replace(/,/g, ''))).filter((n) => Number.isFinite(n));
 }
@@ -99,11 +111,11 @@ export function splitColor(value: string): { colorCode?: string; colorName?: str
 
 /** Removes junk the reader picks up before a name, e.g. a stray "|" from a photo edge. */
 export function cleanName(text: string): string {
-  return tidy(text.replace(/^[^A-Za-z0-9"']+/, '').replace(/^[a-z]{1,2}\s+(?=[A-Z])/, ''));
+  return tidy(stripButtonText(text).replace(/^[^A-Za-z0-9"']+/, '').replace(/^[a-z]{1,2}\s+(?=[A-Z])/, ''));
 }
 
 function isNameLike(text: string): boolean {
-  const letters = text.replace(/[^a-z]/gi, '');
+  const letters = stripButtonText(text).replace(/[^a-z]/gi, '');
   return letters.length >= 3 && !SKIP.test(text);
 }
 
