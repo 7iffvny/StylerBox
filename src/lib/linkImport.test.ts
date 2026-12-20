@@ -118,3 +118,18 @@ describe('images', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('link preview daily limit', () => {
+  it('stops asking once the free helper says the limit is reached', async () => {
+    const { fetchLinkPreview, linkPreviewLimitReached, resetLinkPreviewLimit } = await import('./linkImport');
+    resetLinkPreviewLimit();
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 429 }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await fetchLinkPreview('https://www.uniqlo.com/us/en/products/E482942-000/00')).toBeNull();
+    expect(linkPreviewLimitReached()).toBe(true);
+    expect(await fetchLinkPreview('https://www.uniqlo.com/us/en/products/E492574-000/00')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    resetLinkPreviewLimit();
+    vi.unstubAllGlobals();
+  });
+});

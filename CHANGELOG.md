@@ -27,7 +27,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 - Get sharp photos now shows its progress ("3 of 19 done") and a summary of
   what it updated and which pieces it couldn't find, works on three pieces at a
   time, and falls back to the photo on the product's Uniqlo page when the exact
-  color's photo is missing.
+  color's photo is missing. When the free page lookup's daily limit runs out, it
+  says how many pieces are left for tomorrow, and pieces Uniqlo has no photo
+  for aren't looked up again until their Product ID or Color Code changes.
 
 ### Added
 

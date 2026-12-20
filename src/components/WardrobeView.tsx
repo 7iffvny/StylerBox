@@ -192,15 +192,20 @@ export function WardrobeView({
                       {photoResult.updated.length === 1 ? 'photo' : 'photos'}.{' '}
                     </strong>
                   )}
-                  {photoResult.missing.length > 0 ? (
+                  {photoResult.missing.length > 0 && (
                     <>
-                      Couldn't find Uniqlo's photo for {photoResult.missing.length}:{' '}
-                      {photoResult.missing.map((i) => i.name).join(', ')}. Check their Product ID and
-                      Color Code, or try again later.
+                      Uniqlo has no photo for {photoResult.missing.length}:{' '}
+                      {photoResult.missing.map((i) => i.name).join(', ')}. Their Product ID may be
+                      old or mistyped; fixing it in Edit Details lets you try again.{' '}
                     </>
-                  ) : (
-                    'All done.'
                   )}
+                  {photoResult.later.length > 0 && (
+                    <>
+                      The free lookup is used up for today, so {photoResult.later.length}{' '}
+                      {photoResult.later.length === 1 ? 'piece is' : 'pieces are'} left for tomorrow.
+                    </>
+                  )}
+                  {photoResult.missing.length === 0 && photoResult.later.length === 0 && 'All done.'}
                 </>
               ) : (
                 <>
@@ -232,7 +237,7 @@ export function WardrobeView({
                   );
                   setPhotoResult(result);
                 } catch {
-                  setPhotoResult({ updated: [], missing: smallStorePhotos });
+                  setPhotoResult({ updated: [], missing: [], later: smallStorePhotos });
                 } finally {
                   setPhotoProgress(null);
                 }

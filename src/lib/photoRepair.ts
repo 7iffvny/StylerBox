@@ -6,6 +6,7 @@ import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './visi
 import {
   fetchImageAsDataUrl,
   fetchLinkPreview,
+  linkPreviewLimitReached,
   isUniqlo,
   uniqloImageUrl,
   uniqloProductUrl,
@@ -80,6 +81,36 @@ export async function findStorePhoto(productCode: string, colorCode?: string): P
 export interface StorePhotoResult {
   updated: WardrobeItem[];
   missing: WardrobeItem[];
+  /** Not tried because the free lookup's daily limit ran out; try again tomorrow. */
+  later: WardrobeItem[];
+}
+
+const MISSED_KEY = 'stylerbox_store_photo_missed_v1';
+
+/** The codes a lookup was tried with, so a miss is only retried once the codes change. */
+function missKey(item: WardrobeItem): string {
+  return `${item.id}|${item.productCode?.trim() ?? ''}|${item.colorCode?.trim() ?? ''}`;
+}
+
+function loadMissed(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(MISSED_KEY) || '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveMissed(missed: Set<string>): void {
+  try {
+    localStorage.setItem(MISSED_KEY, JSON.stringify([...missed].slice(-500)));
+  } catch {
+    // Private mode: misses are just retried next time.
+  }
+}
+
+/** True when the store photo was already looked for with these exact codes and not found. */
+export function storePhotoMissed(item: WardrobeItem): boolean {
+  return loadMissed().has(missKey(item));
 }
 
 /** Swaps several pieces' photos, a few at a time, reporting progress as it goes. */
@@ -90,6 +121,8 @@ export async function fetchStorePhotos(
 ): Promise<StorePhotoResult> {
   const updated: WardrobeItem[] = [];
   const missing: WardrobeItem[] = [];
+  const later: WardrobeItem[] = [];
+  const missed = loadMissed();
   const queue = [...items];
   let done = 0;
   onProgress?.(0, items.length);
@@ -99,21 +132,27 @@ export async function fetchStorePhotos(
       if (next) {
         await save(next);
         updated.push(next);
+        missed.delete(missKey(item));
+      } else if (linkPreviewLimitReached()) {
+        // The page lookup was skipped, so this isn't a real miss: leave it for tomorrow.
+        later.push(item);
       } else {
         missing.push(item);
+        missed.add(missKey(item));
       }
       onProgress?.(++done, items.length);
     }
   };
   await Promise.all(Array.from({ length: 3 }, worker));
-  return { updated, missing };
+  saveMissed(missed);
+  return { updated, missing, later };
 }
 
 /** Uniqlo pieces whose photo is small (usually cut from an order screenshot). */
 export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<WardrobeItem[]> {
   const out: WardrobeItem[] = [];
   for (const item of items) {
-    if (!canFetchStorePhoto(item) || !isStoredPhoto(item.imageDataUrl)) continue;
+    if (!canFetchStorePhoto(item) || !isStoredPhoto(item.imageDataUrl) || storePhotoMissed(item)) continue;
     try {
       const img = await loadImageElement(item.imageDataUrl);
       if (Math.max(img.naturalWidth, img.naturalHeight) < SMALL_PHOTO_PX) out.push(item);

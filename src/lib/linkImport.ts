@@ -129,9 +129,26 @@ export interface LinkPreview {
   publisher?: string;
 }
 
+/** Set once the free link-preview helper says today's free requests are used up. */
+let previewLimitReached = false;
+
+export function linkPreviewLimitReached(): boolean {
+  return previewLimitReached;
+}
+
+/** For tests: forget that the limit was reached. */
+export function resetLinkPreviewLimit(): void {
+  previewLimitReached = false;
+}
+
 export async function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
+  if (previewLimitReached) return null;
   try {
     const res = await fetchWithTimeout(`${MICROLINK_ENDPOINT}?url=${encodeURIComponent(url)}`);
+    if (res.status === 429) {
+      previewLimitReached = true;
+      return null;
+    }
     if (!res.ok) return null;
     const json = (await res.json()) as {
       status?: string;
