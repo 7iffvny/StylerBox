@@ -52,21 +52,42 @@ describe('computeClosetStats', () => {
     expect(stats.brands).toEqual([expect.objectContaining({ key: 'Levi’s', count: 2, value: 390 })]);
   });
 
-  it('spreads spend over the last 12 months by when pieces were added', () => {
-    expect(stats.spendByMonth).toHaveLength(12);
-    expect(stats.spendByMonth[11].key).toBe('2026-12');
-    expect(stats.spendByMonth.reduce((s, m) => s + m.value, 0)).toBe(160); // coat is older than a year
+  it('spreads spend over each year since the oldest piece, month by month', () => {
+    // The coat was added 500 days ago, in 2025, so the years run 2025 to 2026.
+    expect(stats.spendByYear.map((y) => [y.year, y.value, y.count])).toEqual([
+      [2025, 300, 1],
+      [2026, 160, 3],
+    ]);
+    const y2026 = stats.spendByYear[1];
+    expect(y2026.months).toHaveLength(12);
+    expect(y2026.months[0].key).toBe('2026-01');
+    expect(y2026.months[11].key).toBe('2026-12');
+  });
+
+  it('keeps empty years in between, so stepping back goes one year at a time', () => {
+    const old = makeItem({ price: 40, purchasedAt: '2023-05-02', createdAt: daysAgo(1) });
+    const recent = makeItem({ price: 10, createdAt: daysAgo(1) });
+    const years = computeClosetStats([old, recent], now).spendByYear;
+    expect(years.map((y) => y.year)).toEqual([2023, 2024, 2025, 2026]);
+    expect(years.map((y) => y.value)).toEqual([40, 0, 0, 10]);
+    expect(years[0].months[4]).toMatchObject({ key: '2023-05', value: 40, count: 1 });
+  });
+
+  it('shows just this year with nothing priced', () => {
+    expect(computeClosetStats([makeItem({ createdAt: daysAgo(1) })], now).spendByYear.map((y) => y.year)).toEqual([2026]);
   });
 
   it('uses the purchase date over the day a piece was added', () => {
     const now = new Date(2026, 11, 20);
     const bought = makeItem({ price: 35, createdAt: '2026-12-19T20:00:00Z', purchasedAt: '2026-03-01' });
-    const months = computeClosetStats([bought], now).spendByMonth;
+    const months = computeClosetStats([bought], now).spendByYear.slice(-1)[0].months;
     expect(months.find((m) => m.key === '2026-03')?.value).toBe(35);
     expect(months.find((m) => m.key === '2026-12')?.value).toBe(0);
-    // Too old for the 12-month chart even though it was added this month.
+    // Counted in the year it was bought, not the year it was added.
     const old = makeItem({ price: 35, createdAt: '2026-12-19T20:00:00Z', purchasedAt: '2024-12-04' });
-    expect(computeClosetStats([old], now).spendByMonth.reduce((s, m) => s + m.value, 0)).toBe(0);
+    const years = computeClosetStats([old], now).spendByYear;
+    expect(years[0]).toMatchObject({ year: 2024, value: 35 });
+    expect(years[years.length - 1]).toMatchObject({ year: 2026, value: 0 });
   });
 
   it('reads a purchase date as a local day', () => {

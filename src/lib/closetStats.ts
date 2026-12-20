@@ -26,6 +26,14 @@ export interface MonthSpend {
   count: number;
 }
 
+export interface YearSpend {
+  year: number;
+  value: number;
+  count: number;
+  /** January to December. */
+  months: MonthSpend[];
+}
+
 export interface ClosetStats {
   pieces: number;
   totalWears: number;
@@ -48,8 +56,12 @@ export interface ClosetStats {
   categories: Share<Category>[];
   patterns: Share<Pattern>[];
   brands: Share[];
-  /** Spend by the month pieces were added, the last 12 months, oldest first. */
-  spendByMonth: MonthSpend[];
+  /**
+   * Spend by the month pieces were bought (or added), one entry per calendar year from the
+   * oldest priced piece's year to this year, oldest first. Years with nothing bought are
+   * kept, so stepping back goes one year at a time.
+   */
+  spendByYear: YearSpend[];
   /** Share of pieces worn at least once in the last 90 days. */
   activeShare: number;
 }
@@ -147,25 +159,27 @@ export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()
     (k) => k
   ).slice(0, LIST_SIZE);
 
-  const spendByMonth: MonthSpend[] = [];
-  for (let back = 11; back >= 0; back--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    spendByMonth.push({
-      key,
-      label: d.toLocaleDateString(undefined, { month: 'short' }),
+  const thisYear = now.getFullYear();
+  const firstYear = Math.min(thisYear, ...priced.map((i) => boughtAt(i).getFullYear()));
+  const spendByYear: YearSpend[] = [];
+  for (let year = firstYear; year <= thisYear; year++) {
+    const months = Array.from({ length: 12 }, (_, m): MonthSpend => ({
+      key: `${year}-${String(m + 1).padStart(2, '0')}`,
+      label: new Date(year, m, 1).toLocaleDateString(undefined, { month: 'short' }),
       value: 0,
       count: 0,
-    });
+    }));
+    spendByYear.push({ year, value: 0, count: 0, months });
   }
-  const monthIndex = new Map(spendByMonth.map((m, i) => [m.key, i]));
   for (const item of priced) {
     const d = boughtAt(item);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const idx = monthIndex.get(key);
-    if (idx === undefined) continue;
-    spendByMonth[idx].value += item.price || 0;
-    spendByMonth[idx].count++;
+    const entry = spendByYear[d.getFullYear() - firstYear];
+    if (!entry) continue; // bought "in the future": a typo in the date
+    const month = entry.months[d.getMonth()];
+    month.value += item.price || 0;
+    month.count++;
+    entry.value += item.price || 0;
+    entry.count++;
   }
 
   return {
@@ -184,7 +198,7 @@ export function computeClosetStats(items: WardrobeItem[], now: Date = new Date()
     categories,
     patterns,
     brands,
-    spendByMonth,
+    spendByYear,
     activeShare: items.length ? recent.length / items.length : 0,
   };
 }

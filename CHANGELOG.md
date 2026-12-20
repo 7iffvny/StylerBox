@@ -27,6 +27,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
+- Stats' spending chart shows one calendar year at a time (January to December)
+  with arrows to step back, year by year, to the year of your oldest priced
+  piece. It opens on this year and shows that year's total and piece count.
 - Stats no longer shows "Avg Cost / Wear". It divided everything spent by every
   wear logged, so one wear read as $1,452. Each piece's own cost per wear stays.
 - Closet cards and the piece view are 3:4, the shape of store photos, so model

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BarChart3, Table2 } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Table2 } from 'lucide-react';
 import type { WardrobeItem } from '../types';
 import { computeClosetStats, costPerWear, type Share } from '../lib/closetStats';
 import { formatMoney } from '../lib/money';
@@ -135,6 +135,8 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
   const stats = useMemo(() => computeClosetStats(items), [items]);
   const [asTable, setAsTable] = useState(false);
   const [hoverMonth, setHoverMonth] = useState<number | null>(null);
+  /** The year the spending chart shows; null means the latest. */
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
 
   if (items.length === 0) {
     return (
@@ -153,9 +155,15 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
     );
   }
 
-  const maxMonth = Math.max(1, ...stats.spendByMonth.map((m) => m.value));
-  const yearSpend = stats.spendByMonth.reduce((s, m) => s + m.value, 0);
-  const shownMonth = hoverMonth !== null ? stats.spendByMonth[hoverMonth] : null;
+  const years = stats.spendByYear;
+  const yearIdx = Math.max(0, pickedYear === null ? years.length - 1 : years.findIndex((y) => y.year === pickedYear));
+  const shownYear = years[yearIdx];
+  const showYear = (idx: number) => {
+    setPickedYear(years[idx].year);
+    setHoverMonth(null);
+  };
+  const maxMonth = Math.max(1, ...shownYear.months.map((m) => m.value));
+  const shownMonth = hoverMonth !== null ? shownYear.months[hoverMonth] : null;
   const cpwText = (item: WardrobeItem) => {
     const cpw = costPerWear(item);
     return cpw === undefined ? wears(item.wearCount) : `${money(cpw, true)}/wear · ${wears(item.wearCount)}`;
@@ -253,16 +261,36 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
 
       <section className="card card-pad stats-panel">
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <h3 className="stats-panel-title" style={{ margin: 0 }}>
-            Spending, last 12 months
-          </h3>
+          <div className="row" style={{ gap: 4 }}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => showYear(yearIdx - 1)}
+              disabled={yearIdx === 0}
+              aria-label="Previous year"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <h3 className="stats-panel-title" style={{ margin: 0 }} aria-live="polite">
+              Spending in {shownYear.year}
+            </h3>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => showYear(yearIdx + 1)}
+              disabled={yearIdx === years.length - 1}
+              aria-label="Next year"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
           <span className="text-sm fw-600">
             {shownMonth
               ? `${shownMonth.label}: ${money(shownMonth.value)} · ${shownMonth.count} ${shownMonth.count === 1 ? 'piece' : 'pieces'}`
-              : `${money(yearSpend)} total`}
+              : `${money(shownYear.value)} total · ${shownYear.count} ${shownYear.count === 1 ? 'piece' : 'pieces'}`}
           </span>
         </div>
-        <p className="text-xs muted stats-panel-hint">By the month each piece was bought (or added, when it has no purchase date), with an average of {stats.averagePrice !== undefined ? money(stats.averagePrice) : '—'} per piece.</p>
+        <p className="text-xs muted stats-panel-hint">By the month each piece was bought (or added, when it has no purchase date), back to {years[0].year}, with an average of {stats.averagePrice !== undefined ? money(stats.averagePrice) : '—'} per piece.</p>
         {asTable ? (
           <table className="stats-table">
             <thead>
@@ -273,7 +301,7 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
               </tr>
             </thead>
             <tbody>
-              {stats.spendByMonth.map((m) => (
+              {shownYear.months.map((m) => (
                 <tr key={m.key}>
                   <td>{m.label} {m.key.slice(0, 4)}</td>
                   <td>{m.count}</td>
@@ -284,7 +312,7 @@ export function ClosetStatsView({ items, onSelectItem }: ClosetStatsViewProps) {
           </table>
         ) : (
           <div className="stats-months" onMouseLeave={() => setHoverMonth(null)}>
-            {stats.spendByMonth.map((m, idx) => (
+            {shownYear.months.map((m, idx) => (
               <button
                 type="button"
                 key={m.key}

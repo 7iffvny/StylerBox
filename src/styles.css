@@ -346,6 +346,12 @@ img {
   color: var(--ink);
 }
 
+.icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  background: none;
+}
+
 /* Badges & Chips */
 .pill {
   display: inline-flex;
