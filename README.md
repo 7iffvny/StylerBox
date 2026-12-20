@@ -9,6 +9,8 @@ A personal wardrobe and outfit studio: photograph what you own, build outfits, l
 ## What you can do
 
 - **Wardrobe:** add pieces from a photo, the camera, or a product link, with category, colours, pattern, seasons and occasions.
+- **Clean photos:** tap Clean background on a piece (or turn on automatic cleaning when adding) to cut it out onto a white background like a store page. It runs on your device with a free, open-source model (U²-Net via onnxruntime-web); the original photo is kept and can be put back.
+- **Closet stats:** Wardrobe > Stats shows most, least and never worn pieces, cost per wear, the colors, categories, patterns and brands you lean on, and spending over the last 12 months.
 - **Import Order:** drop a screenshot of an online order (e.g. a Uniqlo order email) to add every piece in it at once. Text is read on your device with Tesseract.js; no key or paid service.
 - **Check before you buy:** snap or upload a photo and StylerBox compares it against your closet to tell you if you already own something similar. Works on the device; AI (Gemini or OpenAI, your own key) is optional.
 - **Outfits:** get suggested outfits by occasion and season, shuffle them, build your own, and save favourites.

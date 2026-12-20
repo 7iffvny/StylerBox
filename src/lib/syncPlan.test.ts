@@ -48,6 +48,17 @@ describe('splitPhotos', () => {
     expect(photos).toEqual({ imageDataUrl: 'data:image/jpeg;base64,AAA' });
   });
 
+  it('syncs the original photo kept after a background clean as a photo too', () => {
+    const { data, photos } = splitPhotos('items', {
+      id: 'a',
+      imageDataUrl: 'data:image/jpeg;base64,CLEAN',
+      thumbnailDataUrl: 'data:image/jpeg;base64,THUMB',
+      originalImageDataUrl: 'data:image/jpeg;base64,ORIG',
+    });
+    expect(data.originalImageDataUrl).toBe('');
+    expect(photos.originalImageDataUrl).toBe('data:image/jpeg;base64,ORIG');
+  });
+
   it('leaves records without photos alone', () => {
     const rec = { id: 'o', name: 'Look', itemIds: ['a'] };
     expect(splitPhotos('outfits', rec)).toEqual({ data: rec, photos: {} });

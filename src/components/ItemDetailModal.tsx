@@ -3,10 +3,14 @@ import {
   ExternalLink,
   Heart,
   Layers,
+  Loader2,
   Pencil,
   Trash2,
+  Undo2,
+  Wand2,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import type { WardrobeItem } from '../types';
 import {
   CATEGORY_LABEL,
@@ -14,7 +18,8 @@ import {
   PATTERN_LABEL,
   SEASON_LABEL,
 } from '../lib/constants';
-import { getColorHexByName } from '../lib/vision';
+import { dataUrlToProcessedImages, getColorHexByName } from '../lib/vision';
+import { cleanPhoto } from '../lib/backgroundRemoval';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { formatProductCodes } from '../lib/productCodes';
 
@@ -26,6 +31,8 @@ interface ItemDetailModalProps {
   onToggleFavorite: (item: WardrobeItem) => void;
   onLogWear: (item: WardrobeItem) => void;
   onBuildOutfit: (item: WardrobeItem) => void;
+  /** Saves the piece with a cleaned or restored photo, keeping the modal open. */
+  onUpdateItem: (item: WardrobeItem) => Promise<void>;
 }
 
 function formatDate(iso?: string): string {
@@ -49,8 +56,36 @@ export function ItemDetailModal({
   onToggleFavorite,
   onLogWear,
   onBuildOutfit,
+  onUpdateItem,
 }: ItemDetailModalProps) {
   useModalBehavior(onClose);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanError, setCleanError] = useState<string | null>(null);
+
+  const toggleCleanPhoto = async () => {
+    if (cleaning) return;
+    setCleanError(null);
+    setCleaning(true);
+    try {
+      const original = item.originalImageDataUrl;
+      const next = original
+        ? await dataUrlToProcessedImages(original)
+        : await cleanPhoto(item.imageDataUrl);
+      await onUpdateItem({
+        ...item,
+        imageDataUrl: next.imageDataUrl,
+        thumbnailDataUrl: next.thumbnailDataUrl,
+        fingerprint: next.fingerprint,
+        originalImageDataUrl: original ? undefined : item.imageDataUrl,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      setCleanError(err instanceof Error ? err.message : 'Could not remove the background.');
+    } finally {
+      setCleaning(false);
+    }
+  };
+  const isSwatch = item.imageDataUrl.startsWith('data:image/svg');
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
@@ -79,7 +114,36 @@ export function ItemDetailModal({
             <div className="stack-sm">
               <div className="preview-box">
                 <img src={item.imageDataUrl} alt={item.name} />
+                {cleaning && (
+                  <div className="preview-busy">
+                    <Loader2 size={18} className="spin" />
+                    {item.originalImageDataUrl ? 'Restoring…' : 'Removing background…'}
+                  </div>
+                )}
               </div>
+
+              {!isSwatch && (
+                <div className="row-wrap">
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={toggleCleanPhoto}
+                    disabled={cleaning}
+                    title={
+                      item.originalImageDataUrl
+                        ? 'Put the photo back as it was taken'
+                        : 'Cut the piece out onto a clean white background, on this device'
+                    }
+                  >
+                    {item.originalImageDataUrl ? <Undo2 size={14} /> : <Wand2 size={14} />}
+                    {item.originalImageDataUrl ? 'Original photo' : 'Clean background'}
+                  </button>
+                </div>
+              )}
+              {cleanError && (
+                <div className="text-xs" role="alert" style={{ color: 'var(--yes)' }}>
+                  {cleanError}
+                </div>
+              )}
 
               {item.fingerprint?.dominantColors?.length > 0 && (
                 <div className="row-wrap text-xs muted">

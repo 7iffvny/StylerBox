@@ -46,6 +46,7 @@ The site is served from a subfolder (`/StylerBox/`), which is why `vite.config.t
 - `src/test/` — test setup and helpers (`factories.ts` makes test wardrobe items).
 - `public/` — icons, web manifest, and the offline service worker (`sw.js`).
 - `design/` — the icon generator script.
+- `scripts/copy-bg-assets.mjs` — downloads the background remover model (U²-Net small, Apache-2.0, 4.6 MB) from the rembg GitHub release once, checks its checksum, caches it in `node_modules/.cache` and copies it into `public/bg` before `dev` and `build`. The runtime (onnxruntime-web) is bundled by Vite.
 - `scripts/copy-ocr-assets.mjs` — copies the free text reader (Tesseract.js) into `public/ocr` before `dev` and `build`.
 
 ## Tests

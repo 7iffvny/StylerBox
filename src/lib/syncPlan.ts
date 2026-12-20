@@ -6,7 +6,7 @@ export type SyncKind = (typeof SYNC_KINDS)[number];
 
 /** Fields that hold photos. They go to cloud file storage, not the database row. */
 export const PHOTO_FIELDS: Record<SyncKind, readonly string[]> = {
-  items: ['imageDataUrl', 'thumbnailDataUrl'],
+  items: ['imageDataUrl', 'thumbnailDataUrl', 'originalImageDataUrl'],
   outfits: [],
   diary: [],
   inspiration: ['imageDataUrl', 'thumbnailDataUrl'],

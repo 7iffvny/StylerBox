@@ -16,3 +16,6 @@ coverage
 
 # Text reader files copied from node_modules by scripts/copy-ocr-assets.mjs
 public/ocr
+
+# Background remover model fetched by scripts/copy-bg-assets.mjs
+public/bg

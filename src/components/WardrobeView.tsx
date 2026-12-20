@@ -12,6 +12,7 @@ import type { Category, Season, WardrobeItem } from '../types';
 import { CATEGORIES, CATEGORY_LABEL, PATTERN_LABEL, SEASONS } from '../lib/constants';
 import { getColorHexByName } from '../lib/vision';
 import { itemsNeedingSeasonGuess } from '../lib/seasons';
+import { ClosetStatsView } from './ClosetStatsView';
 
 interface WardrobeViewProps {
   items: WardrobeItem[];
@@ -42,6 +43,7 @@ export function WardrobeView({
   const [category, setCategory] = useState<Category | 'all' | 'favorites'>('all');
   const [season, setSeason] = useState<Season | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('newest');
+  const [view, setView] = useState<'pieces' | 'stats'>('pieces');
 
   const totalValue = useMemo(
     () => items.reduce((sum, i) => sum + (i.price || 0), 0),
@@ -103,6 +105,19 @@ export function WardrobeView({
         </div>
       </div>
 
+      <div className="segmented wardrobe-switch">
+        <button className={view === 'pieces' ? 'active' : ''} onClick={() => setView('pieces')}>
+          Pieces
+        </button>
+        <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
+          Stats
+        </button>
+      </div>
+
+      {view === 'stats' ? (
+        <ClosetStatsView items={items} onSelectItem={onSelectItem} />
+      ) : (
+      <>
       {/* Stats */}
       <div className="stats-strip">
         <div className="stat-card">
@@ -301,6 +316,8 @@ export function WardrobeView({
             </article>
           ))}
         </div>
+      )}
+      </>
       )}
     </div>
   );

@@ -6,7 +6,9 @@ import {
   Link2,
   Loader2,
   Sparkles,
+  Undo2,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import type {
@@ -50,6 +52,7 @@ import {
   uniqloProductUrl,
 } from '../lib/linkImport';
 import { skuForSize } from '../lib/productCodes';
+import { cleanPhoto, loadAutoClean, saveAutoClean } from '../lib/backgroundRemoval';
 
 interface AddItemModalProps {
   existingItems: WardrobeItem[];
@@ -88,6 +91,11 @@ export function AddItemModal({
   const [fingerprint, setFingerprint] = useState<VisualFingerprint | null>(
     editItem?.fingerprint || null
   );
+  /** The photo before its background was removed; empty when the photo is untouched. */
+  const [originalImage, setOriginalImage] = useState(editItem?.originalImageDataUrl || '');
+  const [autoClean, setAutoClean] = useState(loadAutoClean);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanError, setCleanError] = useState<string | null>(null);
 
   const [name, setName] = useState(
     editItem?.name || initialProduct?.title || initialName || ''
@@ -276,8 +284,23 @@ export function AddItemModal({
     setShowCamera(false);
     setAiError(null);
     setAiMessage(null);
+    setCleanError(null);
     try {
-      const processed = await fileToCompressedImages(file);
+      let processed = await fileToCompressedImages(file);
+      let original = '';
+      if (autoClean) {
+        setCleaning(true);
+        try {
+          const cleaned = await cleanPhoto(processed.imageDataUrl);
+          original = processed.imageDataUrl;
+          processed = cleaned;
+        } catch (err) {
+          setCleanError(err instanceof Error ? err.message : 'Could not remove the background.');
+        } finally {
+          setCleaning(false);
+        }
+      }
+      setOriginalImage(original);
       setImageDataUrl(processed.imageDataUrl);
       setThumbnailDataUrl(processed.thumbnailDataUrl);
       setFingerprint(processed.fingerprint);
@@ -313,6 +336,29 @@ export function AddItemModal({
       // ignore invalid initial image
     } finally {
       setProcessingImg(false);
+    }
+  };
+
+  /** Removes the photo's background, or puts the original photo back. */
+  const toggleCleanPhoto = async () => {
+    if (!imageDataUrl || cleaning) return;
+    setCleanError(null);
+    setCleaning(true);
+    try {
+      const restoring = Boolean(originalImage);
+      const next = restoring
+        ? await dataUrlToProcessedImages(originalImage)
+        : await cleanPhoto(imageDataUrl);
+      setOriginalImage(restoring ? '' : imageDataUrl);
+      setImageDataUrl(next.imageDataUrl);
+      setThumbnailDataUrl(next.thumbnailDataUrl);
+      setFingerprint(next.fingerprint);
+      // A new piece's colours come from the photo, so read them again; an existing piece keeps hers.
+      if (!editItem) applyFingerprintDefaults(next.fingerprint);
+    } catch (err) {
+      setCleanError(err instanceof Error ? err.message : 'Could not remove the background.');
+    } finally {
+      setCleaning(false);
     }
   };
 
@@ -446,6 +492,7 @@ export function AddItemModal({
       sku: sku.trim() || undefined,
       imageDataUrl: finalImage,
       thumbnailDataUrl: thumbnailDataUrl || finalImage,
+      originalImageDataUrl: imageDataUrl && originalImage ? originalImage : undefined,
       fingerprint: fingerprint || {
         dominantColors: [{ hex: primaryHex, weight: 1 }],
         colorHistogram: Array.from({ length: 48 }, () => 0),
@@ -503,6 +550,11 @@ export function AddItemModal({
                 <div className="stack-sm">
                   <div className="preview-box">
                     <img src={imageDataUrl} alt="Item preview" />
+                    {cleaning && (
+                      <div className="preview-busy">
+                        <Loader2 size={18} className="spin" /> Removing background…
+                      </div>
+                    )}
                   </div>
                   <div className="row-wrap">
                     <button
@@ -518,6 +570,26 @@ export function AddItemModal({
                       onClick={() => fileInputRef.current?.click()}
                     >
                       <Upload size={14} /> Replace
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={toggleCleanPhoto}
+                      disabled={cleaning}
+                      title={
+                        originalImage
+                          ? 'Put the photo back as it was taken'
+                          : 'Cut the piece out onto a clean white background, on this device'
+                      }
+                    >
+                      {cleaning ? (
+                        <Loader2 size={14} className="spin" />
+                      ) : originalImage ? (
+                        <Undo2 size={14} />
+                      ) : (
+                        <Wand2 size={14} />
+                      )}
+                      {originalImage ? 'Original photo' : 'Clean background'}
                     </button>
                     {aiReady && (
                       <button
@@ -604,6 +676,24 @@ export function AddItemModal({
                   >
                     Use phone camera app
                   </button>
+                </div>
+              )}
+              {!showCamera && (
+                <label className="row text-xs muted auto-clean-toggle">
+                  <input
+                    type="checkbox"
+                    checked={autoClean}
+                    onChange={(e) => {
+                      setAutoClean(e.target.checked);
+                      saveAutoClean(e.target.checked);
+                    }}
+                  />
+                  Clean backgrounds of new photos automatically (on this device, original kept)
+                </label>
+              )}
+              {cleanError && (
+                <div className="text-xs" role="alert" style={{ color: 'var(--yes)' }}>
+                  {cleanError}
                 </div>
               )}
 
