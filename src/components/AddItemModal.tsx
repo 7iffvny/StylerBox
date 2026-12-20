@@ -880,7 +880,7 @@ export function AddItemModal({
               <div className="field">
                 <span className="field-label">Colors (up to 3)</span>
                 <div className="chip-group">
-                  {NAMED_COLORS.slice(0, 18).map((c) => {
+                  {NAMED_COLORS.map((c) => {
                     const selected = colors.includes(c.name);
                     return (
                       <button

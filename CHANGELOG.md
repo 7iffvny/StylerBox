@@ -54,6 +54,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 - The margin round a photo cut from an order is now the photo's own backdrop colour,
   not copied from the page, so Abercrombie's dark "Delivered" tab and the page's
   white no longer show as a strip along the photo's edge.
+- The colour picker on a piece shows every colour again. It stopped after the first 18,
+  so Mustard, Terracotta, Rust, Red, Burgundy, Pink and Lavender couldn't be picked.
 - Photos that aren't the store's 3:4 shape, like the wide '47 cap shots, show
   whole on wardrobe cards and in the detail view instead of losing both sides.
   The space above and below takes the photo's own backdrop colour.
