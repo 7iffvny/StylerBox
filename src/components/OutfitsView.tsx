@@ -15,6 +15,7 @@ import {
 import type {
   AppSettings,
   DayWeather,
+  DiaryEntry,
   InspirationPhoto,
   Occasion,
   Outfit,
@@ -40,6 +41,9 @@ import { TodayWeather } from './TodayWeather';
 import { OutfitCollage } from './OutfitCollage';
 import { TripsView } from './TripsView';
 import { generateWeatherOutfits, type WeatherOutfit } from '../lib/weatherStyle';
+import { useLookAlike } from '../hooks/useLookAlike';
+import { learnTaste } from '../lib/tasteModel';
+import { matchPieces, photoLikeness, recreateLook } from '../lib/lookMatch';
 
 const WEATHER_ON_KEY = 'stylerbox_weather_ideas_v1';
 
@@ -49,6 +53,8 @@ interface OutfitsViewProps {
   settings: AppSettings;
   inspiration: InspirationPhoto[];
   styleFeedback: StyleFeedback[];
+  /** Days she logged what she wore; the taste model learns from them. */
+  diary: DiaryEntry[];
   onSaveInspiration: (photo: InspirationPhoto) => Promise<void>;
   onDeleteInspiration: (id: string) => Promise<void>;
   onStyleFeedback: (entry: StyleFeedback) => Promise<void>;
@@ -70,6 +76,7 @@ export function OutfitsView({
   settings,
   inspiration,
   styleFeedback,
+  diary,
   onSaveInspiration,
   onDeleteInspiration,
   onStyleFeedback,
@@ -128,6 +135,42 @@ export function OutfitsView({
     [inspiration, styleFeedback, items]
   );
 
+  // Photo matching (on-device models, off until she turns it on) and her personal taste model.
+  const lookAlike = useLookAlike(items, inspiration);
+  const { itemLooks, photoPieces } = lookAlike;
+  const likeness = useMemo(
+    () =>
+      itemLooks.size && photoPieces.size
+        ? photoLikeness(items, itemLooks, [...photoPieces.values()])
+        : undefined,
+    [items, itemLooks, photoPieces]
+  );
+  const tasteModel = useMemo(
+    () =>
+      learnTaste({
+        items,
+        feedback: styleFeedback,
+        outfits,
+        diary,
+        photos: inspiration,
+        photoPieces,
+        likeness,
+      }),
+    [items, styleFeedback, outfits, diary, inspiration, photoPieces, likeness]
+  );
+  // The outfit photo Ideas is recreating from her closet, if any.
+  const [recreateId, setRecreateId] = useState<string | null>(null);
+  const recreatePhoto = recreateId ? inspiration.find((p) => p.id === recreateId) : undefined;
+  const recreated = useMemo(() => {
+    const pieces = recreateId ? photoPieces.get(recreateId) : undefined;
+    if (!pieces) return null;
+    return recreateLook(matchPieces(pieces, items, itemLooks), new Set(profile.skippedKeys));
+  }, [recreateId, photoPieces, items, itemLooks, profile.skippedKeys]);
+  const showRecreate = (photoId: string) => {
+    setRecreateId(photoId);
+    setSubTab('suggest');
+  };
+
   // Outfit of the day: when today's weather is known and the switch is on, Ideas follow it.
   const [todayWeather, setTodayWeather] = useState<DayWeather | null>(null);
   const [weatherOn, setWeatherOn] = useState(() => localStorage.getItem(WEATHER_ON_KEY) !== '0');
@@ -138,6 +181,7 @@ export function OutfitsView({
   const byWeather = weatherOn && todayWeather !== null;
 
   const suggestions: Array<SuggestedOutfit & { weatherNote?: string }> = useMemo(() => {
+    if (recreated) return recreated.slice(0, 6);
     if (byWeather && todayWeather) {
       const fromWeather: WeatherOutfit[] = generateWeatherOutfits(items, todayWeather, {
         occasion,
@@ -145,6 +189,8 @@ export function OutfitsView({
         seedOffset,
         profile,
         avoidIds,
+        tasteModel,
+        likeness,
       });
       return fromWeather.slice(0, 6);
     }
@@ -155,8 +201,10 @@ export function OutfitsView({
       seedOffset,
       profile,
       avoidIds,
+      tasteModel,
+      likeness,
     });
-  }, [items, occasion, season, anchorId, seedOffset, profile, avoidIds, byWeather, todayWeather]);
+  }, [recreated, items, occasion, season, anchorId, seedOffset, profile, avoidIds, byWeather, todayWeather, tasteModel, likeness]);
 
   // Written styling tips, by outfit key. Asked for one outfit at a time to stay within free limits.
   const [tips, setTips] = useState<Record<string, string[]>>({});
@@ -276,6 +324,11 @@ export function OutfitsView({
         <StyleBoard
           photos={inspiration}
           profile={profile}
+          items={items}
+          lookAlike={lookAlike}
+          tasteModel={tasteModel}
+          onRecreate={showRecreate}
+          onSelectItem={onSelectItem}
           feedbackCount={styleFeedback.length}
           settings={settings}
           onSave={onSaveInspiration}
@@ -347,6 +400,7 @@ export function OutfitsView({
               className="btn btn-primary btn-sm"
               style={{ height: 42, marginLeft: 'auto' }}
               onClick={() => {
+                setRecreateId(null);
                 setAvoidIds(new Set(suggestions.flatMap((s) => s.items.map((i) => i.id))));
                 setSeedOffset((n) => n + 1);
               }}
@@ -355,9 +409,30 @@ export function OutfitsView({
             </button>
           </div>
 
+          {recreatePhoto && (
+            <div className="card card-pad row" style={{ gap: 12, alignItems: 'center' }}>
+              <img
+                src={recreatePhoto.thumbnailDataUrl || recreatePhoto.imageDataUrl}
+                alt="The outfit photo being recreated"
+                style={{ width: 56, height: 70, objectFit: 'cover', borderRadius: 10 }}
+              />
+              <div className="stack-sm" style={{ flex: 1, gap: 2 }}>
+                <strong className="text-sm">Recreating this look from your closet</strong>
+                <span className="text-xs muted">
+                  {recreated && recreated.length > 0
+                    ? 'The pieces you own that look most like the ones in your photo.'
+                    : 'Nothing in your closet is close enough to this photo yet.'}
+                </span>
+              </div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setRecreateId(null)}>
+                Show all ideas
+              </button>
+            </div>
+          )}
+
           <div className="style-hint text-xs muted">
             <Sparkles size={14} style={{ color: 'var(--accent)' }} />
-            {profile.signals > 0 ? (
+            {profile.signals > 0 || tasteModel ? (
               <span>
                 Leaning toward your style, learned from {inspiration.length} photo
                 {inspiration.length === 1 ? '' : 's'}, {styleFeedback.length} saved or skipped
@@ -373,11 +448,11 @@ export function OutfitsView({
               style={{ textDecoration: 'underline', color: 'var(--accent)' }}
               onClick={() => setSubTab('style')}
             >
-              {profile.signals > 0 ? 'See your style' : 'Teach it your style'}
+              {profile.signals > 0 || tasteModel ? 'See your style' : 'Teach it your style'}
             </button>
           </div>
 
-          {suggestions.length === 0 && items.length >= 3 && profile.skippedKeys.length > 0 ? (
+          {recreatePhoto && suggestions.length === 0 ? null : suggestions.length === 0 && items.length >= 3 && profile.skippedKeys.length > 0 ? (
             <div className="card empty-state">
               <div className="empty-icon">
                 <Shuffle size={24} />
@@ -464,7 +539,7 @@ export function OutfitsView({
                           />
                         ))}
                         <span className="text-xs muted">
-                          {s.items.length} pieces
+                          {s.items.length} piece{s.items.length === 1 ? '' : 's'}
                         </span>
                       </div>
 

@@ -54,6 +54,15 @@ describe('learnTaste', () => {
     expect(dislikes.some((d) => /Red/.test(d))).toBe(true);
   });
 
+  it("doesn't call pieces dislikes before she has skipped anything", () => {
+    // Only saves: the "no"s are made-up pairings she never chose, not things she passes on.
+    const model = learnTaste({ ...none, feedback: [saved(white.id, tan.id), saved(navy.id, tan.id), saved(black.id, cream.id)] })!;
+    expect(Object.values(model.weights).some((w) => w < -0.15)).toBe(true);
+    const { likes, dislikes } = explainTaste(model, items);
+    expect(likes.length).toBeGreaterThan(0);
+    expect(dislikes).toEqual([]);
+  });
+
   it('learns from saved outfits and from what she wears', () => {
     const outfit: Outfit = { id: 'o1', name: 'x', occasion: 'casual', seasons: [], itemIds: [olive.id, cream.id], wearCount: 0, createdAt: '' };
     const day = (ids: string[]): DiaryEntry => ({ id: `d${ids[0]}`, date: '2026-12-01', itemIds: ids, createdAt: '' });

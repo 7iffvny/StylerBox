@@ -50,7 +50,7 @@ describe('recreateLook', () => {
     expect(ideas[0].note).toBe('Very close to your photo');
     expect(ideas.every((s) => s.fromPhoto)).toBe(true);
     const scores = ideas.map((s) => s.score);
-    expect(scores).toEqual(scores.toSorted((a, b) => b - a));
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
   });
 
   it('leaves out ideas she skipped', () => {

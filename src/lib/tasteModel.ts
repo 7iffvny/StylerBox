@@ -298,6 +298,8 @@ export function explainTaste(model: TasteModel, items: WardrobeItem[], max = 5):
   const pick = (list: typeof ranked) => [...new Set(list.map((e) => e.text))].slice(0, max);
   return {
     likes: pick(ranked.filter((e) => e.w > 0.15).sort((a, b) => b.w - a.w)),
-    dislikes: pick(ranked.filter((e) => e.w < -0.15).sort((a, b) => a.w - b.w)),
+    // Until she skips an idea, the only "no"s are made-up pairings she never chose, which aren't
+    // things she passes on.
+    dislikes: model.counts.skipped > 0 ? pick(ranked.filter((e) => e.w < -0.15).sort((a, b) => a.w - b.w)) : [],
   };
 }
