@@ -44,6 +44,16 @@ describe('findOwnedMatch', () => {
   });
 });
 
+describe('SKUs', () => {
+  it('keeps a piece with another SKU as new, even with the same name and size', () => {
+    // Her Brown Premium Heavyweight 2.0 Tee, and the Dark Coffee one from a later order.
+    const saved = [item({ id: 'brown', name: 'Premium Heavyweight 2.0 Tee', size: 'XS', sku: '665207014' })];
+    expect(findOwnedMatch(saved, { name: 'Premium Heavyweight 2.0 Tee', size: 'XS', sku: '664498622' })).toBeUndefined();
+    expect(findOwnedMatch(saved, { name: 'Premium Heavyweight 2.0 Tee', size: 'XS', sku: '665207014' })?.id).toBe('brown');
+    expect(findOwnedMatch(saved, { name: 'Premium Heavyweight 2.0 Tee', size: 'XS' })?.id).toBe('brown');
+  });
+});
+
 describe('findDuplicates', () => {
   it('flags all 3 pieces when the same Uniqlo order is imported a second time', () => {
     // What the first import saved.

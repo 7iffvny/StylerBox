@@ -5,6 +5,8 @@ export interface PieceKey {
   productCode?: string;
   colorCode?: string;
   size?: string;
+  /** The store's SKU, which names one colour in one size. */
+  sku?: string;
 }
 
 /** "E482942-000" and "482942" are the same Uniqlo product; "069" and "69" the same colour. */
@@ -28,9 +30,13 @@ function normText(s: string | undefined): string {
 
 /**
  * Same piece when the product ID matches and the colour codes don't disagree. Without a
- * product ID on both, falls back to the same name, size and colour code.
+ * product ID on both, falls back to the same name, size and colour code. Two different SKUs
+ * are never the same piece: a SKU names one colour in one size.
  */
 export function isSamePiece(a: PieceKey, b: PieceKey): boolean {
+  const skuA = normCode(a.sku);
+  const skuB = normCode(b.sku);
+  if (skuA && skuB && skuA !== skuB) return false;
   const codeA = normCode(a.productCode);
   const codeB = normCode(b.productCode);
   const colorA = normColor(a.colorCode);

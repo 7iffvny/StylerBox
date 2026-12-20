@@ -50,6 +50,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Import Order no longer marks a piece as already owned when its SKU differs from the
+  owned piece's (a Dark Coffee tee was taken for the Brown one of the same name and size).
 - Import Order reads Abercrombie's order-confirmation emails: prices written as
   "12.33 USD", and sizes that repeat the colour ("Size: DARK GRAY wash S" is size S).
 - The app could open blank right after an update: the browser kept the page for up
