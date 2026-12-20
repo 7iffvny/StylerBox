@@ -1,4 +1,4 @@
-import type { VisualFingerprint, WardrobeItem } from '../types';
+import type { DayWeather, VisualFingerprint, WardrobeItem } from '../types';
 
 export function makeFingerprint(overrides: Partial<VisualFingerprint> = {}): VisualFingerprint {
   return {
@@ -35,6 +35,21 @@ export function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
     wearCount: 0,
     createdAt: now,
     updatedAt: now,
+    ...overrides,
+  };
+}
+
+export function makeDay(overrides: Partial<DayWeather> = {}): DayWeather {
+  return {
+    date: '2026-12-20',
+    tempMax: 18,
+    tempMin: 10,
+    feelsMax: 18,
+    feelsMin: 10,
+    rainChance: 10,
+    precipMm: 0,
+    windMax: 10,
+    code: 1,
     ...overrides,
   };
 }

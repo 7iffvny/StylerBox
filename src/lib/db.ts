@@ -4,9 +4,11 @@ import type {
   InspirationPhoto,
   Outfit,
   StyleFeedback,
+  Trip,
   WardrobeItem,
 } from '../types';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
+import { importTrips, loadTrips } from './trips';
 
 const DB_NAME = 'stylerbox_db';
 const DB_VERSION = 3;
@@ -204,6 +206,8 @@ export interface BackupPayload {
   /** Added in version 3. Older backups don't have these. */
   inspiration?: InspirationPhoto[];
   styleFeedback?: StyleFeedback[];
+  /** Trip packing lists. Older backups don't have these. */
+  trips?: Trip[];
 }
 
 export async function exportBackup(): Promise<BackupPayload> {
@@ -222,6 +226,7 @@ export async function exportBackup(): Promise<BackupPayload> {
     diary,
     inspiration,
     styleFeedback,
+    trips: loadTrips(),
   };
 }
 
@@ -276,6 +281,8 @@ export async function importBackup(payload: BackupPayload, replace = false): Pro
       });
     }
   }
+  // An old backup with no trips leaves the trips on this device alone, even when replacing.
+  if (Array.isArray(payload.trips)) importTrips(payload.trips, replace);
   return {
     itemsCount: payload.items.length,
     outfitsCount: outfits.length,

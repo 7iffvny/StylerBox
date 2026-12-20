@@ -182,3 +182,42 @@ describe('toLocalDateKey', () => {
     expect(toLocalDateKey(new Date(2026, 2, 7))).toBe('2026-03-07');
   });
 });
+
+describe('trip backups', () => {
+  it('carries trips through export and import', async () => {
+    const { upsertTrip, loadTrips } = await import('./trips');
+    const { makeDay } = await import('../test/factories');
+    upsertTrip({
+      id: 'trip_backup',
+      destination: 'Rome',
+      latitude: 41.9,
+      longitude: 12.5,
+      startDate: '2027-05-01',
+      endDate: '2027-05-01',
+      occasion: 'all',
+      days: [{ date: '2027-05-01', weather: makeDay({ date: '2027-05-01' }), itemIds: [] }],
+      itemIds: [],
+      packedIds: [],
+      tips: [],
+      createdAt: '',
+      updatedAt: '',
+    });
+    const backup = await exportBackup();
+    expect(backup.trips?.map((t) => t.id)).toEqual(['trip_backup']);
+
+    localStorage.clear();
+    await importBackup(backup);
+    expect(loadTrips().map((t) => t.id)).toEqual(['trip_backup']);
+  });
+
+  it('leaves trips alone when an old backup has none', async () => {
+    const { upsertTrip, loadTrips } = await import('./trips');
+    upsertTrip({
+      id: 'keep_me', destination: 'Oslo', latitude: 59.9, longitude: 10.7,
+      startDate: '2027-05-01', endDate: '2027-05-01', occasion: 'all',
+      days: [], itemIds: [], packedIds: [], tips: [], createdAt: '', updatedAt: '',
+    });
+    await importBackup({ version: 2, exportedAt: '', items: [], outfits: [] }, true);
+    expect(loadTrips().map((t) => t.id)).toEqual(['keep_me']);
+  });
+});

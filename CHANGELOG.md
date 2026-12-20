@@ -7,6 +7,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Outfit of the day by weather: Outfits > Ideas checks today's forecast for
+  your location or a city you type (free Open-Meteo, no key), keeps pieces that
+  don't suit the temperature or rain out, adds a layer when it's cold or wet and
+  drops it when it's hot. Switch it off with Match weather. °F or °C.
+- Trip packing: Outfits > Trips. Pick a place and dates, and StylerBox builds a
+  short packing list from your wardrobe that mixes into a different outfit each
+  day, with a checklist, day-by-day outfits and weather tips. Days past the
+  16-day forecast use last year's weather. Trips are kept on the device and in
+  backups.
 - Smarter seasons: new pieces, Find Clothes, link imports and order imports now
   guess seasons from the type and fabric words in the name (shorts, tanks,
   sandals and linen for spring and summer; coats, boots, wool and knits for fall
