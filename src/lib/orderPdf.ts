@@ -7,7 +7,6 @@
  * a PDF is picked. Nothing is sent anywhere.
  */
 
-import type { PageLink } from './aePhotos';
 
 /** A long order PDF is read up to this many pages; past that it's rarely the order itself. */
 export const MAX_PDF_PAGES = 10;
@@ -38,11 +37,24 @@ export function pageScale(widthPt: number, heightPt: number): number {
   return scale;
 }
 
+/** A web link on an order page, placed in the page picture's pixels. */
+export interface PageLink {
+  url: string;
+  top: number;
+  bottom: number;
+}
+
 export interface PdfPages {
   /** One PNG data URL per page read, in order. */
   pages: string[];
   /** Each page's web links, placed in its picture's pixels (orders link pieces to their pages). */
   links: PageLink[][];
+  /**
+   * Each page drawn again, bigger, when its photos hold more detail than the page shows
+   * (an order often embeds 200 px photos it draws at 157). Photos are cut from this one;
+   * null when it would add nothing.
+   */
+  sharp: Array<string | null>;
   /** Pages in the file, including any past MAX_PDF_PAGES that weren't read. */
   totalPages: number;
 }
@@ -75,6 +87,7 @@ export async function pdfToPageImages(
     const count = Math.min(doc.numPages, MAX_PDF_PAGES);
     const pages: string[] = [];
     const links: PageLink[][] = [];
+    const sharp: Array<string | null> = [];
     for (let n = 1; n <= count; n++) {
       const page = await doc.getPage(n);
       const base = page.getViewport({ scale: 1 });
@@ -85,10 +98,12 @@ export async function pdfToPageImages(
       await page.render({ canvas, viewport, background: '#FFFFFF' }).promise;
       pages.push(canvas.toDataURL('image/png'));
       links.push(await pageLinks(page, viewport).catch(() => []));
+      const extra = await embeddedPhotoScale(page, viewport.transform, pdfjs.OPS).catch(() => 1);
+      sharp.push(extra > 1 ? await renderSharp(page, viewport.scale * extra).catch(() => null) : null);
       page.cleanup();
       onPage?.(n, count);
     }
-    return { pages, links, totalPages: doc.numPages };
+    return { pages, links, sharp, totalPages: doc.numPages };
   } finally {
     // Frees the document and stops its worker.
     await task.destroy();
@@ -118,4 +133,110 @@ export async function pageLinks(page: PageLike, viewport: ViewportLike): Promise
     out.push({ url: a.url, top: Math.min(y1, y2), bottom: Math.max(y1, y2) });
   }
   return out;
+}
+
+/** A photo in the PDF: its own size, and the size it's drawn at on the page picture. */
+export interface EmbeddedPhoto {
+  width: number;
+  height: number;
+  drawnWidth: number;
+  drawnHeight: number;
+}
+
+/** Most a page is enlarged for its photos: twice is plenty, and keeps phones' memory safe. */
+const MAX_PHOTO_SCALE = 2;
+
+/**
+ * How much bigger to draw a page so its photos show all their detail: the most any photo is
+ * shrunk by, ignoring icons and logos. 1 when that would gain little (under 15%).
+ */
+export function photoScaleFor(photos: EmbeddedPhoto[]): number {
+  let scale = 1;
+  for (const p of photos) {
+    if (p.drawnWidth < 60 || p.drawnHeight < 60) continue;
+    scale = Math.max(scale, Math.min(p.width / p.drawnWidth, p.height / p.drawnHeight));
+  }
+  scale = Math.min(MAX_PHOTO_SCALE, scale);
+  return scale >= 1.15 ? scale : 1;
+}
+
+type Matrix = number[];
+const multiply = (a: Matrix, b: Matrix): Matrix => [
+  a[0] * b[0] + a[2] * b[1],
+  a[1] * b[0] + a[3] * b[1],
+  a[0] * b[2] + a[2] * b[3],
+  a[1] * b[2] + a[3] * b[3],
+  a[0] * b[4] + a[2] * b[5] + a[4],
+  a[1] * b[4] + a[3] * b[5] + a[5],
+];
+
+interface OperatorPage {
+  getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>;
+  objs: { get(id: string, callback: (data: { width?: number; height?: number } | null) => void): void };
+  commonObjs: { get(id: string, callback: (data: { width?: number; height?: number } | null) => void): void };
+}
+
+interface OpCodes {
+  save: number;
+  restore: number;
+  transform: number;
+  paintImageXObject: number;
+}
+
+function imageSize(page: OperatorPage, id: string): Promise<{ width?: number; height?: number } | null> {
+  const store = id.startsWith('g_') ? page.commonObjs : page.objs;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 2000);
+    store.get(id, (data) => {
+      clearTimeout(timer);
+      resolve(data);
+    });
+  });
+}
+
+/** The page's photos, from its drawing instructions (each photo is drawn into a unit square). */
+async function embeddedPhotoScale(page: OperatorPage, viewportTransform: Matrix, ops: OpCodes): Promise<number> {
+  const { fnArray, argsArray } = await page.getOperatorList();
+  const photos: EmbeddedPhoto[] = [];
+  let ctm: Matrix = [1, 0, 0, 1, 0, 0];
+  const saved: Matrix[] = [];
+  for (let i = 0; i < fnArray.length; i++) {
+    const fn = fnArray[i];
+    const args = argsArray[i];
+    if (fn === ops.save) saved.push(ctm);
+    else if (fn === ops.restore) ctm = saved.pop() ?? ctm;
+    else if (fn === ops.transform) ctm = multiply(ctm, args as Matrix);
+    else if (fn === ops.paintImageXObject && typeof args?.[0] === 'string') {
+      const m = multiply(viewportTransform, ctm);
+      let [width, height] = [args[1], args[2]] as unknown[];
+      if (typeof width !== 'number' || typeof height !== 'number') {
+        const size = await imageSize(page, args[0]);
+        width = size?.width;
+        height = size?.height;
+      }
+      if (typeof width === 'number' && typeof height === 'number') {
+        photos.push({ width, height, drawnWidth: Math.hypot(m[0], m[1]), drawnHeight: Math.hypot(m[2], m[3]) });
+      }
+    }
+  }
+  return photoScaleFor(photos);
+}
+
+interface RenderablePage {
+  getViewport(options: { scale: number }): { width: number; height: number };
+  render(options: { canvas: HTMLCanvasElement; viewport: never; background: string }): { promise: Promise<void> };
+}
+
+/** The page drawn at `scale`, kept under the size phones allow for a picture. */
+async function renderSharp(page: RenderablePage, scale: number): Promise<string> {
+  const base = page.getViewport({ scale: 1 });
+  const pixels = base.width * base.height * scale * scale;
+  const fitted = pixels > MAX_CANVAS_PIXELS ? scale * Math.sqrt(MAX_CANVAS_PIXELS / pixels) : scale;
+  const viewport = page.getViewport({ scale: fitted });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  await page.render({ canvas, viewport: viewport as never, background: '#FFFFFF' }).promise;
+  // Only photos are cut from it, so a JPEG does, at a fraction of a PNG's memory.
+  return canvas.toDataURL('image/jpeg', 0.92);
 }

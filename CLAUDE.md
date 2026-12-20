@@ -37,9 +37,10 @@ so a new model needs a new file name.
 | --- | --- |
 | `db.ts` | IndexedDB storage and backups. Writes fire `dataEvents` so sync notices them. |
 | `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints and duplicate matching |
-| `photoRepair.ts` / `anfPhotos.ts` / `aePhotos.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (Uniqlo by codes, Abercrombie and American Eagle by `storeImageId`), store-photo misses |
+| `stores.ts` | The store list (plain data: brand names, code patterns, link patterns, photo address templates) and the one engine that finds a piece's store photo. A new store is one entry here. Also `productLinkNear`, which picks the product link beside a piece on an order page. |
+| `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (through `stores.ts`), store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
-| `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js) |
+| `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js), plus each page's links and, when its photos hold more detail than the page shows, a sharper copy that photos are cut from |
 | `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
 | `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |
@@ -95,6 +96,8 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
 - **American Eagle / Aerie photos:** `s7d2.scene7.com/is/image/aeo/{id}_f?wid=1400&fmt=jpeg`
   is open and sends `Access-Control-Allow-Origin: *`, so no proxy. The id (`0123_5477_342`,
   style and colour) is the end of the product link the order PDF puts on each piece's photo and
-  name; `aePhotos.ts` matches links to pieces by position and saves it as `storeImageId`.
+  name; import saves that link as `purchaseUrl` and the id as `storeImageId`.
+- **Product links:** import saves the product link beside every piece, whatever the store, so a
+  store added to `stores.ts` later can find photos for pieces already in the closet.
 - **Open-Meteo:** free and needs no key. **Tesseract.js** and the **U²-Net** model are
   self-hosted at build time by `scripts/`.

@@ -56,6 +56,15 @@ function ocrBase(): string {
   return new URL(`${import.meta.env.BASE_URL}ocr/`, window.location.href).toString();
 }
 
+/** The picture on a canvas at its own size. */
+function naturalCanvas(img: HTMLImageElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth || img.width;
+  canvas.height = img.naturalHeight || img.height;
+  canvas.getContext('2d')?.drawImage(img, 0, 0);
+  return canvas;
+}
+
 /** Small screenshots read better when enlarged first. */
 function toCanvas(img: HTMLImageElement): HTMLCanvasElement {
   const w = img.naturalWidth || img.width;
@@ -184,7 +193,11 @@ function mainBlockIn(
  * text, trimmed to the product. When that picture is a photo on its own tinted panel (a
  * product page gallery), it's trimmed again inside the panel.
  */
-export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null {
+/**
+ * Cuts a piece's photo out of the page. With `sharp` (the same page drawn bigger), the photo's
+ * outline is still found on `source`, and only its pixels are copied from `sharp`.
+ */
+export function cropPhoto(source: HTMLCanvasElement, region: Box, sharp?: HTMLCanvasElement | null): string | null {
   const ctx = source.getContext('2d');
   if (!ctx) return null;
   const x = Math.max(0, Math.floor(region.x0));
@@ -217,9 +230,11 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null
   const cw = Math.min(x + w - 1, found.box.x1 + pad) - bx;
   const ch = Math.min(y + h - 1, found.box.y1 + pad) - by;
   if (cw < 40 || ch < 40) return null;
+  const k = sharp && sharp.width > source.width * 1.05 ? sharp.width / source.width : 1;
+  const from = k > 1 && sharp ? sharp : source;
   const out = document.createElement('canvas');
-  out.width = cw + 1;
-  out.height = ch + 1;
+  out.width = Math.round((cw + 1) * k);
+  out.height = Math.round((ch + 1) * k);
   const octx = out.getContext('2d');
   if (octx) {
     const bg = found.bg;
@@ -231,17 +246,27 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box): string | null
     const fy = Math.max(by, found.box.y0);
     const fw = Math.min(bx + cw, found.box.x1) - fx + 1;
     const fh = Math.min(by + ch, found.box.y1) - fy + 1;
-    octx.drawImage(source, fx, fy, fw, fh, fx - bx, fy - by, fw, fh);
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(from, fx * k, fy * k, fw * k, fh * k, (fx - bx) * k, (fy - by) * k, fw * k, fh * k);
     const pixels = octx.getImageData(0, 0, out.width, out.height);
-    if (smoothSeams(pixels.data, out.width, out.height, bg)) octx.putImageData(pixels, 0, 0);
+    if (smoothSeams(pixels.data, out.width, out.height, bg, Math.round(16 * k))) octx.putImageData(pixels, 0, 0);
   }
   return out.toDataURL('image/jpeg', 0.88);
 }
 
-export async function readOrderScreenshot(dataUrl: string, onProgress?: ProgressFn): Promise<ReadOrderResult> {
+/**
+ * Reads one screenshot or PDF page. `sharpDataUrl` is the same page drawn bigger (PDFs whose
+ * photos hold more detail than the page shows); photos are cut from it when given.
+ */
+export async function readOrderScreenshot(
+  dataUrl: string,
+  onProgress?: ProgressFn,
+  sharpDataUrl?: string | null
+): Promise<ReadOrderResult> {
   onProgress?.('Getting the text reader ready…', 0.05);
   const img = await loadImageElement(dataUrl);
   const canvas = toCanvas(img);
+  const sharp = sharpDataUrl ? await loadImageElement(sharpDataUrl).then(naturalCanvas).catch(() => null) : null;
   const readable = forReading(canvas);
   const { createWorker } = await import('tesseract.js');
   const base = ocrBase();
@@ -286,7 +311,7 @@ export async function readOrderScreenshot(dataUrl: string, onProgress?: Progress
     const regions = photoColumn !== null ? photoRegions(parsed, photoColumn, canvas.height) : [];
     const items = parsed.map((item, i) => ({
       ...item,
-      screenshotPhoto: regions[i] ? cropPhoto(canvas, regions[i]) : null,
+      screenshotPhoto: regions[i] ? cropPhoto(canvas, regions[i], sharp) : null,
     }));
     return {
       items,
