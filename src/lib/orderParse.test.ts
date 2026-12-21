@@ -15,6 +15,7 @@ import {
   findOrderDate,
   isPrintMark,
   findTextColumnLeft,
+  colorsForPiece,
   isColourwayLine,
   isDateFragment,
   parseOrderLines,
@@ -277,7 +278,8 @@ describe("other stores' layouts", () => {
   it("reads a '47 order history with name - size / color lines", () => {
     const items = parseOrderLines(asLines(fortySevenOrder));
     expect(items.map((i) => [i.name, i.size, i.colorName, i.colors, i.category, i.subcategory, i.price])).toEqual([
-      ["New York Yankees '47 Clean Up", 'One Size', 'BLACK/WHITE', ['Black', 'White'], 'accessories', 'Hat', undefined],
+      // A black cap with a white logo: the logo isn't the cap's colour.
+      ["New York Yankees '47 Clean Up", 'One Size', 'BLACK/WHITE', ['Black'], 'accessories', 'Hat', undefined],
       ["Atlanta Braves '47 Clean Up", 'One Size', 'BLACK', ['Black'], 'accessories', 'Hat', undefined],
     ]);
     expect(detectStore(fortySevenOrder.join('\n'), items)).toBe("'47");
@@ -928,7 +930,7 @@ describe('Nike order layout', () => {
     ]);
     expect(items.map((i) => [i.name, i.category, i.subcategory, i.price, i.size, i.colors])).toEqual([
       ['Nike Swoosh Dri-FIT Fleece Fitness Joggers', 'bottoms', 'Sweatpants', 26.99, 'S', ['Blue']],
-      ['Nike Sportswear Tech Fleece Pants', 'bottoms', 'Trousers', 22.49, 'S', ['Green', 'Black']],
+      ['Nike Sportswear Tech Fleece Pants', 'bottoms', 'Trousers', 22.49, 'S', ['Green']],
     ]);
   });
 
@@ -946,6 +948,12 @@ describe('Nike order layout', () => {
     expect(item.size).toBe('M7/W 8.5');
     expect(item.colors).toEqual(['White', 'Red', 'Cream', 'Black']);
     expect(item.price).toBe(180);
+  });
+
+  it('keeps every colourway colour for shoes, only the main one for clothes', () => {
+    expect(colorsForPiece('Black/Sail/Sail', 'tops')).toEqual(['Black']);
+    expect(colorsForPiece('White/White/Black', 'shoes')).toEqual(['White', 'Black']);
+    expect(colorsForPiece('Green Olive', 'bottoms')).toEqual(['Olive', 'Green']);
   });
 
   it('knows a colourway line from a name', () => {
@@ -990,9 +998,9 @@ describe('Nike order PDF', () => {
 
   it('fills size, price, colours and the right category', () => {
     expect(items.map((i) => [i.category, i.subcategory, i.price, i.size, i.colors])).toEqual([
-      ['tops', 'Hoodie', 41.98, 'XS', ['Gray', 'White']],
+      ['tops', 'Hoodie', 41.98, 'XS', ['Gray']],
       ['shoes', 'Sneakers', 80.5, 'M7/W8.5', ['White', 'Black']],
-      ['tops', 'T-Shirt', 20.98, 'XS', ['Black', 'Cream']],
+      ['tops', 'T-Shirt', 20.98, 'XS', ['Black']],
     ]);
   });
 

@@ -261,6 +261,17 @@ export function colorsFromStoreName(name: string): string[] {
   return hit ? [hit[1]] : [];
 }
 
+/**
+ * A piece's colours from the store's colour name. A colourway lists the main colour first, then
+ * trim: on shoes every part shows ("White/Black" Dunks), but on clothes the rest is a logo or a
+ * drawcord ("Black/Sail/Sail" is a black tee with a cream print), so only the first counts.
+ */
+export function colorsForPiece(colorName: string | undefined, category: Category): string[] {
+  if (!colorName) return [];
+  const colors = colorsFromStoreName(colorName);
+  return category !== 'shoes' && colorName.includes('/') ? colors.slice(0, 1) : colors;
+}
+
 /** "69 NAVY" → code 69, name NAVY. "Heather Grey" → just a name. */
 export function splitColor(value: string): { colorCode?: string; colorName?: string } {
   const m = value.match(/^(\d{1,3})\s*[-–:]?\s*(.*)$/);
@@ -614,7 +625,7 @@ function toItem(d: Draft, context: string): ParsedOrderItem | null {
     productCode,
     colorCode,
     colorName,
-    colors: colorName ? colorsFromStoreName(colorName) : [],
+    colors: colorsForPiece(colorName, guessed.category),
     size: normalizeSize(f.size),
     sku: f.sku,
     price: price !== undefined ? Number(price) : undefined,
@@ -908,7 +919,7 @@ export function piecesFromAI(raw: unknown[], context = ''): ParsedOrderItem[] {
         productCode: str(p.productCode, 30).toUpperCase() || undefined,
         colorCode,
         colorName,
-        colors: colorName ? colorsFromStoreName(colorName) : [],
+        colors: colorsForPiece(colorName, category),
         size: normalizeSize(size),
         sku: str(p.sku, 40).toUpperCase() || undefined,
         price: num(p.price),

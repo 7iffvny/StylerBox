@@ -87,6 +87,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Clothes take only the main colour of a store colourway: "Black/Sail/Sail" is a black tee
+  with a cream print, not a black-and-cream tee. Shoes keep every colour.
+
 - Nike order PDFs: names no longer pick up a delivery date's scraps ("on, Dec 9") or the
   size ("SizeM7/W8.5"), which now fills Size; a pop-up laid over the price line no longer
   lands in the name; "Jordan Air T-Shirt" is a tee, not sneakers. Names are cleaned of any
