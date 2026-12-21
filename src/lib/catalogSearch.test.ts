@@ -65,3 +65,14 @@ describe('guessCategoryAndSub with shoe brands and fabrics', () => {
     expect(guessCategoryAndSub('Bootcut Jeans').subcategory).toBe('Jeans');
   });
 });
+
+describe('guessCategoryAndSub: names that misled it', () => {
+  it("doesn't take the 'ring' in Spring Green for jewelry", () => {
+    expect(guessCategoryAndSub('Nike Sportswear Club Tank Spring Green')).toEqual({ category: 'tops', subcategory: 'Tank Top' });
+    expect(guessCategoryAndSub('Gold Ring').subcategory).toBe('Jewelry');
+  });
+  it('knows a sports bra, by name or by its support', () => {
+    expect(guessCategoryAndSub('Nike Swoosh Medium-Support')).toEqual({ category: 'tops', subcategory: 'Sports Bra' });
+    expect(guessCategoryAndSub("Women's Sports Bra")).toEqual({ category: 'tops', subcategory: 'Sports Bra' });
+  });
+});

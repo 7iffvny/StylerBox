@@ -62,7 +62,7 @@ export function guessCategoryAndSub(text: string): {
 } {
   const s = text.toLowerCase();
   // Shoe names ("Jordan", "Dunk") are brands too: "Jordan Air T-Shirt" is a tee.
-  const garment = /(t-?shirt|\btee\b|shirt|hoodie|sweatshirt|jacket|pant|short|jogger|sock|\bhat\b|\bcap\b|bag|top\b|crew)/.test(s);
+  const garment = /(t-?shirt|\btee\b|shirt|hoodie|sweatshirt|jacket|pant|short|jogger|sock|\bhat\b|\bcap\b|bag|top\b|crew|\bbras?\b)/.test(s);
   const shoeWord = /(sneaker|trainer|loafer|boot(?![- ]?cut)|heel|sandal|\bflats?\b|mule|clog|slide|shoe)/.test(s);
   if (shoeWord || (!garment && /(samba|dunk|air force|jordan)/.test(s))) {
     if (/loafer/.test(s)) return { category: 'shoes', subcategory: 'Loafers' };
@@ -101,13 +101,17 @@ export function guessCategoryAndSub(text: string): {
     if (/sweatpant|jogger/.test(s)) return { category: 'bottoms', subcategory: 'Sweatpants' };
     return { category: 'bottoms', subcategory: 'Trousers' };
   }
-  if (/(bag|tote|purse|crossbody|clutch|backpack|belt|scarf|hat|cap|beanie|sunglass|watch|necklace|bracelet|earring|ring)/.test(s)) {
+  // A sports bra: named so, or by its support ("Nike Swoosh Medium-Support").
+  if (/\bsports?[- ]bras?\b|\bbras?\b|bralette|\b(?:light|medium|high)[- ]support\b/.test(s)) {
+    return { category: 'tops', subcategory: 'Sports Bra' };
+  }
+  if (/(bag|tote|purse|crossbody|clutch|backpack|belt|scarf|hat|cap|beanie|sunglass|watch|necklace|bracelet|earring|\brings?\b)/.test(s)) {
     if (/belt/.test(s)) return { category: 'accessories', subcategory: 'Belt' };
     if (/scarf/.test(s)) return { category: 'accessories', subcategory: 'Scarf' };
     if (/hat|cap|beanie/.test(s)) return { category: 'accessories', subcategory: 'Hat' };
     if (/sunglass/.test(s)) return { category: 'accessories', subcategory: 'Sunglasses' };
     if (/watch/.test(s)) return { category: 'accessories', subcategory: 'Watch' };
-    if (/necklace|bracelet|earring|ring/.test(s)) return { category: 'accessories', subcategory: 'Jewelry' };
+    if (/necklace|bracelet|earring|\brings?\b/.test(s)) return { category: 'accessories', subcategory: 'Jewelry' };
     return { category: 'accessories', subcategory: 'Bag' };
   }
   if (/(hoodie|hoody|sweatshirt|zip-up|zip up|popover)/.test(s)) return { category: 'tops', subcategory: 'Hoodie' };

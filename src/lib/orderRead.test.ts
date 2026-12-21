@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OcrLine } from './orderParse';
-import { hasOwnText, pieceText, readPageText, withoutPhotoScraps, withoutPrintedMargins } from './orderRead';
+import { hasOwnText, pieceText, readPageText, withoutOverlays, withoutPhotoScraps, withoutPrintedMargins } from './orderRead';
 import { textLines, type TextPiece } from './orderPdf';
 
 const line = (text: string, y: number, x = 100, h = 20): OcrLine => ({
@@ -27,7 +27,26 @@ describe('hasOwnText', () => {
     expect(hasOwnText([line('12/20/26, 7:41 PM', 10), line('Member Orders. Nike.com', 10, 600), line('https://www.nike.com/orders/x/', 1960), line('2/4', 1960, 1800)])).toBe(false);
   });
   it('is true for a page saved as text', () => {
-    expect(hasOwnText([line('AE Baggy Jean', 100), line('Style: 1114-7363', 140), line('Color: Black', 170), line('Size: 30 X 30', 200)])).toBe(true);
+    const page = ['AE Baggy Jean', 'Style: 1114-7363', 'Color: Black', 'Size: 30 X 30', 'Qty: 1', '$49.95', 'AE Hoodie', 'Color: Gray'];
+    expect(hasOwnText(page.map((t, i) => line(t, 100 + i * 40)))).toBe(true);
+  });
+  it("is false for a cashback pop-up drawn over a page saved as a picture (Nike's 'Special Terms')", () => {
+    const popUp = ['12/20/26, 9:12 PM', 'Member Orders. Nike.com', 'Get 4% Cash Back', 'Remind me later', 'Special Terms', 'Open'];
+    expect(hasOwnText(popUp.map((t, i) => line(t, 10 + i * 60)))).toBe(false);
+  });
+});
+
+describe('withoutOverlays', () => {
+  // Nike page 2: a Swagbucks pop-up's "Special Terms" sits over the line under the bra's name.
+  const pdfText = [line('12/20/26, 9:12 PM', 38, 63), line('Special Terms', 298, 804, 27), line('2/5', 2005, 1510)];
+  const read = (text: string, y: number, x0: number, x1: number): OcrLine => ({ text, confidence: 80, bbox: { x0, y0: y, x1, y1: y + 40 } });
+  it("cuts the pop-up's words, and the half-hidden word before them, off an order line", () => {
+    const out = withoutOverlays([read("Women's Medium-Support Noh Special Terms d", 281, 391, 1514)], pdfText, 2071);
+    expect(out.map((l) => l.text)).toEqual(["Women's Medium-Support"]);
+  });
+  it('leaves lines away from the pop-up alone, and drops lines that are only the pop-up', () => {
+    const lines = [read('Nike Swoosh', 212, 392, 579), read('Black/Black/White', 347, 392, 636), read('Special Terms Open', 298, 804, 1500)];
+    expect(withoutOverlays(lines, pdfText, 2071).map((l) => l.text)).toEqual(['Nike Swoosh', 'Black/Black/White']);
   });
 });
 

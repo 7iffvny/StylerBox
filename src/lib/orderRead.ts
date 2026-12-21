@@ -42,7 +42,11 @@ export interface PageText {
 
 /** True when a PDF page's own text holds the order, not only the browser's header and footer. */
 export function hasOwnText(pdfText: OcrLine[] | undefined): pdfText is OcrLine[] {
-  return !!pdfText && pdfText.filter((l) => !isPrintMark(l.text) && /[a-z]{3}/i.test(l.text)).length >= 4;
+  // A pop-up drawn over a page saved as a picture (a cashback extension's "Get 4% Cash Back")
+  // is text too, but holds no order: the order's own text has several lines and a price.
+  const body = (pdfText ?? []).filter((l) => !isPrintMark(l.text));
+  const words = body.filter((l) => /[a-z]{3}/i.test(l.text));
+  return words.length >= 4 && body.some((l) => /[$£€]\s?\d/.test(l.text));
 }
 
 /** Turns a page's read into pieces. */
@@ -70,6 +74,8 @@ export function readPageText(read: PageRead): PageText {
     lines = [...withoutPhotoScraps(read.column.lines), ...statuses];
   }
   lines = withoutPrintedMargins(lines, [...read.lines, ...(read.pdfText ?? [])], read.height);
+  const drawnOver = read.pdfText as OcrLine[] | undefined;
+  if (drawnOver?.length) lines = withoutOverlays(lines, drawnOver, read.height);
   const items = parseOrderLines(lines);
   return {
     lines,
@@ -140,4 +146,53 @@ export function withoutPhotoScraps(lines: OcrLine[]): OcrLine[] {
     const x0 = l.bbox.x0 + ((l.bbox.x1 - l.bbox.x0) * cut) / Math.max(1, l.text.length);
     return { ...l, text: words.slice(k).join(' '), bbox: { ...l.bbox, x0: Math.max(x0, l.bbox.x0) } };
   });
+}
+
+/**
+ * On a PDF saved as a picture of the page, the PDF's own text (apart from the browser's
+ * header and footer) is something drawn over the picture: a browser extension's pop-up
+ * ("Get 4% Cash Back", "Special Terms"). What the reader saw there isn't the order. A line
+ * running under it is cut where it starts, and the word at its edge, half hidden, goes too;
+ * a line that is the pop-up's own goes altogether.
+ */
+export function withoutOverlays(lines: OcrLine[], pdfText: OcrLine[], height: number): OcrLine[] {
+  const overlays = pdfText.filter(
+    (o) => !isPrintMark(o.text) && o.bbox.y0 > height * 0.04 && o.bbox.y1 < height * 0.96 && /[a-z]/i.test(o.text)
+  );
+  if (!overlays.length) return lines;
+  const out: OcrLine[] = [];
+  for (const l of lines) {
+    const h = l.bbox.y1 - l.bbox.y0 || 1;
+    const over = overlays.filter((o) => o.bbox.y0 < l.bbox.y1 + h * 0.3 && o.bbox.y1 > l.bbox.y0 - h * 0.3 && o.bbox.x1 > l.bbox.x0);
+    if (!over.length) {
+      out.push(l);
+      continue;
+    }
+    const edge = Math.min(...over.map((o) => o.bbox.x0));
+    // Starts under the pop-up: the pop-up's own text.
+    if (edge <= l.bbox.x0 + h) continue;
+    // The pop-up's own words read into the line: cut exactly where they start, and drop the
+    // word before them, half hidden at the pop-up's edge.
+    const words = l.text.split(' ');
+    const firstWord = (o: OcrLine) => o.text.trim().split(/\s+/)[0].toLowerCase();
+    const at = words.findIndex((w, i) => i > 0 && over.some((o) => w.toLowerCase() === firstWord(o)));
+    if (at > 0) {
+      const kept = words.slice(0, at - 1);
+      if (kept.length) out.push({ ...l, text: kept.join(' '), bbox: { ...l.bbox, x1: Math.min(l.bbox.x1, edge) } });
+      continue;
+    }
+    // Else where each word ends, by its share of the characters (the reader gives no word boxes).
+    const perChar = (l.bbox.x1 - l.bbox.x0) / Math.max(1, l.text.length);
+    const kept: string[] = [];
+    let chars = 0;
+    for (const w of words) {
+      const end = l.bbox.x0 + (chars + w.length) * perChar;
+      chars += w.length + 1;
+      // A word ending past the pop-up's edge, or right at it, was partly hidden.
+      if (end > edge - perChar * 1.5) break;
+      kept.push(w);
+    }
+    if (kept.length) out.push({ ...l, text: kept.join(' '), bbox: { ...l.bbox, x1: Math.min(l.bbox.x1, edge) } });
+  }
+  return out;
 }

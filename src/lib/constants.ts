@@ -18,6 +18,7 @@ export const SUBCATEGORIES: Record<Category, string[]> = {
     'Cardigan',
     'Polo',
     'Tank Top',
+    'Sports Bra',
     'Hoodie',
     'Long Sleeve Tee',
   ],

@@ -111,6 +111,13 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Order import: a browser extension's pop-up printed over an order page (a cashback
+  "Special Terms" box) no longer ends up in a piece's name, and no longer stops the order
+  date on the first page from being read.
+- Order import: a colour on a line of its own ("Spring Green", "Ashen Slate") is read as the
+  colour, not as part of the name. "Spring" no longer makes a tank jewelry ("ring").
+- New type: Sports Bra. Nike's "Medium-Support" pieces are sports bras, not T-shirts.
+
 - "Get sharp photos" no longer offers the same pieces again after every refresh. Photos are
   saved 3:4 now, so an Abercrombie or American Eagle store photo never had its store's own
   shape and was always taken for a crop. A swapped-in store photo is now marked as the

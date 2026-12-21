@@ -17,6 +17,7 @@ import {
   findTextColumnLeft,
   colorsForPiece,
   isColourwayLine,
+  isColourLine,
   isDateFragment,
   parseOrderLines,
   photoRegions,
@@ -1034,5 +1035,18 @@ describe('Nike order PDF', () => {
 
   it('never leaves a size or a date scrap in a name', () => {
     expect(cleanName('on, Dec 9 Nike Dunk Low Retro Shoes SizeM7/W8.5')).toBe('Nike Dunk Low Retro Shoes');
+  });
+});
+
+describe('isColourLine', () => {
+  it("knows Nike's one-name colour lines", () => {
+    expect(isColourLine('Spring Green')).toBe(true);
+    expect(isColourLine('Ashen Slate')).toBe(true);
+  });
+  it('never takes a name, a department or a size for one', () => {
+    expect(isColourLine("Men's Tank")).toBe(false);
+    expect(isColourLine('Nike Sportswear Club')).toBe(false);
+    expect(isColourLine('Black Tank')).toBe(false);
+    expect(isColourLine('Size XS')).toBe(false);
   });
 });

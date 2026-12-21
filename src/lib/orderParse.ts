@@ -585,10 +585,26 @@ export function isColourwayLine(text: string): boolean {
   return new Set(parts.map((p) => p.toLowerCase())).size === 1 || colorsFromStoreName(text).length > 0;
 }
 
+/**
+ * A line that is only a colour's name, as Nike puts under a piece ("Spring Green", "Ashen
+ * Slate"): a few plain words, at least one a colour, and none a garment.
+ */
+export function isColourLine(text: string): boolean {
+  const t = text.trim();
+  if (!/^[a-z][a-z '’-]{2,30}$/i.test(t) || t.split(/\s+/).length > 3 || DEPARTMENT.test(t)) return false;
+  if (/\b(?:men|women|kid|boy|girl|unisex)[s'’]*\b/i.test(t)) return false;
+  const guess = guessCategoryAndSub(t);
+  const namesGarment = !(guess.category === 'tops' && guess.subcategory === 'T-Shirt' && !/\b(?:tee|t-?shirt)\b/i.test(t));
+  return !namesGarment && colorsFromStoreName(t).length > 0;
+}
+
 function toItem(d: Draft, context: string): ParsedOrderItem | null {
   const f = d.fields;
   if (f.color === undefined) {
-    const colourway = d.nameLines.find((l) => isColourwayLine(l.text));
+    // A colourway ("Game Royal/White"), or one colour on a line of its own below the name
+    // ("Spring Green", "Ashen Slate").
+    const colourway =
+      d.nameLines.find((l) => isColourwayLine(l.text)) ?? d.nameLines.slice(1).find((l) => isColourLine(l.text));
     if (colourway) {
       f.color = colourway.text.trim();
       d = { ...d, nameLines: d.nameLines.filter((l) => l !== colourway) };
