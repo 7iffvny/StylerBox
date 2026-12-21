@@ -204,7 +204,13 @@ function mainBlockIn(
  * Cuts a piece's photo out of the page. With `sharp` (the same page drawn bigger), the photo's
  * outline is still found on `source`, and only its pixels are copied from `sharp`.
  */
-export function cropPhoto(source: HTMLCanvasElement, region: Box, sharp?: HTMLCanvasElement | null): string | null {
+export function cropPhoto(
+  source: HTMLCanvasElement,
+  region: Box,
+  sharp?: HTMLCanvasElement | null,
+  /** Filled with the size of what was cut, in `source` pixels. */
+  cut?: { w: number; h: number }
+): string | null {
   const ctx = source.getContext('2d');
   if (!ctx) return null;
   const x = Math.max(0, Math.floor(region.x0));
@@ -237,6 +243,10 @@ export function cropPhoto(source: HTMLCanvasElement, region: Box, sharp?: HTMLCa
   const cw = Math.min(x + w - 1, found.box.x1 + pad) - bx;
   const ch = Math.min(y + h - 1, found.box.y1 + pad) - by;
   if (cw < 40 || ch < 40) return null;
+  if (cut) {
+    cut.w = cw + 1;
+    cut.h = ch + 1;
+  }
   const k = sharp && sharp.width > source.width * 1.05 ? sharp.width / source.width : 1;
   const from = k > 1 && sharp ? sharp : source;
   const out = document.createElement('canvas');
@@ -319,10 +329,22 @@ export async function readOrderScreenshot(
     const photoColumn = columnLeft ?? itemColumnLeft(parsed, canvas.width);
     const regions = photoColumn !== null ? photoRegions(parsed, photoColumn, canvas.height) : [];
     // The photos on the page, whatever its layout, and the one beside each piece's text.
-    let spots: Box[] | null = null;
+    let spots: { boxes: Box[]; exact: boolean } | null = null;
     const nearestPhotos = (texts: Array<Box | null>) => {
       spots ??= photoSpots(canvas, lines, knownPhotos);
-      return pairPhotos(texts, spots, canvas.width).map((box) => (box ? cropPhoto(canvas, around(box, canvas), sharp) : null));
+      const { exact } = spots;
+      // A PDF's own picture is taken whole, as it was drawn: trimming it to the product cut a
+      // shoe out of its white backdrop into a thin strip.
+      return pairPhotos(texts, spots.boxes, canvas.width).map((box) => {
+        if (!box) return null;
+        const cut = { w: 0, h: 0 };
+        const trimmed = cropPhoto(canvas, around(box, canvas), sharp, cut);
+        if (!exact) return trimmed;
+        // Trimming takes off a label drawn onto the picture (Abercrombie's "Delivered"), so
+        // it's kept when it keeps most of the picture.
+        const kept = trimmed && cut.w >= (box.x1 - box.x0) * 0.75 && cut.h >= (box.y1 - box.y0) * 0.75;
+        return kept ? trimmed : cropExact(canvas, box, sharp);
+      });
     };
     const nearest = parsed.length ? nearestPhotos(parsed.map((item) => item.box)) : [];
     // Where the usual layout puts a photo, for a piece with nothing photo-like beside it.
@@ -373,7 +395,7 @@ function around(box: Box, canvas: HTMLCanvasElement): Box {
  * logos) and ones as big as the page (a background) are left out. A screenshot is searched
  * by its pixels on a small copy, then scaled back.
  */
-function photoSpots(canvas: HTMLCanvasElement, lines: OcrLine[], known?: Box[]): Box[] {
+function photoSpots(canvas: HTMLCanvasElement, lines: OcrLine[], known?: Box[]): { boxes: Box[]; exact: boolean } {
   const W = canvas.width;
   if (known?.length) {
     const fit = known.filter((b) => {
@@ -381,7 +403,7 @@ function photoSpots(canvas: HTMLCanvasElement, lines: OcrLine[], known?: Box[]):
       const h = b.y1 - b.y0;
       return Math.min(w, h) >= W * 0.05 && w < W * 0.9 && w / h < 3 && h / w < 3;
     });
-    if (fit.length) return fit;
+    if (fit.length) return { boxes: fit, exact: true };
   }
   const k = Math.min(1, 480 / W);
   const w = Math.max(1, Math.round(W * k));
@@ -390,15 +412,61 @@ function photoSpots(canvas: HTMLCanvasElement, lines: OcrLine[], known?: Box[]):
   small.width = w;
   small.height = h;
   const ctx = small.getContext('2d');
-  if (!ctx) return [];
+  if (!ctx) return { boxes: [], exact: false };
   ctx.drawImage(canvas, 0, 0, w, h);
   const text = lines
     .filter((l) => /[a-z0-9]{2}/i.test(l.text) && (l.confidence ?? 100) >= 60)
     .map((l) => ({ x0: l.bbox.x0 * k, y0: l.bbox.y0 * k, x1: l.bbox.x1 * k, y1: l.bbox.y1 * k }));
-  return photoBlocks(ctx.getImageData(0, 0, w, h).data, w, h, text).map((b) => ({
+  const boxes = photoBlocks(ctx.getImageData(0, 0, w, h).data, w, h, text).map((b) => ({
     x0: b.x0 / k,
     y0: b.y0 / k,
     x1: (b.x1 + 1) / k,
     y1: (b.y1 + 1) / k,
   }));
+  return { boxes, exact: false };
+}
+
+/** Exactly the area given, from the sharp copy when there is one. Part of a picture another covers isn't removed. */
+function cropExact(source: HTMLCanvasElement, box: Box, sharp?: HTMLCanvasElement | null): string | null {
+  const x = Math.max(0, Math.round(box.x0));
+  let y = Math.max(0, Math.round(box.y0));
+  const w = Math.min(source.width, Math.round(box.x1)) - x;
+  let h = Math.min(source.height, Math.round(box.y1)) - y;
+  if (w < 40 || h < 40) return null;
+  // A label drawn into the top or bottom of the picture ("Delivered") sits on the page's own
+  // colour; those rows are left off.
+  const src = source.getContext('2d');
+  if (src) {
+    const page = edgeColor(src.getImageData(Math.max(0, x - 6), y, Math.min(6, x) || 1, h).data, Math.min(6, x) || 1, h);
+    const { data } = src.getImageData(x, y, w, h);
+    // A row of the photo itself: mostly not the page's colour.
+    const solid = (row: number) => {
+      let other = 0;
+      for (let i = row * w * 4, end = i + w * 4; i < end; i += 4) {
+        if (Math.abs(data[i] - page[0]) + Math.abs(data[i + 1] - page[1]) + Math.abs(data[i + 2] - page[2]) > 9) other++;
+      }
+      return other >= w * 0.8;
+    };
+    // Where the photo starts: four solid rows in a row, so a thin frame line doesn't count.
+    const start = (rows: number[]) => rows.findIndex((_, k) => k + 4 <= rows.length && rows.slice(k, k + 4).every(solid));
+    const limit = Math.floor(h * 0.2);
+    const top = start(Array.from({ length: limit + 4 }, (_, k) => k));
+    const bottom = start(Array.from({ length: limit + 4 }, (_, k) => h - 1 - k));
+    if (top > 0) {
+      y += top;
+      h -= top;
+    }
+    if (bottom > 0) h -= bottom;
+  }
+  if (w < 40 || h < 40) return null;
+  const k = sharp && sharp.width > source.width * 1.05 ? sharp.width / source.width : 1;
+  const from = k > 1 && sharp ? sharp : source;
+  const out = document.createElement('canvas');
+  out.width = Math.round(w * k);
+  out.height = Math.round(h * k);
+  const ctx = out.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(from, x * k, y * k, w * k, h * k, 0, 0, out.width, out.height);
+  return out.toDataURL('image/jpeg', 0.9);
 }

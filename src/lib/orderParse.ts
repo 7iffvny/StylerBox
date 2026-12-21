@@ -65,7 +65,8 @@ const PRODUCT_CODE =
 const SKU = /\bsku\s*[:#.]?\s*((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{2,})/i;
 const COLOR = /\bcolou?r\s*[:-]\s*(.+)$/i;
 // "Size M", "Size M 7 / W 8.5", with a stray mark or two the reader picks up from a photo edge.
-const SIZE = /\bsize\s*[:-]\s*(.+)$|^\s*(?:\S{1,2}\s+)?size\s+([a-z0-9/.]+(?:\s*[a-z0-9/.]+){0,4})\s*$/i;
+// "SizeM7/W8.5" when the reader drops the space: only with a digit, so "Sized" isn't a size.
+const SIZE = /\bsize\s*[:-]\s*(.+)$|^\s*(?:\S{1,2}\s+)?size(?:\s+|(?=[a-z]{0,2}\d))([a-z0-9/.]+(?:\s*[a-z0-9/.]+){0,4})\s*$/i;
 /** Shipment headings above a group of pieces ("Shipment 1 of 1", "Arrives by Mon, Feb 24"). */
 const SHIPMENT = /^\s*(?:(?:shipment|package|parcel)\s+\d+\s+of\s+\d+|arrives?\s+(?:by|on)\b.*|arriving\b.*)\s*$/i;
 const QUANTITY = /\b(?:quantity|qty)\s*[:.-]?\s*(\d{1,3})\b/i;
@@ -156,6 +157,10 @@ export function readField(text: string): { field: Field; value: string } | null 
   // A price on its own line ("$19.90", "Price: $19.90", or a sale "$29.90 $19.90").
   if ((m = t.match(BARE_PRICE))) return { field: 'price', value: String(Number(m[1])) };
   const prices = moneyValues(t);
+  // A line that starts with its price ("$41.98 $70.00"), whatever a pop-up laid over the rest.
+  if (prices.length && /^\s*[$£€]\s?\d/.test(t) && !/\b(?:off|credit|reward|cash\s*back|gift\s*card)\b/i.test(t)) {
+    return { field: 'price', value: String(Math.min(...prices)) };
+  }
   if (prices.length && t.replace(MONEY, '').replace(/\b(price|each|now|was|sale)\b/gi, '').replace(/[^a-z]/gi, '').length <= 2) {
     return { field: 'price', value: String(Math.min(...prices)) };
   }
@@ -233,7 +238,7 @@ const STORE_COLOR_WORDS: Array<[RegExp, string]> = [
   [/\b(?:sandalwood|camel|caramel|khaki|toffee|cognac)\b/, 'Tan'],
   [/\b(?:sand|oat(?:meal)?|stone|taupe|mushroom|latte)\b/, 'Beige'],
   [/\b(?:ivory|ecru|bone|natural|vanilla|sail|coconut milk|summit white|phantom)\b/, 'Cream'],
-  [/\b(?:moss|army|forest|hunter|pine|camper|alligator|sequoia|oil green)\b/, 'Green'],
+  [/\b(?:moss|army|forest|hunter|pine|camper|alligator|sequoia|oil green|grape leaf|leaf)\b/, 'Green'],
   [/\b(?:aegean|ocean|lagoon|cobalt|azure|marina)\b/, 'Blue'],
   [/\b(?:heather|ash|slate|pewter)\b/, 'Gray'],
   [/\b(?:jet|onyx|ink)\b/, 'Black'],
@@ -274,7 +279,13 @@ const NAME_TOKEN = /^[A-Za-z0-9®™'"’&.,()\-/+%]+$/;
  * "UV Protection Parka", are kept unless they come right after junk.
  */
 export function cleanName(text: string): string {
-  const tokens = stripButtonText(text).replace(MONEY, ' ').split(/\s+/).filter(Boolean);
+  const tokens = stripButtonText(text)
+    .replace(MONEY, ' ')
+    // Never part of a name, whatever the layout: a size ("Size M7/W8.5", "SizeXS") and a date's scraps.
+    .replace(/\bsize\s*:?\s*(?=[a-z]{0,3}\d|(?:xxs|xs|s|m|l|xl|xxl)\b)[a-z0-9/.]+(?:\s*\/\s*[a-z0-9.]+)*/gi, ' ')
+    .replace(/^\W*(?:[a-z]{1,3},\s*)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b,?/i, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
   let junk = false;
   while (tokens.length > 1) {
     const [t, next] = tokens;
@@ -322,9 +333,25 @@ function isMonthWord(word: string): boolean {
  * "1-Dec1"), the arrival dates American Eagle shows above each shipment's pieces.
  */
 export function isDateOnlyLine(text: string): boolean {
+  if (isDateFragment(text)) return true;
   const words = text.split(/[^A-Za-z0-9.]+|(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)/).filter(Boolean);
   if (!words.some((w) => /[a-z]/i.test(w) && isMonthWord(w))) return false;
   return words.every((w) => /^\d{1,4}(?:st|nd|rd|th)?\.?$/i.test(w) || isMonthWord(w));
+}
+
+const WEEKDAY = /^(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day)?\.?$/i;
+
+/**
+ * What's left of a delivery date when the text column cuts its start off: "on, Dec 9" from
+ * "Arrives by Mon, Dec 9", "e, Dec 10" from "Tue, Dec 10". Every word is a date word, a number,
+ * or a scrap of one or two letters, and there's a month and a day.
+ */
+export function isDateFragment(text: string): boolean {
+  const words = text.split(/[\s,]+/).filter(Boolean);
+  if (!words.some(isMonthWord) || !words.some((w) => /^\d{1,2}(?:st|nd|rd|th)?$/i.test(w))) return false;
+  return words.every(
+    (w) => isMonthWord(w) || WEEKDAY.test(w) || /^\d{1,4}(?:st|nd|rd|th)?\.?$/i.test(w) || /^[a-z]{1,2}$/i.test(w) || /^(?:arrives?|arriving|delivered|by|on|est\.?|estimated)$/i.test(w)
+  );
 }
 
 /** A line that was only a button ("Track Order", "Write a Review"), which ends whatever came before. */

@@ -51,3 +51,17 @@ describe('parsePrice', () => {
     expect(parsePrice(raw)).toBe(expected);
   });
 });
+
+describe('guessCategoryAndSub with shoe brands and fabrics', () => {
+  it('treats shoe brand words as shoes only when no garment is named', () => {
+    expect(guessCategoryAndSub('Jordan Air T-Shirt').category).toBe('tops');
+    expect(guessCategoryAndSub('Nike Dunk Low Retro').category).toBe('shoes');
+    expect(guessCategoryAndSub('Air Jordan 1 Retro High OG').category).toBe('shoes');
+  });
+
+  it("doesn't take fleece or bootcut for a jacket or boots", () => {
+    expect(guessCategoryAndSub('Swoosh Dri-FIT Fleece Fitness Joggers').subcategory).toBe('Sweatpants');
+    expect(guessCategoryAndSub('Polar Fleece').category).toBe('outerwear');
+    expect(guessCategoryAndSub('Bootcut Jeans').subcategory).toBe('Jeans');
+  });
+});

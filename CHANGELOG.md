@@ -87,6 +87,13 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Nike order PDFs: names no longer pick up a delivery date's scraps ("on, Dec 9") or the
+  size ("SizeM7/W8.5"), which now fills Size; a pop-up laid over the price line no longer
+  lands in the name; "Jordan Air T-Shirt" is a tee, not sneakers. Names are cleaned of any
+  size or date scrap whatever the layout.
+- Photos from a PDF keep the whole picture when trimming would cut it to a strip (a shoe on
+  white), without the "Delivered" label Abercrombie draws into its pictures.
+
 - Nike orders read right without the AI key: the product line and price above the
   description stay one piece (the price was lost), the colourway line fills Color instead of
   the name ("Aegean Storm" is Blue, "Alligator" Green), pale grey size and colour lines are

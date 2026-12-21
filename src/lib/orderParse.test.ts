@@ -16,6 +16,7 @@ import {
   isPrintMark,
   findTextColumnLeft,
   isColourwayLine,
+  isDateFragment,
   parseOrderLines,
   photoRegions,
   normalizeSize,
@@ -952,5 +953,57 @@ describe('Nike order layout', () => {
     expect(isColourwayLine('Alligator/Black')).toBe(true);
     expect(isColourwayLine('Shirt/Jacket')).toBe(false);
     expect(isColourwayLine('S/M')).toBe(false);
+  });
+});
+
+describe('Nike order PDF', () => {
+  // As read from her Nike PDF: the text column cuts "Arrives by Mon, Dec 9" to "on, Dec 9",
+  // a pop-up's "Special Terms" lands on the hoodie's price line, and "Size" loses its space.
+  const at = (text: string, y: number) => ({ text, confidence: 92, bbox: { x0: 392, y0: y, x1: 900, y1: y + 30 } });
+  const items = parseOrderLines([
+    at('e, Dec 10', 130),
+    at('Nike Sportswear Club Fle:', 257),
+    at('$41.98 $76.00 Special Terms d', 281),
+    at("Men's Full-Zip Hoodie", 351),
+    at('Dark Grey Heather/Matte Silver/White', 391),
+    at('Size XS', 433),
+    at('Style BV2645-063', 474),
+    at('on, Dec 9', 718),
+    at('Nike Dunk Low Retro', 846),
+    at('$80.50 $120-60', 889),
+    at("Men's Shoes", 939),
+    at('White/White/Black', 980),
+    at('SizeM7/W8.5', 1021),
+    at('Style DD1391-100', 1062),
+    at('on, Dec 9', 1307),
+    at('Jordan Air', 1432),
+    at('$20.98 $35-00', 1475),
+    at("Men's T-Shirt", 1525),
+    at('Black/Sail/Sail', 1566),
+    at('Size XS', 1607),
+    at('Style DM3182-010', 1648),
+  ]);
+
+  it('keeps dates, sizes and pop-up text out of names', () => {
+    expect(items.map((i) => i.name)).toEqual(['Nike Sportswear Club Fle Full-Zip Hoodie', 'Nike Dunk Low Retro', 'Jordan Air T-Shirt']);
+  });
+
+  it('fills size, price, colours and the right category', () => {
+    expect(items.map((i) => [i.category, i.subcategory, i.price, i.size, i.colors])).toEqual([
+      ['tops', 'Hoodie', 41.98, 'XS', ['Gray', 'White']],
+      ['shoes', 'Sneakers', 80.5, 'M7/W8.5', ['White', 'Black']],
+      ['tops', 'T-Shirt', 20.98, 'XS', ['Black', 'Cream']],
+    ]);
+  });
+
+  it('knows what is left of a delivery date', () => {
+    expect(isDateFragment('on, Dec 9')).toBe(true);
+    expect(isDateFragment('e, Dec 10')).toBe(true);
+    expect(isDateFragment('Arrives by Tue, Dec 10')).toBe(true);
+    expect(isDateFragment('Dec Knit Tee 9')).toBe(false);
+  });
+
+  it('never leaves a size or a date scrap in a name', () => {
+    expect(cleanName('on, Dec 9 Nike Dunk Low Retro Shoes SizeM7/W8.5')).toBe('Nike Dunk Low Retro Shoes');
   });
 });
