@@ -9,6 +9,7 @@ import type {
 } from '../types';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { importTrips, loadTrips } from './trips';
+import { importImportFixes, loadImportFixes, type ImportFix } from './importFixes';
 import { emitDataChange } from './dataEvents';
 
 const DB_NAME = 'stylerbox_db';
@@ -238,6 +239,8 @@ export interface BackupPayload {
   styleFeedback?: StyleFeedback[];
   /** Trip packing lists. Older backups don't have these. */
   trips?: Trip[];
+  /** Fixes made on the import screen, remembered per store. */
+  importFixes?: ImportFix[];
 }
 
 export async function exportBackup(): Promise<BackupPayload> {
@@ -257,6 +260,7 @@ export async function exportBackup(): Promise<BackupPayload> {
     inspiration,
     styleFeedback,
     trips: loadTrips(),
+    importFixes: loadImportFixes(),
   };
 }
 
@@ -313,6 +317,7 @@ export async function importBackup(payload: BackupPayload, replace = false): Pro
   }
   // An old backup with no trips leaves the trips on this device alone, even when replacing.
   if (Array.isArray(payload.trips)) importTrips(payload.trips, replace);
+  if (Array.isArray(payload.importFixes)) importImportFixes(payload.importFixes, replace);
   return {
     itemsCount: payload.items.length,
     outfitsCount: outfits.length,

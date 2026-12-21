@@ -4,9 +4,11 @@ import type { AppSettings, Category, WardrobeItem } from '../types';
 import { CATEGORIES, NAMED_COLORS, SUBCATEGORIES } from '../lib/constants';
 import {
   blobToDataUrl,
+  computeFingerprintFromImage,
   dataUrlToProcessedImages,
   getColorHexByName,
   inferColorsFromFingerprint,
+  loadImageElement,
   swatchImage,
 } from '../lib/vision';
 import { generateId, toLocalDateKey } from '../lib/db';
@@ -23,8 +25,11 @@ import {
 } from '../lib/stores';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
 import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages, type PageLink } from '../lib/orderPdf';
-import { normalizeSize, piecesFromAI, type Box } from '../lib/orderParse';
-import { extractOrderPiecesWithAI, isAIConfigured } from '../lib/ai';
+import { normalizeSize, piecesFromAI, type Box, type OcrLine } from '../lib/orderParse';
+import { extractOrderPiecesWithAI, isAIConfigured, recheckOrderPieceWithAI } from '../lib/ai';
+import { checkPiece, takeFixes, type CheckField, type Problem } from '../lib/orderCheck';
+import { pieceText } from '../lib/orderRead';
+import { applyImportFixes, fixesFrom, loadImportFixes, upsertImportFix, type FixablePiece, type FixField } from '../lib/importFixes';
 import { fillMissingDetails, findDuplicates, mergeScreenshotPieces, missingDetails } from '../lib/orderMatch';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { usePasteListener } from '../hooks/usePasteListener';
@@ -62,7 +67,44 @@ interface Row {
   update: boolean;
   /** The order says it was returned, refunded, exchanged or cancelled. */
   returned: boolean;
+  /** The piece's own lines from the order, which the import's check reads it against. */
+  pieceText: string;
+  /** The main colours of its photo, read on the device, most first; null until read. */
+  photoColors: Array<{ hex: string; weight: number }> | null;
+  /** Fields she said look right, so the check stops marking them. */
+  confirmed: CheckField[];
+  /** Fields AI read again and fixed, after the first reading failed the check. */
+  aiFixed: CheckField[];
+  /** AI is reading this piece again. */
+  rechecking: boolean;
+  /** What the import first read, before any fix: her changes from it are remembered. */
+  read: FixablePiece;
+  /** Parts changed by a fix she made on an earlier import from this store. */
+  remembered: FixField[];
 }
+
+const FIELD_LABELS: Record<CheckField, string> = {
+  name: 'Name',
+  category: 'Category',
+  color: 'Color',
+  size: 'Size',
+  price: 'Price',
+};
+
+/** What looks wrong with a row, apart from what she said looks right. */
+function rowProblems(row: Row): Problem[] {
+  return checkPiece(row, { text: row.pieceText, photoColors: row.photoColors ?? undefined }).filter(
+    (p) => !row.confirmed.includes(p.field)
+  );
+}
+
+/** The main colours of a photo, most first. */
+async function photoColorsOf(src: string): Promise<Array<{ hex: string; weight: number }>> {
+  return computeFingerprintFromImage(await loadImageElement(src)).dominantColors;
+}
+
+/** At most this many pieces are read again by AI per import, to stay well inside free limits. */
+const MAX_AI_RECHECKS = 8;
 
 type Stage = 'pick' | 'reading' | 'review';
 
@@ -110,6 +152,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   const [readText, setReadText] = useState('');
   const [store, setStore] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const [saving, setSaving] = useState(false);
 
   const updateRow = (key: string, patch: Partial<Row>) =>
@@ -140,7 +184,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     include: boolean,
     n: number,
     purchasedAt = '',
-    purchaseUrl = ''
+    purchaseUrl = '',
+    text = ''
   ): Row => ({
     key: `row_${n}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     // A piece the order says went back starts unticked.
@@ -163,7 +208,68 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     useScreenshotPhoto: false,
     findingPhoto: false,
     update: true,
+    pieceText: text,
+    photoColors: null,
+    confirmed: [],
+    aiFixed: [],
+    rechecking: false,
+    read: { name: item.name, colorName: item.colorName ?? '', colors: item.colors, category: item.category, subcategory: item.subcategory },
+    remembered: [],
   });
+
+  /**
+   * The import's own check: reads each new piece's photo colours, then has AI read again,
+   * from that piece's own lines only, any piece that fails, taking only fixes that pass.
+   * Whatever still fails is marked on the review screen.
+   */
+  const checkRows = async (list: Row[]) => {
+    // The rows as last shown: she may edit them while this runs.
+    const latest = async (key: string) => {
+      await new Promise((r) => setTimeout(r, 0));
+      return rowsRef.current.find((r) => r.key === key);
+    };
+    for (const row of list) {
+      if (!row.screenshotPhoto) continue;
+      const colors = await photoColorsOf(row.screenshotPhoto).catch(() => null);
+      if (colors?.length) updateRow(row.key, { photoColors: colors });
+    }
+    if (!aiReady) return;
+    let asked = 0;
+    for (const { key } of list) {
+      const row = await latest(key);
+      if (!row || !row.pieceText || asked >= MAX_AI_RECHECKS) continue;
+      const problems = rowProblems(row);
+      if (!problems.length) continue;
+      asked++;
+      updateRow(key, { rechecking: true });
+      try {
+        const raw = await recheckOrderPieceWithAI(
+          row.pieceText,
+          { name: row.name, colorName: row.colorName, size: row.size, price: row.price, category: row.category, subcategory: row.subcategory },
+          problems.map((p) => `${FIELD_LABELS[p.field]}: ${p.message}`),
+          settings
+        );
+        const [reread] = piecesFromAI([raw], row.pieceText);
+        // She may have changed it while AI was reading: only fields still failing are fixed.
+        const now = (await latest(key)) ?? row;
+        const ctx = { text: now.pieceText, photoColors: now.photoColors ?? undefined };
+        const { piece, fixed } = takeFixes(now, reread, ctx);
+        const changes = fixed.filter((f) => !now.confirmed.includes(f));
+        updateRow(key, {
+          ...(changes.includes('name') ? { name: piece.name } : {}),
+          ...(changes.includes('category') ? { category: piece.category, subcategory: piece.subcategory } : {}),
+          ...(changes.includes('color') ? { colorName: piece.colorName ?? '', colors: piece.colors } : {}),
+          ...(changes.includes('size') ? { size: String(piece.size ?? '') } : {}),
+          ...(changes.includes('price') ? { price: Number(piece.price).toFixed(2) } : {}),
+          aiFixed: changes,
+          rechecking: false,
+        });
+      } catch (err) {
+        console.warn('AI re-check failed', err);
+        updateRow(key, { rechecking: false });
+      }
+    }
+  };
 
   /**
    * Reads one or more screenshots or PDFs of an order, one after another, and merges them
@@ -195,6 +301,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const sharpPages: Array<string | null> = [];
     // Where each PDF page draws its pictures; undefined for a screenshot.
     const pagePhotos: Array<Box[] | undefined> = [];
+    const pageText: Array<OcrLine[] | undefined> = [];
     const notes: string[] = [];
     for (const file of files) {
       if (!isPdfFile(file)) {
@@ -202,6 +309,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         pageLinks.push([]);
         sharpPages.push(null);
         pagePhotos.push(undefined);
+        pageText.push(undefined);
         continue;
       }
       setProgress({ label: 'Opening the PDF…', fraction: 0.02 });
@@ -213,6 +321,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         pageLinks.push(...pdf.pages.map((_, n) => pdf.links[n] ?? []));
         sharpPages.push(...pdf.pages.map((_, n) => pdf.sharp[n] ?? null));
         pagePhotos.push(...pdf.pages.map((_, n) => pdf.photos[n] ?? []));
+        pageText.push(...pdf.pages.map((_, n) => pdf.text[n] ?? []));
         if (pdf.totalPages > pdf.pages.length) {
           notes.push(`Only the first ${MAX_PDF_PAGES} of the PDF's ${pdf.totalPages} pages were read.`);
         }
@@ -234,8 +343,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         const result = await readOrderScreenshot(
           dataUrl,
           (label, fraction) => setProgress({ label: prefix + label, fraction: (i + fraction) / pages.length }),
-          sharpPages[i],
-          pagePhotos[i]
+          pagePhotos[i] ? { sharp: sharpPages[i], pictures: pagePhotos[i], text: pageText[i] } : undefined
         );
         texts = [texts, result.text].filter(Boolean).join('\n\n');
         // A layout the built-in reader doesn't know: ask the AI key from Settings, sending only the text.
@@ -269,7 +377,9 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
               !dupes[j].owned && dupes[j].repeatOf === undefined,
               earlier.length + j,
               screenshotDate,
-              productLinkNear(item.box, pageLinks[i] ?? []) ?? ''
+              productLinkNear(item.box, pageLinks[i] ?? []) ?? '',
+              // A piece AI found from the whole text has no place on the page of its own.
+              item.box.x1 > item.box.x0 ? pieceText(item, result.lines) : ''
             )
           )
         );
@@ -303,9 +413,16 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     if (!storeName) storeName = newRows.map((r) => storeForLink(r.purchaseUrl)?.name).find(Boolean) ?? '';
     setStore(storeName);
     for (const row of newRows) if (!row.purchasedAt) row.purchasedAt = batchDate;
+    // Fixes she made on earlier imports from this store.
+    const fixes = loadImportFixes();
+    for (const [k, row] of newRows.entries()) {
+      const { piece, applied } = applyImportFixes(row, storeName, fixes);
+      newRows[k] = { ...piece, remembered: applied };
+    }
     setRows([...keptRows, ...newRows]);
     setStage('review');
     findStorePhotos(newRows, storeName);
+    void checkRows(newRows);
   };
 
   const startOver = () => {
@@ -417,6 +534,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
         const owned = duplicates[rows.indexOf(row)].owned;
         if (owned) updated.push(fillMissingDetails(owned, await buildItem(row)));
       }
+      // Remember what she changed from the first reading, for the next order from this store.
+      for (const row of [...chosen, ...updating]) for (const fix of fixesFrom(row.read, row, store)) upsertImportFix(fix);
       await onSave(items, updated);
     } catch (err) {
       console.error(err);
@@ -574,6 +693,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                 const photo = photoFor(row);
                 const { owned, repeatOf } = duplicates[index];
                 const fill = fills[index];
+                const problems = rowProblems(row);
+                const warn = new Set(problems.map((p) => p.field));
                 return (
                   <div
                     key={row.key}
@@ -636,15 +757,48 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                       )}
                       <label className="field">
                         <span className="field-label">Item name</span>
-                        <input className="input" value={row.name} onChange={(e) => updateRow(row.key, { name: e.target.value })} />
+                        <input
+                          className={`input ${warn.has('name') ? 'input-warn' : ''}`}
+                          value={row.name}
+                          onChange={(e) => updateRow(row.key, { name: e.target.value })}
+                        />
                       </label>
+                      {row.rechecking ? (
+                        <div className="order-checks">
+                          <Loader2 size={14} className="spin" /> Something looked off, so AI is reading this piece again…
+                        </div>
+                      ) : problems.length > 0 ? (
+                        <div className="order-checks" role="status">
+                          <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                          <div>
+                            <strong>Check this:</strong>{' '}
+                            {problems.map((p) => `${FIELD_LABELS[p.field]}: ${p.message.charAt(0).toLowerCase()}${p.message.slice(1)}`).join('. ')}.
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => updateRow(row.key, { confirmed: [...row.confirmed, ...problems.map((p) => p.field)] })}
+                          >
+                            Looks right
+                          </button>
+                        </div>
+                      ) : row.remembered.length > 0 ? (
+                        <div className="text-xs muted">
+                          <Check size={12} /> Used your fix from an earlier order for the{' '}
+                          {row.remembered.map((f) => (f === 'colors' ? 'color' : f)).join(' and ')}.
+                        </div>
+                      ) : row.aiFixed.length > 0 ? (
+                        <div className="text-xs muted">
+                          <Check size={12} /> AI fixed the {row.aiFixed.map((f) => FIELD_LABELS[f].toLowerCase()).join(' and ')} after a check.
+                        </div>
+                      ) : null}
                     </div>
                     <div className="order-fields stack-sm">
                       <div className="order-grid order-grid-3">
                         <label className="field">
                           <span className="field-label">Category</span>
                           <select
-                            className="input"
+                            className={`input ${warn.has('category') ? 'input-warn' : ''}`}
                             value={row.category}
                             onChange={(e) => {
                               const category = e.target.value as Category;
@@ -697,7 +851,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                             {row.category === 'shoes' || row.colors.length > 1 ? 'Main color' : 'Color'}
                           </span>
                           <select
-                            className="input"
+                            className={`input ${warn.has('color') ? 'input-warn' : ''}`}
                             value={row.colors[0] ?? ''}
                             onChange={(e) =>
                               updateRow(row.key, {
@@ -717,36 +871,55 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                           </select>
                         </label>
                         {(row.category === 'shoes' || row.colors.length > 1) && (
-                          <label className="field">
-                            <span className="field-label">Second color</span>
-                            <select
-                              className="input"
-                              value={row.colors[1] ?? ''}
-                              onChange={(e) =>
-                                updateRow(row.key, {
-                                  colors: [row.colors[0], e.target.value]
-                                    .filter((c): c is string => Boolean(c))
-                                    .filter((c, i, all) => all.indexOf(c) === i),
-                                })
-                              }
-                            >
-                              <option value="">None</option>
-                              {NAMED_COLORS.map((c) => (
-                                <option key={c.name} value={c.name}>
-                                  {c.name}
-                                </option>
+                          <div className="field">
+                            <span className="field-label">Other colors</span>
+                            <div className="order-colors">
+                              {row.colors.slice(1).map((c) => (
+                                <span key={c} className="chip order-color-chip">
+                                  <span className="color-dot" style={{ background: getColorHexByName(c) }} />
+                                  {c}
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${c}`}
+                                    onClick={() => updateRow(row.key, { colors: row.colors.filter((x) => x !== c) })}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </span>
                               ))}
-                            </select>
-                          </label>
+                              <select
+                                className="input order-color-add"
+                                value=""
+                                aria-label="Add a color"
+                                onChange={(e) =>
+                                  e.target.value &&
+                                  updateRow(row.key, {
+                                    colors: [...row.colors, e.target.value].filter((c, i, all) => all.indexOf(c) === i),
+                                  })
+                                }
+                              >
+                                <option value="">{row.colors.length > 1 ? '+ Add' : 'None, + Add'}</option>
+                                {NAMED_COLORS.filter((c) => !row.colors.includes(c.name)).map((c) => (
+                                  <option key={c.name} value={c.name}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
                         )}
                         <label className="field">
                           <span className="field-label">Size</span>
-                          <input className="input" value={row.size} onChange={(e) => updateRow(row.key, { size: e.target.value })} />
+                          <input
+                            className={`input ${warn.has('size') ? 'input-warn' : ''}`}
+                            value={row.size}
+                            onChange={(e) => updateRow(row.key, { size: e.target.value })}
+                          />
                         </label>
                         <label className="field">
                           <span className="field-label">Price ($)</span>
                           <input
-                            className="input"
+                            className={`input ${warn.has('price') ? 'input-warn' : ''}`}
                             inputMode="decimal"
                             value={row.price}
                             onChange={(e) => updateRow(row.key, { price: e.target.value })}

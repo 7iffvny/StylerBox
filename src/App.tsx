@@ -1,3 +1,4 @@
+import { repairCloset } from './lib/closetCheck';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
@@ -183,11 +184,18 @@ export default function App() {
         current = await getAllItems();
         setItems(current);
       }
+      // The closet check: junk cut off names (a page title, a size, a date) wherever it came from.
+      const renamed = await repairCloset(current, dbSaveItem).catch(() => 0);
+      if (renamed) {
+        current = await getAllItems();
+        setItems(current);
+        notify(`Fixed the names of ${renamed} ${renamed === 1 ? 'piece' : 'pieces'}`);
+      }
       const fixed = await tidyNewPhotos(current, dbSaveItem).catch(() => 0);
       if (fixed) {
         current = await getAllItems();
         setItems(current);
-        notify(`Tidied the photo edges on ${fixed} ${fixed === 1 ? 'piece' : 'pieces'}`);
+        notify(`Tidied the photos on ${fixed} ${fixed === 1 ? 'piece' : 'pieces'}`);
       }
       // Store-photo swaps used to keep the old photo; she'd rather save the space.
       if (!storeOriginalsDropped()) {

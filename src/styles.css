@@ -1944,3 +1944,62 @@ img {
   border-radius: 999px;
   background: var(--accent);
 }
+
+/* The import's own check: a field that looks wrong, and what looked wrong. */
+.input.input-warn {
+  border-color: #D97706;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.18);
+}
+.order-checks {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #FEF3C7;
+  color: #92400E;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.order-checks > div {
+  flex: 1;
+}
+.order-checks .btn {
+  flex-shrink: 0;
+  color: #92400E;
+}
+
+/* The closet check's filter: amber so it stands out from the categories. */
+.pill.pill-warn:not(.active) {
+  background: #FEF3C7;
+  border-color: #FCD34D;
+  color: #92400E;
+}
+
+/* The import's other colours: every colour of a colourway, each removable. */
+.order-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.order-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.order-color-chip button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.order-color-add {
+  width: auto;
+  min-width: 96px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}

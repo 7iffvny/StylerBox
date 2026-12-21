@@ -115,3 +115,49 @@ function edgeMeans(data: ArrayLike<number>, w: number, h: number, wide: boolean)
   };
   return `linear-gradient(to ${wide ? 'bottom' : 'right'}, ${mean(true)} 50%, ${mean(false)} 50%)`;
 }
+
+/** How to make a photo exactly 3:4, for saving. */
+export type FrameFor =
+  /** Already 3:4: keep it all. */
+  | { kind: 'keep' }
+  /** Trim plain backdrop: keep the centred part, `keep` (0..1) of the width (wide) or height (tall). */
+  | { kind: 'crop'; wide: boolean; keep: number }
+  /**
+   * Add space round it (above and below a wide photo, either side of a tall one). Each side
+   * is filled with its edge stretched outward when that edge is one plain colour, else with
+   * the edge's average colour.
+   */
+  | { kind: 'pad'; wide: boolean; plain: [boolean, boolean]; colors: [string, string] };
+
+/** True when a 3:4 frame would sit a photo this shape exactly (within a pixel or two). */
+export function isFrameShaped(w: number, h: number, frame = FRAME_RATIO): boolean {
+  return w > 0 && h > 0 && Math.abs(w / h / frame - 1) <= 0.01;
+}
+
+/**
+ * How to make a photo 3:4 when it's saved, so every screen shows it the same way and none has
+ * to guess: trim it when only plain backdrop goes, else add space in its own edge colours.
+ * `data` is RGBA, a small copy of the photo in its own shape.
+ */
+export function frameFor(data: ArrayLike<number>, w: number, h: number, frame = FRAME_RATIO): FrameFor {
+  if (isFrameShaped(w, h, frame)) return { kind: 'keep' };
+  const wide = w / h > frame;
+  if (trimmedSubject(data, w, h, frame) <= 0.12) {
+    return { kind: 'crop', wide, keep: wide ? (h * frame) / w : w / frame / h };
+  }
+  const edge = (first: boolean) => {
+    const px: number[][] = [];
+    const n = wide ? w : h;
+    for (let k = 0; k < n; k++) {
+      const [x, y] = wide ? [k, first ? 0 : h - 1] : [first ? 0 : w - 1, k];
+      const i = (y * w + x) * 4;
+      px.push([data[i], data[i + 1], data[i + 2]]);
+    }
+    const mean = [0, 1, 2].map((c) => px.reduce((t, p) => t + p[c], 0) / px.length);
+    const spread = Math.sqrt(px.reduce((t, p) => t + p.reduce((u, v, c) => u + (v - mean[c]) ** 2, 0), 0) / (px.length * 3));
+    return { plain: spread <= 14, color: `rgb(${mean.map(Math.round).join(', ')})` };
+  };
+  const a = edge(true);
+  const b = edge(false);
+  return { kind: 'pad', wide, plain: [a.plain, b.plain], colors: [a.color, b.color] };
+}

@@ -1,25 +1,20 @@
 import type { Box, OcrLine, ParsedOrderItem } from './orderParse';
 import {
-  detectStore,
   findMainBlock,
-  findOrderDate,
   findTextColumnLeft,
   findNameLines,
-  isPrintMark,
   itemColumnLeft,
   removeThinLines,
   trimRunOnLines,
-  isStatusLine,
   isCentredIn,
   isPanelTrim,
   photoMargin,
   smoothSeams,
-  parseOrderLines,
   photoRegions,
-  splitSideBySide,
 } from './orderParse';
 import { loadImageElement } from './vision';
 import { pairPhotos, photoBlocks } from './photoFinder';
+import { hasOwnText, readPageText, type PageRead } from './orderRead';
 
 /**
  * Reads an order screenshot on the device with Tesseract.js (free, open source, no account).
@@ -40,6 +35,18 @@ export interface ReadOrderResult {
    * cut from beside the line its name is on. Null where a name isn't found.
    */
   photosFor: (names: string[]) => Array<string | null>;
+  /** The lines the pieces were read from, to ask AI about one piece using its own text. */
+  lines: OcrLine[];
+}
+
+/** What a PDF page adds to its picture. */
+export interface PdfPageExtras {
+  /** The same page drawn bigger, to cut sharper photos from. */
+  sharp?: string | null;
+  /** Where the page draws its pictures. */
+  pictures?: Box[];
+  /** The page's own text, in the picture's pixels. */
+  text?: OcrLine[];
 }
 
 export type ProgressFn = (label: string, fraction: number) => void;
@@ -279,64 +286,33 @@ export function cropPhoto(
 export async function readOrderScreenshot(
   dataUrl: string,
   onProgress?: ProgressFn,
-  sharpDataUrl?: string | null,
-  /**
-   * Where a PDF page draws its pictures, when it's a PDF (even an empty list); undefined for a
-   * screenshot, whose photos are looked for.
-   */
-  knownPhotos?: Box[]
+  /** For a page of a PDF; undefined for a screenshot. */
+  pdf?: PdfPageExtras
 ): Promise<ReadOrderResult> {
+  const sharpDataUrl = pdf?.sharp;
   onProgress?.('Getting the text reader ready…', 0.05);
   const img = await loadImageElement(dataUrl);
   const canvas = toCanvas(img);
+  // A small picture is read enlarged; a PDF's spots and text are scaled to match.
+  const k = canvas.width / (img.naturalWidth || img.width || canvas.width);
+  const scaled = (b: Box): Box => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
+  const knownPhotos = pdf ? (pdf.pictures ?? []).map(scaled) : undefined;
+  const pdfText = pdf?.text?.map((l) => ({ ...l, bbox: scaled(l.bbox) }));
   const sharp = sharpDataUrl ? await loadImageElement(sharpDataUrl).then(naturalCanvas).catch(() => null) : null;
-  const readable = forReading(canvas);
-  const { createWorker } = await import('tesseract.js');
-  const base = ocrBase();
-  let pass = 0;
-  const worker = await createWorker('eng', 1, {
-    workerPath: `${base}worker.min.js`,
-    corePath: `${base}core`,
-    langPath: `${base}lang`,
-    logger: (m: { status: string; progress: number }) => {
-      if (m.status === 'recognizing text') {
-        onProgress?.('Reading your order…', 0.3 + 0.35 * (pass + m.progress));
-      } else if (pass === 0) {
-        onProgress?.('Getting the text reader ready…', 0.05 + 0.25 * (m.progress || 0));
-      }
-    },
-  });
-  try {
-    const first = (await worker.recognize(readable, {}, { blocks: true, text: true })).data as unknown as TesseractPage;
-    let lines = linesOf(first);
-    const columnLeft = findTextColumnLeft(lines, canvas.width);
-    if (columnLeft !== null) {
-      // Read the text column again on its own, so photo edges don't leak into the words.
-      pass = 1;
-      const left = Math.max(0, columnLeft - 10);
-      const second = (
-        await worker.recognize(
-          readable,
-          { rectangle: { left, top: 0, width: canvas.width - left, height: canvas.height } },
-          { blocks: true }
-        )
-      ).data as unknown as TesseractPage;
-      const columnLines = linesOf(second);
-      // A status label above a photo ("Returned" on Abercrombie) is left of the text column,
-      // so it's kept from the first read.
-      const statuses = lines.flatMap(splitSideBySide).filter((l) => l.bbox.x0 < left && isStatusLine(l.text));
-      if (columnLines.length) lines = [...columnLines, ...statuses];
-    }
+  let read: PageRead;
+  if (hasOwnText(pdfText)) {
+    // The PDF has its own text: exact, and no need to read the picture.
     onProgress?.('Finding each piece…', 0.95);
-    // A page saved as a PDF from a browser has its header and footer printed in the margins:
-    // print time and page title ("12/20/26, 7:40 PM  Member Orders. Nike.com"), then the link
-    // and page count. Reading the text column can cut the time off, leaving the title to
-    // join a name, so everything on those lines' rows is left out. Pages without them keep all.
-    const marks = linesOf(first).filter((l) => isPrintMark(l.text));
-    const head = marks.filter((l) => l.bbox.y1 < canvas.height * 0.08).reduce((y, l) => Math.max(y, l.bbox.y1), -1);
-    const foot = marks.filter((l) => l.bbox.y0 > canvas.height * 0.92).reduce((y, l) => Math.min(y, l.bbox.y0), Infinity);
-    if (head >= 0 || foot < Infinity) lines = lines.filter((l) => l.bbox.y0 > head + 2 && l.bbox.y1 < foot - 2);
-    const parsed = parseOrderLines(lines);
+    read = { width: canvas.width, height: canvas.height, lines: [], text: '', pdfText, pictures: knownPhotos };
+  } else {
+    read = await readPicture(canvas, onProgress);
+    read.pdfText = pdfText;
+    read.pictures = knownPhotos;
+  }
+  const page = readPageText(read);
+  const { lines, columnLeft } = page;
+  {
+    const parsed = page.items;
     // A page that is mostly an order summary has no text column by its lines; use the pieces' own.
     const photoColumn = columnLeft ?? itemColumnLeft(parsed, canvas.width);
     const regions = photoColumn !== null ? photoRegions(parsed, photoColumn, canvas.height) : [];
@@ -379,13 +355,48 @@ export async function readOrderScreenshot(
       found.forEach((f, k) => (out[f.i] = cropPhoto(canvas, areas[k], sharp)));
       return out;
     };
-    return {
-      items,
-      photosFor,
-      store: detectStore(first.text, parsed),
-      orderDate: findOrderDate(first.text),
-      text: first.text.trim(),
-    };
+    return { items, photosFor, lines, store: page.store, orderDate: page.orderDate, text: page.text };
+  }
+}
+
+/** Reads a page's picture with the text reader: the whole page, then its text column alone. */
+async function readPicture(canvas: HTMLCanvasElement, onProgress?: ProgressFn): Promise<PageRead> {
+  const readable = forReading(canvas);
+  const { createWorker } = await import('tesseract.js');
+  const base = ocrBase();
+  let pass = 0;
+  const worker = await createWorker('eng', 1, {
+    workerPath: `${base}worker.min.js`,
+    corePath: `${base}core`,
+    langPath: `${base}lang`,
+    logger: (m: { status: string; progress: number }) => {
+      if (m.status === 'recognizing text') {
+        onProgress?.('Reading your order…', 0.3 + 0.35 * (pass + m.progress));
+      } else if (pass === 0) {
+        onProgress?.('Getting the text reader ready…', 0.05 + 0.25 * (m.progress || 0));
+      }
+    },
+  });
+  try {
+    const first = (await worker.recognize(readable, {}, { blocks: true, text: true })).data as unknown as TesseractPage;
+    const lines = linesOf(first);
+    const read: PageRead = { width: canvas.width, height: canvas.height, lines, text: first.text };
+    const columnLeft = findTextColumnLeft(lines, canvas.width);
+    if (columnLeft !== null) {
+      // Read the text column again on its own, so photo edges don't leak into the words.
+      pass = 1;
+      const left = Math.max(0, columnLeft - 10);
+      const second = (
+        await worker.recognize(
+          readable,
+          { rectangle: { left, top: 0, width: canvas.width - left, height: canvas.height } },
+          { blocks: true }
+        )
+      ).data as unknown as TesseractPage;
+      read.column = { left, lines: linesOf(second) };
+    }
+    onProgress?.('Finding each piece…', 0.95);
+    return read;
   } finally {
     await worker.terminate();
   }

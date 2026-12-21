@@ -7,6 +7,17 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Order import shows every colour of a colourway ("White/Black/Neutral Grey/Fire Red" gives
+  White, then Black, Gray and Red), each removable, with a menu to add more.
+
+- Every piece's photo is saved exactly 3:4, the shape of every frame it's shown in, so no
+  screen has to fit it: plain backdrop is trimmed, or space is added in the photo's own edge
+  colours. Photos already in the closet are converted once, automatically.
+- Closet check: whenever pieces are added or synced, junk is cut off names on its own (a page
+  title, a size, a date), and a piece whose name, category or colour still looks off is
+  marked. A "Needs a look" filter lists them; the piece's details say what looks off, and
+  "Looks right" clears it.
+
 - Trainer, a new tab in Outfits: one outfit from your closet at a time, thumbs up or down (or
   the arrow keys). Each answer retrains your taste model on the device and Ideas re-rank
   straight away. It mostly asks about outfits the model is least sure of, where an answer
@@ -85,7 +96,24 @@ All notable changes to StylerBox are documented here. Format loosely follows
   them at a bigger size than it shows (about 30% more detail on Abercrombie and American Eagle
   orders).
 
+### Added
+
+- Order import checks its own work. Every piece is looked at beside its own lines and its
+  photo: a name holding a date, size, price, web address or order status; a category its name
+  contradicts; a colour its photo plainly contradicts; a size or price the order shows but that
+  wasn't read. With an AI key, a piece that fails is read again by AI from its own lines only,
+  and a fix is taken only if it passes and its words are in the order. Whatever still fails is
+  outlined in amber with "Check this", and "Looks right" clears it.
+- Order PDFs saved as text (American Eagle) are read from that text, exactly, instead of from
+  a picture of it.
+- Fixes made on the import screen (a name, a colour, a category) are remembered per store and
+  used on the next order, in backups and synced across devices.
+
 ### Fixed
+
+- Order screenshots whose text sits right beside the photo (Nike) no longer pick up scraps of
+  the photo's edge at the start of lines ("A Men's Shoes", "x y Size M7.5/W9"), which lost the
+  size and colourway and put junk in the name.
 
 - Photos that aren't 3:4 (square Nike and Abercrombie order photos) no longer leave beige
   bands above and below them in cards and the detail view. A photo now fills the frame when

@@ -115,7 +115,7 @@ export function StyleBoard({
   };
 
   const addFromDataUrl = async (dataUrl: string) => {
-    const { imageDataUrl, thumbnailDataUrl, fingerprint } = await dataUrlToProcessedImages(dataUrl);
+    const { imageDataUrl, thumbnailDataUrl, fingerprint } = await dataUrlToProcessedImages(dataUrl, { frame: false });
     const photo: InspirationPhoto = {
       id: generateId('inspo'),
       imageDataUrl,

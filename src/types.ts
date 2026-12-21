@@ -75,6 +75,8 @@ export interface WardrobeItem {
   /** The photo as it was taken, kept when the background has been removed so it can be put back. */
   originalImageDataUrl?: string;
   fingerprint: VisualFingerprint;
+  /** Problems from the closet check she said look right ("color:The photo looks blue"). */
+  lookedRight?: string[];
   favorite: boolean;
   wearCount: number;
   lastWornAt?: string;

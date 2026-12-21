@@ -41,6 +41,10 @@ so a new model needs a new file name.
 | `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (through `stores.ts`), store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
 | `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js), plus each page's links and, when its photos hold more detail than the page shows, a sharper copy that photos are cut from |
+| `orderRead.ts` | The text side of order import, with no pictures: printed PDF headers and footers dropped, a PDF's own text used when it has some (AE), the text column read on its own, then parsing |
+| `orderCheck.ts` | The import's own check of every piece (name junk, category vs name, colour vs photo, missing size or price), and which of AI's re-read fixes to take |
+| `closetCheck.ts` | The same checks on saved pieces: safe name repairs run on their own (App, with the photo tidy-up), the rest show as "Needs a look"; `lookedRight` on a piece keeps what she dismissed |
+| `importFixes.ts` | Her corrections on the import screen, remembered per store and reapplied; synced as kind `importFixes` |
 | `photoFinder.ts` | Finds the photos on any order page (photo-like areas, or a PDF's own picture spots) and pairs each piece with the one beside or above its text. Used first for every piece, store layout or not. |
 | `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
@@ -56,6 +60,8 @@ so a new model needs a new file name.
 - **Sync:** `stylerbox_sync_ledger_v1`
 - **Backup reminders:** `stylerbox_data_safety_v1`
 - **Weather:** `stylerbox_weather_v1`, `stylerbox_weather_cache_v1`, `stylerbox_weather_ideas_v1`
+- **Import fixes:** `stylerbox_import_fixes_v1` (synced as kind `importFixes`; older cloud projects need
+  `supabase/schema.sql` run again to accept it)
 - **Trips:** `stylerbox_trips_v1` (synced as kind `trips`; `onTripsChange` refreshes the Trips screen)
 - **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default)
 - **Store photos:** `stylerbox_store_photo_missed_v2` (lookups that found nothing, keyed `id|productCode|colorCode`;
@@ -65,8 +71,10 @@ so a new model needs a new file name.
 
 Each of these runs once, guarded by its key. To run one again, bump the key's version.
 
-- `stylerbox_photo_checked_v3`: trims photo edges once per `id@updatedAt`. This covers new,
-  synced and existing pieces.
+- `stylerbox_photo_checked_v4`: trims photo edges and makes every photo exactly 3:4
+  (`frameFor` in `photoFit.ts`) once per `id@updatedAt`. This covers new, synced and existing
+  pieces. Every piece photo is saved 3:4 by `dataUrlToProcessedImages`; only My Style board
+  photos pass `{ frame: false }`.
 - `stylerbox_store_photo_originals_dropped_v1`: dropped the originals kept from store-photo
   swaps. Swaps now replace the photo outright to save space. Background removal still keeps
   the original.

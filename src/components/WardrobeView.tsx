@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   FileText,
   Heart,
@@ -26,6 +27,7 @@ import {
 import { ClosetStatsView } from './ClosetStatsView';
 import type { StorePhotoResult } from '../lib/photoRepair';
 import { ItemPhoto } from './ItemPhoto';
+import { closetProblems } from '../lib/closetCheck';
 
 interface WardrobeViewProps {
   items: WardrobeItem[];
@@ -63,7 +65,7 @@ export function WardrobeView({
   const [search, setSearch] = useState('');
   const [reguessing, setReguessing] = useState(false);
   const needSeasons = useMemo(() => itemsNeedingSeasonGuess(items), [items]);
-  const [category, setCategory] = useState<Category | 'all' | 'favorites'>('all');
+  const [category, setCategory] = useState<Category | 'all' | 'favorites' | 'check'>('all');
   const [season, setSeason] = useState<Season | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('newest');
   const [view, setView] = useState<'pieces' | 'stats'>('pieces');
@@ -86,6 +88,9 @@ export function WardrobeView({
     [items]
   );
 
+  /** Pieces the closet check marks: "Needs a look". */
+  const needsLook = useMemo(() => new Set(items.filter((i) => closetProblems(i).length > 0).map((i) => i.id)), [items]);
+
   const favCount = useMemo(
     () => items.filter((i) => i.favorite).length,
     [items]
@@ -101,7 +106,8 @@ export function WardrobeView({
     return items
       .filter((item) => {
         if (category === 'favorites' && !item.favorite) return false;
-        if (category !== 'all' && category !== 'favorites' && item.category !== category) {
+        if (category === 'check' && !needsLook.has(item.id)) return false;
+        if (category !== 'all' && category !== 'favorites' && category !== 'check' && item.category !== category) {
           return false;
         }
         if (season !== 'all' && !item.seasons.includes(season)) return false;
@@ -118,7 +124,7 @@ export function WardrobeView({
         if (sort === 'leastWorn') return a.wearCount - b.wearCount;
         return b.createdAt.localeCompare(a.createdAt);
       });
-  }, [items, search, category, season, brand, sort]);
+  }, [items, search, category, season, brand, sort, needsLook]);
 
   return (
     <div>
@@ -345,6 +351,15 @@ export function WardrobeView({
         >
           <Heart size={13} /> Favorites ({favCount})
         </button>
+        {(needsLook.size > 0 || category === 'check') && (
+          <button
+            className={`pill pill-warn ${category === 'check' ? 'active' : ''}`}
+            onClick={() => setCategory('check')}
+            title="Pieces whose name, category or color looks off"
+          >
+            <AlertTriangle size={13} /> Needs a look ({needsLook.size})
+          </button>
+        )}
         {CATEGORIES.map((cat) => {
           const count = items.filter((i) => i.category === cat.id).length;
           return (
