@@ -85,6 +85,19 @@ All notable changes to StylerBox are documented here. Format loosely follows
   them at a bigger size than it shows (about 30% more detail on Abercrombie and American Eagle
   orders).
 
+### Added
+
+- Order import checks its own work. Every piece is looked at beside its own lines and its
+  photo: a name holding a date, size, price, web address or order status; a category its name
+  contradicts; a colour its photo plainly contradicts; a size or price the order shows but that
+  wasn't read. With an AI key, a piece that fails is read again by AI from its own lines only,
+  and a fix is taken only if it passes and its words are in the order. Whatever still fails is
+  outlined in amber with "Check this", and "Looks right" clears it.
+- Order PDFs saved as text (American Eagle) are read from that text, exactly, instead of from
+  a picture of it.
+- Fixes made on the import screen (a name, a colour, a category) are remembered per store and
+  used on the next order, in backups and synced across devices.
+
 ### Fixed
 
 - Order PDFs saved from a browser no longer put the page's title in a name ("Member Orders.

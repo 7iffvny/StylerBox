@@ -590,3 +590,33 @@ ${orderText.slice(0, 6000)}
   const parsed = extractJsonObject<{ pieces?: unknown }>(raw);
   return Array.isArray(parsed.pieces) ? parsed.pieces : [];
 }
+
+/**
+ * Re-reads ONE piece of an order whose first reading failed the import's own check. Sends
+ * only that piece's lines of text, what was read and what looked wrong; never a picture.
+ */
+export async function recheckOrderPieceWithAI(
+  pieceText: string,
+  read: Record<string, unknown>,
+  problems: string[],
+  settings: AppSettings
+): Promise<unknown> {
+  const prompt = `Below are the lines of ONE piece from an online clothing order, read with OCR (so there may be stray characters or lines from the page around it).
+An app read the piece as:
+${JSON.stringify(read)}
+These parts look wrong:
+${problems.map((p) => `- ${p}`).join('\n')}
+Read the lines again and return ONLY a JSON object for this one piece:
+{ "name": "the product name only, exactly as written: no dates, sizes, prices, colours, web addresses, store notices or stray characters",
+  "colorName": "colour as written, else omit",
+  "size": "size as written, else omit",
+  "price": number price paid for one, else omit,
+  "category": one of ${JSON.stringify(VALID_CATEGORIES)},
+  "subcategory": a short garment type like "Hat", "Jeans", "Hoodie", "Sneakers" }
+Use only words that are in the lines. Leave out anything you can't find.
+Lines:
+"""
+${pieceText.slice(0, 2000)}
+"""`;
+  return extractJsonObject<unknown>(await callVisionAI(settings, prompt, []));
+}

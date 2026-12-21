@@ -8,7 +8,7 @@
 -- Photos are kept in the "photos" bucket instead of in the row.
 create table if not exists public.wardrobe_records (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  kind text not null check (kind in ('items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips')),
+  kind text not null check (kind in ('items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips', 'importFixes')),
   id text not null check (char_length(id) between 1 and 200),
   -- The record without its photos. Null once the record is deleted.
   data jsonb,
@@ -24,10 +24,10 @@ create table if not exists public.wardrobe_records (
   primary key (user_id, kind, id)
 );
 
--- Projects set up before trips synced only allow the first five kinds: widen that.
+-- Projects set up before trips and import fixes synced allow fewer kinds: widen that.
 alter table public.wardrobe_records drop constraint if exists wardrobe_records_kind_check;
 alter table public.wardrobe_records add constraint wardrobe_records_kind_check
-  check (kind in ('items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips'));
+  check (kind in ('items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips', 'importFixes'));
 
 alter table public.wardrobe_records enable row level security;
 

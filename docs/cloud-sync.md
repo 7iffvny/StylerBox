@@ -8,7 +8,8 @@ you sign in on.
 - **Free:** the Supabase Free plan is enough (500 MB database, 1 GB file storage). No card needed.
 - **Private:** row-level security means only your account can read your closet. Photos go in a private bucket.
 - **Optional:** without it, StylerBox works exactly as before.
-- **Synced:** pieces with their photos, outfits, diary, My Style photos and saves, and trips.
+- **Synced:** pieces with their photos, outfits, diary, My Style photos and saves, trips, and the fixes you make
+  when importing an order (so a store's mistake fixed on one device is fixed on all of them).
 - **Not synced:** your AI keys and settings stay on each device.
 
 It takes about 10 minutes, once.
@@ -23,8 +24,9 @@ It takes about 10 minutes, once.
 
 1. In the project, open **SQL Editor → New query**.
 2. Paste everything from [`supabase/schema.sql`](../supabase/schema.sql) and press **Run**.
-   It's safe to run again later. If you set sync up before trips synced (December 2026),
-   run it once more so the table accepts trips; until then everything else still syncs.
+   It's safe to run again later. If you set sync up before trips or import fixes synced
+   (December 2026), run it once more so the table accepts them; until then everything else
+   still syncs.
 
 ## 3. Add yourself, and lock the door
 

@@ -1944,3 +1944,27 @@ img {
   border-radius: 999px;
   background: var(--accent);
 }
+
+/* The import's own check: a field that looks wrong, and what looked wrong. */
+.input.input-warn {
+  border-color: #D97706;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.18);
+}
+.order-checks {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #FEF3C7;
+  color: #92400E;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.order-checks > div {
+  flex: 1;
+}
+.order-checks .btn {
+  flex-shrink: 0;
+  color: #92400E;
+}

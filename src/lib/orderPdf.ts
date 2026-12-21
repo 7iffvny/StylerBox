@@ -1,4 +1,4 @@
-import type { Box } from './orderParse';
+import type { Box, OcrLine } from './orderParse';
 /**
  * Turns an order PDF (a receipt or order email saved as PDF) into one picture per page, so
  * each page goes through the same on-device reader as a screenshot: names, prices, photos
@@ -58,6 +58,12 @@ export interface PdfPages {
   sharp: Array<string | null>;
   /** Where each page's pictures are drawn, in its picture's pixels: the product photos are among them. */
   photos: Box[][];
+  /**
+   * Each page's own text, as lines in its picture's pixels. Exact where a store's page was
+   * saved as text (American Eagle); only the browser's header and footer where it was saved
+   * as a picture (Nike, Abercrombie).
+   */
+  text: OcrLine[][];
   /** Pages in the file, including any past MAX_PDF_PAGES that weren't read. */
   totalPages: number;
 }
@@ -92,6 +98,7 @@ export async function pdfToPageImages(
     const links: PageLink[][] = [];
     const sharp: Array<string | null> = [];
     const photos: Box[][] = [];
+    const text: OcrLine[][] = [];
     for (let n = 1; n <= count; n++) {
       const page = await doc.getPage(n);
       const base = page.getViewport({ scale: 1 });
@@ -105,11 +112,12 @@ export async function pdfToPageImages(
       const embedded = await embeddedPhotos(page, viewport.transform, pdfjs.OPS).catch(() => ({ scale: 1, boxes: [] }));
       const extra = embedded.scale;
       photos.push(embedded.boxes);
+      text.push(await pageTextLines(page, viewport).catch(() => []));
       sharp.push(extra > 1 ? await renderSharp(page, viewport.scale * extra).catch(() => null) : null);
       page.cleanup();
       onPage?.(n, count);
     }
-    return { pages, links, sharp, photos, totalPages: doc.numPages };
+    return { pages, links, sharp, photos, text, totalPages: doc.numPages };
   } finally {
     // Frees the document and stops its worker.
     await task.destroy();
@@ -261,4 +269,59 @@ async function renderSharp(page: RenderablePage, scale: number): Promise<string>
   await page.render({ canvas, viewport: viewport as never, background: '#FFFFFF' }).promise;
   // Only photos are cut from it, so a JPEG does, at a fraction of a PNG's memory.
   return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+/** A piece of a PDF page's text, as pdf.js gives it. */
+export interface TextPiece {
+  str: string;
+  /** [a, b, c, d, x, y]: where it's drawn, in PDF points (y up). */
+  transform: number[];
+  width: number;
+  height: number;
+  hasEOL?: boolean;
+}
+
+interface TextPage {
+  getTextContent(): Promise<{ items: unknown[] }>;
+}
+
+/** A page's own text as lines, in the drawn page's pixels. */
+async function pageTextLines(page: TextPage, viewport: ViewportLike): Promise<OcrLine[]> {
+  const { items } = await page.getTextContent();
+  return textLines(items.filter((i): i is TextPiece => typeof (i as TextPiece).str === 'string'), viewport);
+}
+
+/**
+ * Joins a PDF's text pieces into lines. Pieces on one baseline join with a space ("Style",
+ * ":", "0123-5570"), unless far apart, when they're two columns side by side.
+ */
+export function textLines(pieces: TextPiece[], viewport: ViewportLike): OcrLine[] {
+  const placed = pieces
+    .filter((p) => p.str.trim())
+    .map((p) => {
+      const [x0, base] = viewport.convertToViewportPoint(p.transform[4], p.transform[5]);
+      const [x1, top] = viewport.convertToViewportPoint(p.transform[4] + p.width, p.transform[5] + (p.height || Math.abs(p.transform[3])));
+      return { text: p.str.trim(), x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: Math.min(top, base), y1: Math.max(top, base) };
+    })
+    .sort((a, b) => a.y1 - b.y1 || a.x0 - b.x0);
+  const lines: Array<{ parts: typeof placed }> = [];
+  for (const p of placed) {
+    const h = p.y1 - p.y0 || 1;
+    const line = lines.find((l) => {
+      const last = l.parts[l.parts.length - 1];
+      return Math.abs(last.y1 - p.y1) < h * 0.5 && p.x0 - last.x1 < h * 2.5 && p.x0 >= last.x0;
+    });
+    if (line) line.parts.push(p);
+    else lines.push({ parts: [p] });
+  }
+  return lines.map(({ parts }) => ({
+    text: parts.map((p) => p.text).join(' ').replace(/\s+:/g, ':').replace(/\s+/g, ' '),
+    confidence: 100,
+    bbox: {
+      x0: Math.min(...parts.map((p) => p.x0)),
+      y0: Math.min(...parts.map((p) => p.y0)),
+      x1: Math.max(...parts.map((p) => p.x1)),
+      y1: Math.max(...parts.map((p) => p.y1)),
+    },
+  }));
 }

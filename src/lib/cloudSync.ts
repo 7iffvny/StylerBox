@@ -19,6 +19,7 @@ import {
 } from './db';
 import { withDataChangesMuted } from './dataEvents';
 import { loadTrips, removeTrip, upsertTrip } from './trips';
+import { loadImportFixes, removeImportFix, upsertImportFix, type ImportFix } from './importFixes';
 import {
   SYNC_KINDS,
   hashPhotos,
@@ -105,6 +106,16 @@ export const LOCAL_STORES: Record<SyncKind, LocalStore> = {
     },
     remove: async (id) => {
       removeTrip(id);
+    },
+  },
+  // Fixes she made on the import screen: localStorage too, like trips.
+  importFixes: {
+    getAll: async () => loadImportFixes() as unknown as SyncRecord[],
+    save: async (r) => {
+      upsertImportFix(r as unknown as ImportFix);
+    },
+    remove: async (id) => {
+      removeImportFix(id);
     },
   },
 };
