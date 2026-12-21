@@ -1975,3 +1975,31 @@ img {
   border-color: #FCD34D;
   color: #92400E;
 }
+
+/* The import's other colours: every colour of a colourway, each removable. */
+.order-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.order-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.order-color-chip button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.order-color-add {
+  width: auto;
+  min-width: 96px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}

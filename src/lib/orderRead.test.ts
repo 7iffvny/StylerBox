@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OcrLine } from './orderParse';
-import { hasOwnText, pieceText, readPageText, withoutPrintedMargins } from './orderRead';
+import { hasOwnText, pieceText, readPageText, withoutPhotoScraps, withoutPrintedMargins } from './orderRead';
 import { textLines, type TextPiece } from './orderPdf';
 
 const line = (text: string, y: number, x = 100, h = 20): OcrLine => ({
@@ -49,5 +49,35 @@ describe('textLines', () => {
     const lines = textLines([piece('Style', 50, 700, 24), piece(':', 75, 700, 3), piece('0123-5570', 80, 700, 45), piece('Order total', 400, 700, 50), piece('Color', 50, 685, 24), piece(':', 75, 685, 3), piece('Camper Green', 80, 685, 60)], viewport);
     expect(lines.map((l) => l.text)).toEqual(['Style: 0123-5570', 'Order total', 'Color: Camper Green']);
     expect(lines[0].bbox).toEqual({ x0: 100, y0: 180, x1: 250, y1: 200 });
+  });
+});
+
+describe('withoutPhotoScraps', () => {
+  // The lines her Air Jordan 4 order screenshot gave: the text column's read began inside the
+  // shoe photo, so the photo's edge came through as scraps before the real text.
+  const at = (text: string, x: number, y: number, confidence = 95): OcrLine => ({ text, confidence, bbox: { x0: x, y0: y, x1: x + 900, y1: y + 60 } });
+  const lines = [
+    at('Air Jordan 4 Retro', 1013, 1313, 96),
+    at('$210.00', 1015, 1401, 96),
+    at("A Men's Shoes", 581, 1505),
+    at('~ White/Black/Neutral Grey/Fire Red', 599, 1586, 89),
+    at('x y Size M7.5/W9', 602, 1688, 54),
+    at('“a : Style DH6927-161', 597, 1773, 56),
+  ];
+  it('cuts the scraps off, and the piece reads right', () => {
+    expect(withoutPhotoScraps(lines).map((l) => l.text)).toEqual([
+      'Air Jordan 4 Retro',
+      '$210.00',
+      "Men's Shoes",
+      'White/Black/Neutral Grey/Fire Red',
+      'Size M7.5/W9',
+      'Style DH6927-161',
+    ]);
+    const page = readPageText({ width: 2272, height: 2200, lines, text: '', column: { left: 428, lines } });
+    expect(page.items[0]).toMatchObject({ name: 'Air Jordan 4 Retro', size: 'M7.5/W9', price: 210, productCode: 'DH6927-161', colors: ['White', 'Black', 'Gray', 'Red'] });
+  });
+  it('leaves lines that start where the lines round them do', () => {
+    const aligned = [at('A Line Skirt', 100, 100), at('$40.00', 100, 170), at('Size S', 100, 240)];
+    expect(withoutPhotoScraps(aligned)).toEqual(aligned);
   });
 });

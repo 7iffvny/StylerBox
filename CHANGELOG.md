@@ -7,6 +7,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Order import shows every colour of a colourway ("White/Black/Neutral Grey/Fire Red" gives
+  White, then Black, Gray and Red), each removable, with a menu to add more.
+
 - Every piece's photo is saved exactly 3:4, the shape of every frame it's shown in, so no
   screen has to fit it: plain backdrop is trimmed, or space is added in the photo's own edge
   colours. Photos already in the closet are converted once, automatically.
@@ -107,6 +110,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   used on the next order, in backups and synced across devices.
 
 ### Fixed
+
+- Order screenshots whose text sits right beside the photo (Nike) no longer pick up scraps of
+  the photo's edge at the start of lines ("A Men's Shoes", "x y Size M7.5/W9"), which lost the
+  size and colourway and put junk in the name.
 
 - Photos that aren't 3:4 (square Nike and Abercrombie order photos) no longer leave beige
   bands above and below them in cards and the detail view. A photo now fills the frame when

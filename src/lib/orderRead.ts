@@ -67,7 +67,7 @@ export function readPageText(read: PageRead): PageText {
     // A status label above a photo ("Returned" on Abercrombie) is left of the text column,
     // so it's kept from the whole-page read.
     const statuses = read.lines.flatMap(splitSideBySide).filter((l) => l.bbox.x0 < read.column!.left && isStatusLine(l.text));
-    lines = [...read.column.lines, ...statuses];
+    lines = [...withoutPhotoScraps(read.column.lines), ...statuses];
   }
   lines = withoutPrintedMargins(lines, [...read.lines, ...(read.pdfText ?? [])], read.height);
   const items = parseOrderLines(lines);
@@ -107,4 +107,37 @@ export function pieceText(item: ParsedOrderItem, lines: OcrLine[]): string {
     .sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0)
     .map((l) => l.text)
     .join('\n');
+}
+
+/** A scrap the reader makes of a photo's edge: a mark, or one letter with marks round it. */
+const SCRAP = /^[^A-Za-z0-9$£€]*[A-Za-z]?[^A-Za-z0-9$£€]*$/;
+
+/**
+ * Cuts scraps of a photo's edge off the start of lines ("x y Size M7.5/W9", "~ White/Black",
+ * "A Men's Shoes"). A piece's lines start at one left edge; a line starting well left of the
+ * lines round it has picked up part of the photo beside it, and only its short scraps are cut,
+ * up to where the real text starts.
+ */
+export function withoutPhotoScraps(lines: OcrLine[]): OcrLine[] {
+  const solid = lines.filter((l) => (l.confidence ?? 100) >= 80);
+  /** Where the lines round this one start: the rightmost left edge at least two of them share. */
+  const edgeNear = (l: OcrLine): number | null => {
+    const h = l.bbox.y1 - l.bbox.y0 || 1;
+    const near = solid.filter((o) => o !== l && Math.abs(o.bbox.y0 - l.bbox.y0) <= h * 10).map((o) => o.bbox.x0);
+    const shared = near.filter((x) => near.filter((y) => Math.abs(x - y) <= h * 0.5).length >= 2);
+    return shared.length ? Math.max(...shared) : null;
+  };
+  return lines.map((l) => {
+    const h = l.bbox.y1 - l.bbox.y0 || 1;
+    const edge = edgeNear(l);
+    if (edge === null || l.bbox.x0 > edge - h * 0.6) return l;
+    const words = l.text.split(/\s+/);
+    let k = 0;
+    while (k < words.length - 1 && words[k].length <= 3 && SCRAP.test(words[k])) k++;
+    if (!k) return l;
+    // Where the kept text starts, by its share of the characters (the reader gives no word boxes).
+    const cut = words.slice(0, k).join(' ').length + 1;
+    const x0 = l.bbox.x0 + ((l.bbox.x1 - l.bbox.x0) * cut) / Math.max(1, l.text.length);
+    return { ...l, text: words.slice(k).join(' '), bbox: { ...l.bbox, x0: Math.max(x0, l.bbox.x0) } };
+  });
 }

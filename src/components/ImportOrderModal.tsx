@@ -871,27 +871,42 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                           </select>
                         </label>
                         {(row.category === 'shoes' || row.colors.length > 1) && (
-                          <label className="field">
-                            <span className="field-label">Second color</span>
-                            <select
-                              className="input"
-                              value={row.colors[1] ?? ''}
-                              onChange={(e) =>
-                                updateRow(row.key, {
-                                  colors: [row.colors[0], e.target.value]
-                                    .filter((c): c is string => Boolean(c))
-                                    .filter((c, i, all) => all.indexOf(c) === i),
-                                })
-                              }
-                            >
-                              <option value="">None</option>
-                              {NAMED_COLORS.map((c) => (
-                                <option key={c.name} value={c.name}>
-                                  {c.name}
-                                </option>
+                          <div className="field">
+                            <span className="field-label">Other colors</span>
+                            <div className="order-colors">
+                              {row.colors.slice(1).map((c) => (
+                                <span key={c} className="chip order-color-chip">
+                                  <span className="color-dot" style={{ background: getColorHexByName(c) }} />
+                                  {c}
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${c}`}
+                                    onClick={() => updateRow(row.key, { colors: row.colors.filter((x) => x !== c) })}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </span>
                               ))}
-                            </select>
-                          </label>
+                              <select
+                                className="input order-color-add"
+                                value=""
+                                aria-label="Add a color"
+                                onChange={(e) =>
+                                  e.target.value &&
+                                  updateRow(row.key, {
+                                    colors: [...row.colors, e.target.value].filter((c, i, all) => all.indexOf(c) === i),
+                                  })
+                                }
+                              >
+                                <option value="">{row.colors.length > 1 ? '+ Add' : 'None, + Add'}</option>
+                                {NAMED_COLORS.filter((c) => !row.colors.includes(c.name)).map((c) => (
+                                  <option key={c.name} value={c.name}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
                         )}
                         <label className="field">
                           <span className="field-label">Size</span>
