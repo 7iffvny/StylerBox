@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choosePhotoFit, edgeColor, needsWholeView } from './photoFit';
+import { choosePhotoFit, frameFor, edgeColor, needsWholeView } from './photoFit';
 
 describe('needsWholeView', () => {
   it('fills the frame with 3:4 store photos and shows other shapes whole', () => {
@@ -72,5 +72,47 @@ describe('choosePhotoFit', () => {
 
   it('leaves a 3:4 photo to fill the frame', () => {
     expect(choosePhotoFit(photo(48, 64, [0, 0, 1, 1]), 48, 64)).toEqual({ whole: false });
+  });
+});
+
+describe('frameFor: every saved photo comes out exactly 3:4, with no frame-colour bands', () => {
+  /** A w×h photo: a backdrop shading top to bottom, a block of colour from x0..x1, y0..y1 (fractions). */
+  const photo = (w: number, h: number, box: [number, number, number, number], color = [40, 90, 200]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const inside = x >= box[0] * w && x < box[2] * w && y >= box[1] * h && y < box[3] * h;
+        const shade = 200 + Math.round((y / h) * 20);
+        data.set([...(inside ? color : [shade, shade, shade]), 255], (y * w + x) * 4);
+      }
+    return data;
+  };
+  /** The saved photo's width / height under a plan. */
+  const savedRatio = (plan: ReturnType<typeof frameFor>, w: number, h: number) =>
+    plan.kind === 'keep' ? w / h : plan.kind === 'crop' ? (plan.wide ? (w * plan.keep) / h : w / (h * plan.keep)) : 3 / 4;
+
+  it.each([
+    ['a square Nike model shot (shorts off the bottom)', 64, 64, [0.3, 0.1, 0.7, 1]],
+    ['a near-square A&F tee', 64, 70, [0.25, 0.2, 0.75, 0.8]],
+    ['a wide cap', 64, 40, [0.02, 0.3, 0.98, 0.8]],
+    ['a hoodie whose sleeves reach the sides', 64, 66, [0, 0.1, 1, 0.9]],
+    ['a tall shoe-box shot', 40, 80, [0.1, 0.2, 0.9, 0.95]],
+    ['a store photo already 3:4', 48, 64, [0.2, 0.1, 0.8, 0.9]],
+  ] as const)('%s', (_, w, h, box) => {
+    const plan = frameFor(photo(w, h, [...box]), w, h);
+    expect(savedRatio(plan, w, h)).toBeCloseTo(3 / 4, 2);
+    // Space added round a photo is its own edge colour (here a grey of the backdrop, or the
+    // piece where it reaches the edge), never anything else.
+    if (plan.kind === 'pad') for (const c of plan.colors) expect(c).toMatch(/^rgb\((?:(2[0-2]\d), \1, \1|\d+, \d+, \d+)\)$/);
+    if (plan.kind === 'pad' && plan.plain.every(Boolean)) for (const c of plan.colors) expect(c).toMatch(/^rgb\((2[0-2]\d), \1, \1\)$/);
+  });
+
+  it('trims plain backdrop off a square model shot instead of adding space', () => {
+    expect(frameFor(photo(64, 64, [0.3, 0.1, 0.7, 1]), 64, 64)).toEqual({ kind: 'crop', wide: true, keep: 0.75 });
+  });
+
+  it("adds space in a wide cap's own edge colours, stretching the plain edges", () => {
+    const plan = frameFor(photo(64, 40, [0.02, 0.3, 0.98, 0.8]), 64, 40);
+    expect(plan).toMatchObject({ kind: 'pad', wide: true, plain: [true, true] });
   });
 });

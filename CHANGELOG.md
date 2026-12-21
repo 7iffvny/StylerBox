@@ -7,6 +7,14 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Every piece's photo is saved exactly 3:4, the shape of every frame it's shown in, so no
+  screen has to fit it: plain backdrop is trimmed, or space is added in the photo's own edge
+  colours. Photos already in the closet are converted once, automatically.
+- Closet check: whenever pieces are added or synced, junk is cut off names on its own (a page
+  title, a size, a date), and a piece whose name, category or colour still looks off is
+  marked. A "Needs a look" filter lists them; the piece's details say what looks off, and
+  "Looks right" clears it.
+
 - Trainer, a new tab in Outfits: one outfit from your closet at a time, thumbs up or down (or
   the arrow keys). Each answer retrains your taste model on the device and Ideas re-rank
   straight away. It mostly asks about outfits the model is least sure of, where an answer

@@ -40,7 +40,8 @@ const NAME_MONEY = /[$£€]\s?\d|\b\d{1,4}\.\d{2}\b/;
 const NAME_DETAILS = /\b(?:size|qty|quantity|style|colou?r|sku|item\s*(?:no|#|number))\s*[:#]|\bsize\s*[a-z]{0,2}\d|\bsize\s+(?:xxs|xs|s|m|l|xl|xxl)\b/i;
 const NAME_WEB = /\b[a-z0-9-]+\.(?:com|net|org|co|shop|store|us|uk|ca)\b|https?:\/\/|www\./i;
 const NAME_STATUS = /\b(?:arriv(?:es|ed|ing)|delivered|shipment|shipped|returned|refunded|cancell?ed|track(?:ing)?|order(?:ed)?|in transit)\b/i;
-const NAME_JUNK = /[|=~_{}[\]<>@#*^\\]/;
+// Not "|": Uniqlo's own names have one ("Open Collar Shirt | Short Sleeve").
+const NAME_JUNK = /[=~_{}[\]<>@#*^\\]|\|\s*\|/;
 /** A stand-in name, given when the real one wasn't read: "Item 0123-5570". */
 const STAND_IN = /^item\s+[\w-]+$/i;
 
@@ -114,8 +115,9 @@ export function photoClash(color: string, photo: Array<{ hex: string; weight: nu
     const apart = Math.min(Math.abs(seen.hue - piece.hue), 360 - Math.abs(seen.hue - piece.hue));
     if (piece.chroma < 0.12 || apart > 50) return name();
   }
+  // A light piece can't be a photo that's mostly near-black. (Not the other way round: a thin
+  // dark piece on a white store backdrop is mostly backdrop.)
   if (main.weight >= 0.5 && piece.light > 80 && seen.light < 25) return name();
-  if (main.weight >= 0.6 && piece.light < 25 && seen.light > 85) return name();
   return null;
 }
 

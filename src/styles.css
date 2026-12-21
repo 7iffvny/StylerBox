@@ -1968,3 +1968,10 @@ img {
   flex-shrink: 0;
   color: #92400E;
 }
+
+/* The closet check's filter: amber so it stands out from the categories. */
+.pill.pill-warn:not(.active) {
+  background: #FEF3C7;
+  border-color: #FCD34D;
+  color: #92400E;
+}

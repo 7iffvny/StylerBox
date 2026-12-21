@@ -34,6 +34,7 @@ describe('nameProblems: every name mistake an import has made', () => {
     'Premium Heavyweight 2.0 Tee',
     'AE 24/7 Relaxed Open-Hem Pant',
     "New York Yankees '47 Clean Up",
+    'Open Collar Shirt | Short Sleeve',
     'Nike Primary Fleece Dri-FIT UV Tapered Performance Pants',
   ])('passes %s', (name) => {
     expect(nameProblems(name)).toEqual([]);
@@ -62,6 +63,8 @@ describe('checkPiece', () => {
     ['Gray', '#DEDDD7', 0.89],
     ['Blue', '#4D515A', 0.64],
     ['Denim', '#2C3D55', 0.52],
+    // Uniqlo's black sweatpants on a white backdrop: the photo is mostly backdrop.
+    ['Black', '#E0E2E4', 0.685],
   ])("trusts the store's %s over a dark or muted photo (%s)", (color, hex, weight) => {
     expect(fields(piece({ name: 'AE Flex Lived-In Cargo Pant', category: 'bottoms', subcategory: 'Trousers', colors: [color] }), { photoColors: [{ hex, weight }] })).toEqual([]);
   });

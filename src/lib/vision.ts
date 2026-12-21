@@ -1,3 +1,4 @@
+import { FRAME_RATIO, frameFor, isFrameShaped, type FrameFor } from './photoFit';
 import type {
   DetectedAttributes,
   DominantColor,
@@ -289,20 +290,46 @@ export function photoTrimBox(img: HTMLImageElement): TrimBox | null {
   return { x, y, w: right - x, h: bottom - y };
 }
 
-export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
+export async function dataUrlToProcessedImages(
+  dataUrl: string,
+  /**
+   * Make it exactly 3:4, the shape of every frame a piece's photo is shown in, so no screen
+   * has to fit it (see frameFor). Off for photos that aren't of one piece (My Style boards).
+   */
+  { frame = true, trim = true }: { frame?: boolean; /** Trim plain borders first. */ trim?: boolean } = {}
+): Promise<{
   imageDataUrl: string;
   thumbnailDataUrl: string;
   fingerprint: VisualFingerprint;
 }> {
   const loaded = await loadImageElement(dataUrl);
-  const box = photoTrimBox(loaded);
-  const srcW = box ? box.w : loaded.naturalWidth || 400;
-  const srcH = box ? box.h : loaded.naturalHeight || 400;
+  const box = trim ? photoTrimBox(loaded) : null;
+  // The part of the picture that is the photo, once borders are trimmed.
+  let sx = box ? box.x : 0;
+  let sy = box ? box.y : 0;
+  let sw = box ? box.w : loaded.naturalWidth || 400;
+  let sh = box ? box.h : loaded.naturalHeight || 400;
+  const plan = frame ? planFrame(loaded, sx, sy, sw, sh) : ({ kind: 'keep' } as FrameFor);
+  if (plan.kind === 'crop') {
+    if (plan.wide) {
+      const w = sw * plan.keep;
+      sx += (sw - w) / 2;
+      sw = w;
+    } else {
+      const h = sh * plan.keep;
+      sy += (sh - h) / 2;
+      sh = h;
+    }
+  }
+  // The saved photo's shape: the photo itself, or the 3:4 frame it's padded out to.
+  const outW = plan.kind === 'pad' && !plan.wide ? sh * FRAME_RATIO : sw;
+  const outH = plan.kind === 'pad' && plan.wide ? sw / FRAME_RATIO : sh;
 
   const resize = (maxDim: number, quality: number) => {
-    const scale = Math.min(1, maxDim / Math.max(srcW, srcH, 1));
-    const w = Math.max(1, Math.round(srcW * scale));
-    const h = Math.max(1, Math.round(srcH * scale));
+    const scale = Math.min(1, maxDim / Math.max(outW, outH, 1));
+    const h = Math.max(1, Math.round(outH * scale));
+    // A framed photo is exactly 3:4 to the pixel.
+    const w = frame && plan.kind !== 'keep' ? Math.max(1, Math.round(h * FRAME_RATIO)) : Math.max(1, Math.round(outW * scale));
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -311,17 +338,57 @@ export async function dataUrlToProcessedImages(dataUrl: string): Promise<{
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
       ctx.imageSmoothingQuality = 'high';
-      if (box) ctx.drawImage(loaded, box.x, box.y, box.w, box.h, 0, 0, w, h);
-      else ctx.drawImage(loaded, 0, 0, w, h);
+      if (plan.kind === 'pad') {
+        // Where the photo sits in the frame, and the space either side of it.
+        const pw = plan.wide ? w : Math.round((sw / sh) * h);
+        const ph = plan.wide ? Math.round((sh / sw) * w) : h;
+        const px = Math.round((w - pw) / 2);
+        const py = Math.round((h - ph) / 2);
+        const sides: Array<[number, number, number, number, number, number, number, number]> = plan.wide
+          ? [
+              [sx, sy, sw, 1, 0, 0, w, py],
+              [sx, sy + sh - 1, sw, 1, 0, py + ph, w, h - py - ph],
+            ]
+          : [
+              [sx, sy, 1, sh, 0, 0, px, h],
+              [sx + sw - 1, sy, 1, sh, px + pw, 0, w - px - pw, h],
+            ];
+        sides.forEach((side, k) => {
+          if (plan.plain[k]) {
+            // A plain edge stretched outward: seamless, shading and all.
+            ctx.drawImage(loaded, ...side);
+          } else {
+            ctx.fillStyle = plan.colors[k];
+            ctx.fillRect(side[4], side[5], side[6], side[7]);
+          }
+        });
+        ctx.drawImage(loaded, sx, sy, sw, sh, px, py, pw, ph);
+      } else {
+        ctx.drawImage(loaded, sx, sy, sw, sh, 0, 0, w, h);
+      }
     }
     return canvas.toDataURL('image/jpeg', quality);
   };
 
   const imageDataUrl = resize(PHOTO_MAX, 0.88);
   const thumbnailDataUrl = resize(THUMB_MAX, 0.84);
-  const fingerprint = computeFingerprintFromImage(box ? await loadImageElement(imageDataUrl) : loaded);
+  const fingerprint = computeFingerprintFromImage(box || plan.kind !== 'keep' ? await loadImageElement(imageDataUrl) : loaded);
 
   return { imageDataUrl, thumbnailDataUrl, fingerprint };
+}
+
+/** How to make the photo part of a picture 3:4, read from a small copy of it. */
+function planFrame(img: HTMLImageElement, sx: number, sy: number, sw: number, sh: number): FrameFor {
+  if (isFrameShaped(sw, sh)) return { kind: 'keep' };
+  const w = 64;
+  const h = Math.max(8, Math.round((w * sh) / sw));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return { kind: 'keep' };
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  return frameFor(ctx.getImageData(0, 0, w, h).data, w, h);
 }
 
 /**

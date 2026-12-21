@@ -1,9 +1,10 @@
 // Fixes for photos already in the closet: trimming the white strips left around photos
-// cropped from order screenshots, and swapping small screenshot photos for the store's own
+// cropped from order screenshots, making every photo exactly 3:4, and swapping small screenshot photos for the store's own
 // sharp photo, found by the store list in stores.ts from the piece's codes or product link.
 import type { WardrobeItem } from '../types';
 import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './vision';
 import { linkPreviewLimitReached } from './linkImport';
+import { isFrameShaped } from './photoFit';
 import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLink } from './stores';
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
@@ -19,7 +20,8 @@ export function isStoreShaped(width: number, height: number, ratio = DEFAULT_RAT
   return width > 0 && height > 0 && Math.abs(width / height - ratio) <= 0.012;
 }
 
-const CHECKED_KEY = 'stylerbox_photo_checked_v3';
+// v4: every photo is also made exactly 3:4 (see frameFor), so each piece's photo is checked once more.
+const CHECKED_KEY = 'stylerbox_photo_checked_v4';
 const DROP_KEY = 'stylerbox_store_photo_originals_dropped_v1';
 
 /** "id@updatedAt" of photos already checked for borders, so each version is checked once. */
@@ -53,7 +55,7 @@ export async function tidyNewPhotos(
       keep.add(key);
       continue;
     }
-    const trimmed = await trimItemPhoto(item).catch(() => null);
+    const trimmed = await tidyItemPhoto(item).catch(() => null);
     if (trimmed) {
       await save(trimmed);
       fixed++;
@@ -75,7 +77,28 @@ function isStoredPhoto(url: string | undefined): url is string {
   return !!url && url.startsWith('data:image/') && !url.startsWith('data:image/svg');
 }
 
-/** The piece with plain borders trimmed off its photo, or null when there were none. */
+/**
+ * The piece with its photo tidied: plain borders trimmed off, and made exactly 3:4 so every
+ * screen shows it the same way. Null when it was already right.
+ */
+export async function tidyItemPhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
+  const trimmed = await trimItemPhoto(item);
+  if (trimmed) return trimmed;
+  if (!isStoredPhoto(item.imageDataUrl)) return null;
+  const img = await loadImageElement(item.imageDataUrl);
+  if (isFrameShaped(img.naturalWidth, img.naturalHeight)) return null;
+  // Not trimmed again: borders were already looked at above, and store photos are left whole.
+  const next = await dataUrlToProcessedImages(item.imageDataUrl, { trim: false });
+  return {
+    ...item,
+    imageDataUrl: next.imageDataUrl,
+    thumbnailDataUrl: next.thumbnailDataUrl,
+    fingerprint: next.fingerprint,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** The piece with plain borders trimmed off its photo (and made 3:4), or null when there were none. */
 export async function trimItemPhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
   if (!isStoredPhoto(item.imageDataUrl)) return null;
   const img = await loadImageElement(item.imageDataUrl);

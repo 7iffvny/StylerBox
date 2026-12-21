@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   CalendarCheck,
   ExternalLink,
   Heart,
@@ -27,6 +28,7 @@ import { formatProductCodes } from '../lib/productCodes';
 import { costPerWear } from '../lib/closetStats';
 import { formatMoney } from '../lib/money';
 import { ItemPhoto } from './ItemPhoto';
+import { closetProblems, problemKey } from '../lib/closetCheck';
 
 interface ItemDetailModalProps {
   item: WardrobeItem;
@@ -63,6 +65,7 @@ export function ItemDetailModal({
   onBuildOutfit,
   onUpdateItem,
 }: ItemDetailModalProps) {
+  const problems = closetProblems(item);
   useModalBehavior(onClose);
   const [cleaning, setCleaning] = useState(false);
   // The palette read from the photo as it is now, so pieces saved before the palette learned to
@@ -220,6 +223,29 @@ export function ItemDetailModal({
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
+                {problems.length > 0 && (
+                  <div className="order-checks" role="status" style={{ marginTop: 10 }}>
+                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <strong>Needs a look:</strong>{' '}
+                      {problems.map((p) => `${p.field === 'name' ? 'Name' : p.field === 'color' ? 'Color' : 'Category'}: ${p.message.charAt(0).toLowerCase()}${p.message.slice(1)}`).join('. ')}.
+                      {' '}Fix it with Edit Details.
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        onUpdateItem({
+                          ...item,
+                          lookedRight: [...(item.lookedRight ?? []), ...problems.map(problemKey)],
+                          updatedAt: new Date().toISOString(),
+                        })
+                      }
+                    >
+                      Looks right
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="row-wrap">
