@@ -87,6 +87,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Photos that aren't 3:4 (square Nike and Abercrombie order photos) no longer leave beige
+  bands above and below them in cards and the detail view. A photo now fills the frame when
+  that only trims plain backdrop, and is shown whole (a wide cap) only when filling would cut
+  the piece, always on its own edge colours, never the frame's.
+
 - Order PDFs saved from a browser no longer put the page's title in a name ("Member Orders.
   Nike.com Nike Sportswear Club T-Shirt"): the printed header and footer rows are left out,
   and a line with a web address is never part of a name.

@@ -45,3 +45,73 @@ export function edgeColor(data: ArrayLike<number>, w: number, h: number, wide: b
   }
   return `linear-gradient(to ${wide ? 'bottom' : 'right'}, ${css(a)} 50%, ${css(b)} 50%)`;
 }
+
+export type PhotoFit = { whole: false } | { whole: true; backdrop: string };
+
+/** Sum of channel differences between two colours. */
+const apart = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+
+/**
+ * How much of the photo's piece (anything not backdrop) filling the frame would cut off: the
+ * share of the strips trimmed away (the sides of a wide photo, the top and bottom of a tall
+ * one) that differ from the backdrop. The backdrop is the photo's most common border colour.
+ */
+export function trimmedSubject(data: ArrayLike<number>, w: number, h: number, frame = FRAME_RATIO): number {
+  const px = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  };
+  const border: number[][] = [];
+  for (let x = 0; x < w; x++) border.push(px(x, 0), px(x, h - 1));
+  for (let y = 0; y < h; y++) border.push(px(0, y), px(w - 1, y));
+  // The border colour most others are close to: a plain backdrop, even with a model's legs
+  // or a cap's brim running off one edge.
+  const backdrop = border.reduce(
+    (best, c) => {
+      const near = border.filter((d) => apart(c, d) < 30).length;
+      return near > best.near ? { c, near } : best;
+    },
+    { c: border[0], near: -1 }
+  ).c;
+  const wide = w / h > frame;
+  const cut = wide ? Math.floor((w - h * frame) / 2) : Math.floor((h - w / frame) / 2);
+  if (cut <= 0) return 0;
+  let subject = 0;
+  let total = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const inStrip = wide ? x < cut || x >= w - cut : y < cut || y >= h - cut;
+      if (!inStrip) continue;
+      total++;
+      if (apart(px(x, y), backdrop) > 60) subject++;
+    }
+  }
+  return total ? subject / total : 0;
+}
+
+/**
+ * How a photo sits in the 3:4 frame. A photo that isn't 3:4 fills the frame when that only
+ * trims backdrop (a square shot of a model on grey), and is shown whole only when filling
+ * would cut the piece itself (a wide cap). Shown whole, the gap is always the photo's own
+ * edge colour, never the frame's: the frame colour left beige bands round Nike photos.
+ */
+export function choosePhotoFit(data: ArrayLike<number>, w: number, h: number, frame = FRAME_RATIO): PhotoFit {
+  if (!needsWholeView(w, h, frame) || trimmedSubject(data, w, h, frame) <= 0.12) return { whole: false };
+  const wide = w / h > frame;
+  return { whole: true, backdrop: edgeColor(data, w, h, wide) ?? edgeMeans(data, w, h, wide) };
+}
+
+/** The two gap edges' average colours, as two halves: for edges that aren't one plain colour. */
+function edgeMeans(data: ArrayLike<number>, w: number, h: number, wide: boolean): string {
+  const mean = (first: boolean) => {
+    const sum = [0, 0, 0];
+    const n = wide ? w : h;
+    for (let k = 0; k < n; k++) {
+      const [x, y] = wide ? [k, first ? 0 : h - 1] : [first ? 0 : w - 1, k];
+      const i = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) sum[c] += data[i + c];
+    }
+    return `rgb(${sum.map((s) => Math.round(s / n)).join(', ')})`;
+  };
+  return `linear-gradient(to ${wide ? 'bottom' : 'right'}, ${mean(true)} 50%, ${mean(false)} 50%)`;
+}
