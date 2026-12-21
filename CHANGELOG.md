@@ -87,6 +87,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Order PDFs saved from a browser no longer put the page's title in a name ("Member Orders.
+  Nike.com Nike Sportswear Club T-Shirt"): the printed header and footer rows are left out,
+  and a line with a web address is never part of a name.
+- A clothing colourway's colour comes from its first part only ("Game Royal/White" is Blue,
+  not White); when that part isn't a colour the app knows, the photo decides.
+
 - Clothes take only the main colour of a store colourway: "Black/Sail/Sail" is a black tee
   with a cream print, not a black-and-cream tee. Shoes keep every colour.
 

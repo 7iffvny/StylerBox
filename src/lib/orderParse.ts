@@ -239,7 +239,7 @@ const STORE_COLOR_WORDS: Array<[RegExp, string]> = [
   [/\b(?:sand|oat(?:meal)?|stone|taupe|mushroom|latte)\b/, 'Beige'],
   [/\b(?:ivory|ecru|bone|natural|vanilla|sail|coconut milk|summit white|phantom)\b/, 'Cream'],
   [/\b(?:moss|army|forest|hunter|pine|camper|alligator|sequoia|oil green|grape leaf|leaf)\b/, 'Green'],
-  [/\b(?:aegean|ocean|lagoon|cobalt|azure|marina)\b/, 'Blue'],
+  [/\b(?:aegean|ocean|lagoon|cobalt|azure|marina|royal)\b/, 'Blue'],
   [/\b(?:heather|ash|slate|pewter)\b/, 'Gray'],
   [/\b(?:jet|onyx|ink)\b/, 'Black'],
 ];
@@ -268,8 +268,10 @@ export function colorsFromStoreName(name: string): string[] {
  */
 export function colorsForPiece(colorName: string | undefined, category: Category): string[] {
   if (!colorName) return [];
-  const colors = colorsFromStoreName(colorName);
-  return category !== 'shoes' && colorName.includes('/') ? colors.slice(0, 1) : colors;
+  if (category === 'shoes' || !colorName.includes('/')) return colorsFromStoreName(colorName);
+  // The main colour is the first part. When it isn't one we know ("Game Royal" before
+  // there was a rule for it), the photo decides, rather than taking the trim's "White".
+  return colorsFromStoreName(colorName.split('/')[0]).slice(0, 1);
 }
 
 /** "69 NAVY" → code 69, name NAVY. "Heather Grey" → just a name. */
@@ -370,9 +372,12 @@ function isButtonOnly(text: string): boolean {
   return new RegExp(BUTTON_TEXT.source, 'i').test(text) && !stripButtonText(text);
 }
 
+/** A web address or page title with one ("Member Orders. Nike.com"): never part of a name. */
+const WEB_ADDRESS = /\b[a-z0-9-]+\.(?:com|net|org|co|shop|store|us|uk|ca)\b|https?:\/\/|www\./i;
+
 function isNameLike(text: string): boolean {
   const letters = stripButtonText(text).replace(/[^a-z]/gi, '');
-  return letters.length >= 3 && !SKIP.test(text) && !DATE.test(text) && !BREADCRUMB.test(text);
+  return letters.length >= 3 && !SKIP.test(text) && !DATE.test(text) && !BREADCRUMB.test(text) && !WEB_ADDRESS.test(text);
 }
 
 function union(a: Box, b: Box): Box {

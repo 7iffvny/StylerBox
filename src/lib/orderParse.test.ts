@@ -956,6 +956,27 @@ describe('Nike order layout', () => {
     expect(colorsForPiece('Green Olive', 'bottoms')).toEqual(['Olive', 'Green']);
   });
 
+  it('takes the first part of a clothing colourway, or leaves it to the photo', () => {
+    expect(colorsForPiece('Game Royal/White', 'tops')).toEqual(['Blue']);
+    expect(colorsForPiece('University Red/White', 'tops')).toEqual(['Red']);
+    expect(colorsForPiece('Mystery Hue/White', 'tops')).toEqual([]);
+  });
+
+  it("keeps a printed page's title out of names", () => {
+    const at = (text: string, y: number) => ({ text, confidence: 92, bbox: { x0: 392, y0: y, x1: 900, y1: y + 30 } });
+    const [item] = parseOrderLines([
+      at('Member Orders. Nike.com', 44),
+      at('Nike Sportswear Club', 250),
+      at('$18.97 $32-00', 290),
+      at("Men's T-Shirt", 330),
+      at('University Red/White', 370),
+      at('Size XS', 410),
+      at('Style AR4997-657', 450),
+    ]);
+    expect(item.name).toBe('Nike Sportswear Club T-Shirt');
+    expect(item.colors).toEqual(['Red']);
+  });
+
   it('knows a colourway line from a name', () => {
     expect(isColourwayLine('Aegean Storm/Aegean Storm')).toBe(true);
     expect(isColourwayLine('Alligator/Black')).toBe(true);

@@ -5,6 +5,7 @@ import {
   findOrderDate,
   findTextColumnLeft,
   findNameLines,
+  isPrintMark,
   itemColumnLeft,
   removeThinLines,
   trimRunOnLines,
@@ -279,7 +280,10 @@ export async function readOrderScreenshot(
   dataUrl: string,
   onProgress?: ProgressFn,
   sharpDataUrl?: string | null,
-  /** Where a PDF page draws its pictures, when it's a PDF; a screenshot's are looked for. */
+  /**
+   * Where a PDF page draws its pictures, when it's a PDF (even an empty list); undefined for a
+   * screenshot, whose photos are looked for.
+   */
   knownPhotos?: Box[]
 ): Promise<ReadOrderResult> {
   onProgress?.('Getting the text reader ready…', 0.05);
@@ -324,6 +328,14 @@ export async function readOrderScreenshot(
       if (columnLines.length) lines = [...columnLines, ...statuses];
     }
     onProgress?.('Finding each piece…', 0.95);
+    // A page saved as a PDF from a browser has its header and footer printed in the margins:
+    // print time and page title ("12/20/26, 7:40 PM  Member Orders. Nike.com"), then the link
+    // and page count. Reading the text column can cut the time off, leaving the title to
+    // join a name, so everything on those lines' rows is left out. Pages without them keep all.
+    const marks = linesOf(first).filter((l) => isPrintMark(l.text));
+    const head = marks.filter((l) => l.bbox.y1 < canvas.height * 0.08).reduce((y, l) => Math.max(y, l.bbox.y1), -1);
+    const foot = marks.filter((l) => l.bbox.y0 > canvas.height * 0.92).reduce((y, l) => Math.min(y, l.bbox.y0), Infinity);
+    if (head >= 0 || foot < Infinity) lines = lines.filter((l) => l.bbox.y0 > head + 2 && l.bbox.y1 < foot - 2);
     const parsed = parseOrderLines(lines);
     // A page that is mostly an order summary has no text column by its lines; use the pieces' own.
     const photoColumn = columnLeft ?? itemColumnLeft(parsed, canvas.width);

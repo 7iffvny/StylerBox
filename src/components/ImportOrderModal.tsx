@@ -193,14 +193,15 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const pageLinks: PageLink[][] = [];
     // Each PDF page drawn bigger when its photos hold more detail, to cut the photos from.
     const sharpPages: Array<string | null> = [];
-    const pagePhotos: Box[][] = [];
+    // Where each PDF page draws its pictures; undefined for a screenshot.
+    const pagePhotos: Array<Box[] | undefined> = [];
     const notes: string[] = [];
     for (const file of files) {
       if (!isPdfFile(file)) {
         pages.push(await blobToDataUrl(file));
         pageLinks.push([]);
         sharpPages.push(null);
-        pagePhotos.push([]);
+        pagePhotos.push(undefined);
         continue;
       }
       setProgress({ label: 'Opening the PDF…', fraction: 0.02 });
