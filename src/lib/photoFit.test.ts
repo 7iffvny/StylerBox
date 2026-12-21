@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeColor, needsWholeView } from './photoFit';
+import { choosePhotoFit, edgeColor, needsWholeView } from './photoFit';
 
 describe('needsWholeView', () => {
   it('fills the frame with 3:4 store photos and shows other shapes whole', () => {
@@ -42,5 +42,35 @@ describe('edgeColor', () => {
     expect(edgeColor(data, 40, 40, true)).toBeNull();
     // The sides are still plain, which is what a tall photo would use.
     expect(edgeColor(data, 40, 40, false)).toBe('rgb(242, 242, 234)');
+  });
+});
+
+describe('choosePhotoFit', () => {
+  /** A w×h photo on a grey backdrop with a coloured block from x0..x1, y0..y1 (fractions). */
+  const photo = (w: number, h: number, box: [number, number, number, number], color = [40, 90, 200]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const inside = x >= box[0] * w && x < box[2] * w && y >= box[1] * h && y < box[3] * h;
+        data.set([...(inside ? color : [214, 214, 214]), 255], (y * w + x) * 4);
+      }
+    return data;
+  };
+
+  it("fills the frame with a square model shot whose sides are only backdrop (Nike's tank, shorts running off the bottom)", () => {
+    expect(choosePhotoFit(photo(64, 64, [0.3, 0.1, 0.7, 1]), 64, 64)).toEqual({ whole: false });
+  });
+
+  it('shows a wide cap whole, on its own backdrop colour', () => {
+    expect(choosePhotoFit(photo(64, 40, [0.02, 0.3, 0.98, 0.8]), 64, 40)).toEqual({ whole: true, backdrop: 'rgb(214, 214, 214)' });
+  });
+
+  it("never leaves the frame's colour showing: busy edges still get the photo's own colours", () => {
+    const fit = choosePhotoFit(photo(64, 64, [0, 0.5, 1, 1]), 64, 64);
+    expect(fit.whole && fit.backdrop).toMatch(/linear-gradient.*rgb\(214, 214, 214\).*rgb\(40, 90, 200\)/);
+  });
+
+  it('leaves a 3:4 photo to fill the frame', () => {
+    expect(choosePhotoFit(photo(48, 64, [0, 0, 1, 1]), 48, 64)).toEqual({ whole: false });
   });
 });
