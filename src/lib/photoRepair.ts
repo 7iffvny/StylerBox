@@ -15,6 +15,15 @@ export function storeRatio(item: WardrobeItem): number {
   return (storeFor(item.brand) ?? storeForLink(item.purchaseUrl))?.ratio ?? DEFAULT_RATIO;
 }
 
+/**
+ * True when the piece's photo is the store's own: marked so when it was swapped in, or (for
+ * photos swapped in before that) still in the store photo's own shape.
+ */
+export function isStorePhoto(item: WardrobeItem, img: { naturalWidth: number; naturalHeight: number }): boolean {
+  if (item.photoSource === 'store') return true;
+  return canFetchStorePhoto(item) && isStoreShaped(img.naturalWidth, img.naturalHeight, storeRatio(item));
+}
+
 /** True when a photo has the store photo's shape (3:4 unless given), give or take a pixel or two. */
 export function isStoreShaped(width: number, height: number, ratio = DEFAULT_RATIO): boolean {
   return width > 0 && height > 0 && Math.abs(width / height - ratio) <= 0.012;
@@ -104,7 +113,7 @@ export async function trimItemPhoto(item: WardrobeItem): Promise<WardrobeItem | 
   const img = await loadImageElement(item.imageDataUrl);
   // A whole store photo has no page border to trim. Older trims cut into the light backdrop
   // of these and shaved strips off the garment, so leave them alone.
-  if (canFetchStorePhoto(item) && isStoreShaped(img.naturalWidth, img.naturalHeight, storeRatio(item))) return null;
+  if (isStorePhoto(item, img)) return null;
   if (!photoTrimBox(img)) return null;
   const next = await dataUrlToProcessedImages(item.imageDataUrl);
   return {
@@ -206,8 +215,11 @@ export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<Wardr
     if (!canFetchStorePhoto(item) || !isStoredPhoto(item.imageDataUrl) || storePhotoMissed(item)) continue;
     try {
       const img = await loadImageElement(item.imageDataUrl);
+      // Every photo is saved 3:4 now, whatever the store's own shape, so shape can't tell a
+      // store photo from a crop: a piece is offered one only while it has a small photo and
+      // isn't marked as having the store's already.
       const small = Math.max(img.naturalWidth, img.naturalHeight) < SMALL_PHOTO_PX;
-      if (small || !isStoreShaped(img.naturalWidth, img.naturalHeight, storeRatio(item))) out.push(item);
+      if (small && item.photoSource !== 'store') out.push(item);
     } catch {
       // A photo that won't load can't be judged; leave it.
     }
@@ -223,12 +235,14 @@ export async function fetchStorePhoto(item: WardrobeItem): Promise<WardrobeItem 
   if (!canFetchStorePhoto(item)) return null;
   const photo = await findStorePhoto(item);
   if (!photo) return null;
-  const next = await dataUrlToProcessedImages(photo);
+  // A store photo is whole: trimming cut into its light backdrop and shaved the garment.
+  const next = await dataUrlToProcessedImages(photo, { trim: false });
   return {
     ...item,
     imageDataUrl: next.imageDataUrl,
     thumbnailDataUrl: next.thumbnailDataUrl,
     fingerprint: next.fingerprint,
+    photoSource: 'store',
     originalImageDataUrl: undefined,
     updatedAt: new Date().toISOString(),
   };

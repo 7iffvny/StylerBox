@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeItem } from '../test/factories';
+import type { WardrobeItem } from '../types';
 
 // jsdom can't decode photos, so each test says what size the photo is and where the edge
 // trim would cut.
@@ -14,7 +15,7 @@ vi.mock('./vision', () => ({
   }),
 }));
 
-const { canFetchStorePhoto, findSmallStorePhotos, isStoreShaped, trimItemPhoto } = await import('./photoRepair');
+const { canFetchStorePhoto, findSmallStorePhotos, isStorePhoto, isStoreShaped, trimItemPhoto } = await import('./photoRepair');
 
 const uniqlo = (overrides = {}) =>
   makeItem({
@@ -81,10 +82,10 @@ describe('trimItemPhoto', () => {
 });
 
 describe('findSmallStorePhotos', () => {
-  it('offers photos that had a strip cut off, not just small ones', async () => {
+  it("doesn't offer a big photo again just for its shape: every photo is saved 3:4 now", async () => {
     photo.width = 914;
     photo.height = 1333;
-    expect(await findSmallStorePhotos([uniqlo()])).toHaveLength(1);
+    expect(await findSmallStorePhotos([uniqlo()])).toHaveLength(0);
   });
 
   it('leaves big, whole store photos alone', async () => {
@@ -141,6 +142,17 @@ describe('Abercrombie store photos', () => {
     expect(await findSmallStorePhotos([anf()])).toHaveLength(1);
   });
 
+  it('never offers a store photo again once swapped in, though it was saved 3:4 (41 offered after every refresh)', async () => {
+    photo.width = 1050;
+    photo.height = 1400;
+    expect(await findSmallStorePhotos([anf({ photoSource: 'store' })])).toHaveLength(0);
+    photo.width = 525;
+    photo.height = 700;
+    photo.trimBox = { x: 10, y: 10, w: 500, h: 680 };
+    expect(await findSmallStorePhotos([anf({ photoSource: 'store' })])).toHaveLength(0);
+    expect(await trimItemPhoto(anf({ photoSource: 'store' }))).toBeNull();
+  });
+
   it("leaves its whole 4:5 store photo alone, and doesn't trim its grey backdrop", async () => {
     photo.width = 1000;
     photo.height = 1250;
@@ -150,3 +162,17 @@ describe('Abercrombie store photos', () => {
   });
 });
 
+
+describe('isStorePhoto', () => {
+  // An Abercrombie piece: its store photos are 4:5, but every photo is saved 3:4 now.
+  const anf = { brand: 'Abercrombie & Fitch', storeImageId: 'KIC_125-6294-00426-900' } as WardrobeItem;
+  it("knows a swapped-in store photo by its mark, though it's 3:4 and the store's are 4:5", () => {
+    expect(isStorePhoto({ ...anf, photoSource: 'store' }, { naturalWidth: 1050, naturalHeight: 1400 })).toBe(true);
+  });
+  it('still knows one swapped in before the mark, by its 4:5 shape', () => {
+    expect(isStorePhoto(anf, { naturalWidth: 1120, naturalHeight: 1400 })).toBe(true);
+  });
+  it('treats a 3:4 photo with no mark as not the store photo', () => {
+    expect(isStorePhoto(anf, { naturalWidth: 300, naturalHeight: 400 })).toBe(false);
+  });
+});

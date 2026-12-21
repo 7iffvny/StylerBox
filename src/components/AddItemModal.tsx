@@ -483,6 +483,8 @@ export function AddItemModal({
       imageDataUrl: finalImage,
       thumbnailDataUrl: thumbnailDataUrl || finalImage,
       originalImageDataUrl: imageDataUrl && originalImage ? originalImage : undefined,
+      // Still the store's own photo, unless a new one was picked.
+      photoSource: editItem && finalImage === editItem.imageDataUrl ? editItem.photoSource : undefined,
       fingerprint: fingerprint || {
         dominantColors: [{ hex: primaryHex, weight: 1 }],
         colorHistogram: Array.from({ length: 48 }, () => 0),
@@ -492,6 +494,9 @@ export function AddItemModal({
         saturation: 0.1,
         edgeDensity: 0.1,
       },
+      // Kept from the piece being edited: the form has no field for these.
+      storeImageId: editItem?.storeImageId,
+      lookedRight: editItem?.lookedRight,
       favorite: editItem?.favorite ?? false,
       wearCount: editItem?.wearCount ?? 0,
       lastWornAt: editItem?.lastWornAt,

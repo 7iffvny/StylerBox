@@ -216,7 +216,7 @@ export function WardrobeView({
               ) : (
                 <>
                   {smallStorePhotos.length === 1 ? '1 piece has' : `${smallStorePhotos.length} pieces have`} a
-                  small, blurry or cut-off photo. Swap in the store's own sharp photo. It replaces
+                  small, blurry photo. Swap in the store's own sharp photo. It replaces
                   the old photo to save space.
                 </>
               )}

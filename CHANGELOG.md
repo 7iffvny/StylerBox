@@ -111,6 +111,14 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- "Get sharp photos" no longer offers the same pieces again after every refresh. Photos are
+  saved 3:4 now, so an Abercrombie or American Eagle store photo never had its store's own
+  shape and was always taken for a crop. A swapped-in store photo is now marked as the
+  store's, and only small photos are offered. Store photos are no longer trimmed when
+  swapped in.
+- Editing a piece's details no longer drops its saved store photo id (which Abercrombie
+  photos need) or the problems marked as looking right.
+
 - Order screenshots whose text sits right beside the photo (Nike) no longer pick up scraps of
   the photo's edge at the start of lines ("A Men's Shoes", "x y Size M7.5/W9"), which lost the
   size and colourway and put junk in the name.
