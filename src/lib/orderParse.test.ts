@@ -3,6 +3,7 @@ import {
   cleanName,
   colorsFromStoreName,
   detectStore,
+  storeFromAddress,
   isDateOnlyLine,
   itemColumnLeft,
   removeThinLines,
@@ -383,6 +384,27 @@ describe('detectStore', () => {
     expect(detectStore('Your UNIQLO order', [])).toBe('Uniqlo');
     expect(detectStore('', parseOrderLines(uniqloOrder))).toBe('Uniqlo');
     expect(detectStore('Thanks for shopping', [])).toBeUndefined();
+  });
+
+  it("names Nike from a saved order page's printed address and title (it isn't on the list by name)", () => {
+    const page = ['12/20/26, 9:12 PM', 'Member Orders. Nike.com', 'Nike Swoosh', 'https://www.nike.com/orders/sales/X/', '2/5'];
+    expect(detectStore(page.join('\n'), [])).toBe('Nike');
+    expect(detectStore('Member Orders. Nike.com', [])).toBe('Nike');
+    // A screenshot has no address, but Nike's style codes are its own.
+    expect(detectStore('Air Jordan 4 Retro', [{ name: 'Air Jordan 4 Retro', productCode: 'DH6927-161' } as never])).toBe('Nike');
+  });
+});
+
+describe('storeFromAddress', () => {
+  it('names any store from the address a browser prints on a saved page', () => {
+    expect(storeFromAddress('https://www.everlane.com/account/orders/1')).toBe('Everlane');
+    expect(storeFromAddress('https://www.abercrombie.com/shop/OrderDetail')).toBe('Abercrombie & Fitch');
+    expect(storeFromAddress('https://www.ae.com/us/en/myaccount/orders')).toBe('American Eagle');
+    expect(storeFromAddress('https://shop.example.co.uk/orders')).toBe('Example');
+  });
+  it("doesn't take a payment, mail or cashback site for the store", () => {
+    expect(storeFromAddress('Get 4% Cash Back\nswagbucks.com\nhttps://mail.google.com/mail/u/0/')).toBeUndefined();
+    expect(storeFromAddress('Questions? help@nike.com')).toBeUndefined();
   });
 });
 

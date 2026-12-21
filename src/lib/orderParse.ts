@@ -799,7 +799,43 @@ const KNOWN_STORES: Array<[RegExp, string]> = [
   [/\baerie\b/, 'Aerie'],
   [/abercrombie/, 'Abercrombie & Fitch'],
   [/hollister/, 'Hollister'],
+  [/nike\.com/, 'Nike'],
+  [/\bae\.com\b/, 'American Eagle'],
 ];
+
+/** Sites that show up on order pages but aren't the store: payments, mail, extensions. */
+const NOT_A_STORE = /^(?:swagbucks|rakuten|honey|capitaloneshopping|paypal|klarna|afterpay|affirm|shopify|shop|google|gmail|mail|outlook|live|yahoo|icloud|apple|microsoft|bing|facebook|instagram|tiktok|pinterest|youtube|ups|usps|fedex|dhl|narvar|aftership|route|bit|t)$/;
+
+/**
+ * The store from the page's own address, which a browser prints at the foot of every page
+ * it saves ("https://www.nike.com/orders/…"), or from a "Nike.com"-style page title. This
+ * names any store, listed or not.
+ */
+export function storeFromAddress(allText: string): string | undefined {
+  const lines = allText.split(/\r?\n/).map((l) => l.trim());
+  const site = (host: string) => {
+    const parts = host.toLowerCase().replace(/^www\d?\./, '').split('.');
+    // "nike.com", "store.example.co.uk": the name is the part before the ending.
+    const name = parts.length > 2 && /^(?:co|com)$/.test(parts[parts.length - 2]) ? parts[parts.length - 3] : parts[parts.length - 2];
+    return name && !NOT_A_STORE.test(name) ? name : undefined;
+  };
+  const named = (name: string) => {
+    for (const [re, store] of KNOWN_STORES) if (re.test(name) || re.test(`${name}.com`)) return store;
+    return name.length <= 3 ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1);
+  };
+  // The page's own address first: it's the store's, where a title could name anything.
+  for (const l of lines) {
+    const m = /^https?:\/\/([a-z0-9.-]+\.[a-z]{2,})(?:[/:?#]|\s|$)/i.exec(l);
+    const name = m && site(m[1]);
+    if (name) return named(name);
+  }
+  for (const l of lines) {
+    const m = /\b([a-z0-9-]+)\.(?:com|co\.uk|ca|com\.au|store|shop)\b/i.exec(l);
+    const name = m && !/@/.test(l) && site(`${m[1]}.com`);
+    if (name) return named(name);
+  }
+  return undefined;
+}
 
 /** The date and time a browser stamps on a printed page: "12/19/26, 9:41 PM". */
 const PRINT_STAMP = /^\s*\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?(?=\s|$)/i;
@@ -831,7 +867,10 @@ export function detectStore(allText: string, items: ParsedOrderItem[]): string |
     items.length > 0 &&
     items.every((i) => /^\d{6}$/.test(i.productCode ?? '')) &&
     items.some((i) => /^\d{2}$/.test(i.colorCode ?? ''));
-  return uniqloLike ? 'Uniqlo' : undefined;
+  if (uniqloLike) return 'Uniqlo';
+  // Nike's style codes ("Style DH6927-161") on a screenshot, which has no address printed on it.
+  if (items.length > 0 && items.every((i) => /^[A-Z]{2}\d{4}-\d{3}$/.test(i.productCode ?? ''))) return 'Nike';
+  return storeFromAddress(allText);
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];

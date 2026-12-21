@@ -111,6 +111,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Order import names the store from the web address a browser prints on a saved order page
+  ("https://www.nike.com/…"), so any store is found, listed or not. Nike was missing from
+  the list. A Nike screenshot is known by its style codes.
+
 - Order import: a browser extension's pop-up printed over an order page (a cashback
   "Special Terms" box) no longer ends up in a piece's name, and no longer stops the order
   date on the first page from being read.
