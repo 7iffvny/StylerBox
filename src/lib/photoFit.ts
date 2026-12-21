@@ -153,11 +153,135 @@ export function frameFor(data: ArrayLike<number>, w: number, h: number, frame = 
       const i = (y * w + x) * 4;
       px.push([data[i], data[i + 1], data[i + 2]]);
     }
-    const mean = [0, 1, 2].map((c) => px.reduce((t, p) => t + p[c], 0) / px.length);
+    const meanOf = (ps: number[][]) => [0, 1, 2].map((c) => ps.reduce((t, p) => t + p[c], 0) / ps.length);
+    const mean = meanOf(px);
     const spread = Math.sqrt(px.reduce((t, p) => t + p.reduce((u, v, c) => u + (v - mean[c]) ** 2, 0), 0) / (px.length * 3));
-    return { plain: spread <= 14, color: `rgb(${mean.map(Math.round).join(', ')})` };
+    // Where the piece reaches the edge (sleeves), the edge's average mixes the garment into
+    // the backdrop, and the band filled with it doesn't match. The backdrop is what the edge
+    // shows at its start (the photo's top or left corner, clear of the piece in a studio
+    // shot): fill with the edge pixels that match that.
+    const corner = meanOf(px.slice(0, Math.max(2, Math.round(px.length * 0.04))));
+    const backdrop = px.filter((p) => Math.hypot(p[0] - corner[0], p[1] - corner[1], p[2] - corner[2]) <= 16);
+    const fill = backdrop.length >= 2 ? meanOf(backdrop) : mean;
+    return { plain: spread <= 14, color: `rgb(${fill.map(Math.round).join(', ')})` };
   };
   const a = edge(true);
   const b = edge(false);
   return { kind: 'pad', wide, plain: [a.plain, b.plain], colors: [a.color, b.color] };
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Widens (or heightens) a trimmed photo back toward 3:4 into what the trim cut off, as long as
+ * that is the photo's own backdrop: each strip added must be plain and match the first one.
+ * A Nike shirt on its grey studio backdrop was trimmed to the shirt and then padded out with
+ * flat bands that didn't match. `data` is RGBA, w x h; the box is in the same pixels.
+ */
+export function growIntoBackdrop(data: ArrayLike<number>, w: number, h: number, box: Box, frame = FRAME_RATIO): Box {
+  const narrow = box.w / box.h < frame;
+  const want = narrow ? Math.min(w, Math.round(box.h * frame)) : Math.min(h, Math.round(box.w / frame));
+  let lo = narrow ? box.x : box.y;
+  let hi = (narrow ? box.x + box.w : box.y + box.h) - 1;
+  const limit = narrow ? w : h;
+  // The strip at one place (a column if narrow, else a row) across the box: its mean colour and spread.
+  const strip = (k: number) => {
+    const n = narrow ? box.h : box.w;
+    const sum = [0, 0, 0];
+    const px: number[][] = [];
+    for (let t = 0; t < n; t++) {
+      const [x, y] = narrow ? [k, box.y + t] : [box.x + t, k];
+      const i = (y * w + x) * 4;
+      px.push([data[i], data[i + 1], data[i + 2]]);
+      for (let c = 0; c < 3; c++) sum[c] += data[i + c];
+    }
+    const mean = sum.map((v) => v / n);
+    const spread = Math.sqrt(px.reduce((t, p) => t + p.reduce((u, v, c) => u + (v - mean[c]) ** 2, 0), 0) / (n * 3));
+    return { mean, spread };
+  };
+  const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= 18;
+  // The backdrop on each side: the first strip outside the box, which every strip added must match.
+  const loEdge = lo > 0 ? strip(lo - 1).mean : [0, 0, 0];
+  const hiEdge = hi < limit - 1 ? strip(hi + 1).mean : [0, 0, 0];
+  let loOk = true;
+  let hiOk = true;
+  while (hi - lo + 1 < want && (loOk || hiOk)) {
+    // Grow the side with less added so far, to keep the piece centred.
+    const growLo = loOk && (!hiOk || (narrow ? box.x - lo : box.y - lo) <= hi - (narrow ? box.x + box.w - 1 : box.y + box.h - 1));
+    if (growLo) {
+      const s = lo > 0 ? strip(lo - 1) : null;
+      if (s && s.spread <= 16 && near(s.mean, loEdge)) lo--;
+      else loOk = false;
+    } else {
+      const s = hi < limit - 1 ? strip(hi + 1) : null;
+      if (s && s.spread <= 16 && near(s.mean, hiEdge)) hi++;
+      else hiOk = false;
+    }
+  }
+  return narrow ? { ...box, x: lo, w: hi - lo + 1 } : { ...box, y: lo, h: hi - lo + 1 };
+}
+
+export interface BandRepaint {
+  /** 'x': bands on the left and right; 'y': on the top and bottom. */
+  axis: 'x' | 'y';
+  /** How many pixels deep each band is, from the start and from the end. */
+  depth: [number, number];
+  /** The backdrop colour to repaint each band, or null to leave it. */
+  colors: [string | null, string | null];
+}
+
+/**
+ * The flat bands an older 3:4 framing padded a photo out with, when their colour doesn't
+ * match the photo's own backdrop next to them (an average of a white sleeve and a grey
+ * backdrop: a lighter band down each side of a Nike shirt). Null when there are none.
+ */
+export function padBandsToRepaint(data: ArrayLike<number>, w: number, h: number): BandRepaint | null {
+  const at = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  };
+  const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (const axis of ['x', 'y'] as const) {
+    const across = axis === 'x' ? h : w;
+    const along = axis === 'x' ? w : h;
+    const px = (k: number, t: number) => (axis === 'x' ? at(k, t) : at(t, k));
+    // A strip (column or row) of one flat colour.
+    const flat = (k: number, color: number[]) => {
+      for (let t = 0; t < across; t += Math.max(1, Math.floor(across / 60))) if (dist(px(k, t), color) > 6) return false;
+      return true;
+    };
+    const depthFrom = (start: boolean) => {
+      const k0 = start ? 0 : along - 1;
+      const color = px(k0, Math.floor(across / 2));
+      let d = 0;
+      while (d < along / 3 && flat(start ? d : along - 1 - d, color)) d++;
+      return { d, color };
+    };
+    const a = depthFrom(true);
+    const b = depthFrom(false);
+    const min = Math.max(3, Math.round(along * 0.02));
+    if (a.d < min || b.d < min) continue;
+    // The photo's own backdrop just inside each band, at its top (or left) corner.
+    const inside = (start: boolean, d: number) => {
+      // A few pixels in: the first ones blend into the band in a JPEG.
+      const k = start ? Math.min(along - 1, d + 3) : Math.max(0, along - 4 - d);
+      const ps: number[][] = [];
+      for (let t = 0; t < Math.max(3, Math.round(across * 0.04)); t++) ps.push(px(k, t));
+      const mean = [0, 1, 2].map((c) => ps.reduce((s, p) => s + p[c], 0) / ps.length);
+      return ps.every((p) => dist(p, mean) <= 10) ? mean : null;
+    };
+    const colorFor = (start: boolean, band: { d: number; color: number[] }) => {
+      const bg = inside(start, band.d);
+      return bg && dist(bg, band.color) > 5 ? `rgb(${bg.map(Math.round).join(', ')})` : null;
+    };
+    const colors: [string | null, string | null] = [colorFor(true, a), colorFor(false, b)];
+    if (!colors[0] && !colors[1]) return null;
+    return { axis, depth: [a.d, b.d], colors };
+  }
+  return null;
 }

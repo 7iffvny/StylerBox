@@ -100,3 +100,13 @@ describe('withoutPhotoScraps', () => {
     expect(withoutPhotoScraps(aligned)).toEqual(aligned);
   });
 });
+
+describe('readPageText: a text column read on its own', () => {
+  it('drops lines cut in two at the column edge ("s each item ships.")', () => {
+    const at = (text: string, y: number, x: number): OcrLine => ({ text, confidence: 92, bbox: { x0: x, y0: y, x1: x + text.length * 20, y1: y + 40 } });
+    const column = [at('s each item ships.', 344, 981), at('Nike Sportswear Club', 1309, 992), at('$22.97 $30.00', 1397, 991), at("Men's Tank", 1502, 993), at('Oil Green', 1597, 992), at('Size XS', 1693, 991), at('Style BQ1260-386', 1789, 991)];
+    const page = readPageText({ width: 1780, height: 2176, lines: [], text: '', column: { left: 981, lines: column }, pictures: [] });
+    expect(page.lines.map((l) => l.text)).not.toContain('s each item ships.');
+    expect(page.items[0]).toMatchObject({ name: 'Nike Sportswear Club Tank', size: 'XS', price: 22.97, colorName: 'Oil Green' });
+  });
+});

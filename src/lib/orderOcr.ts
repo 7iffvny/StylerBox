@@ -2,6 +2,7 @@ import type { Box, OcrLine, ParsedOrderItem } from './orderParse';
 import {
   findMainBlock,
   findTextColumnLeft,
+  columnFromAnchors,
   findNameLines,
   itemColumnLeft,
   removeThinLines,
@@ -55,6 +56,7 @@ interface TesseractLine {
   text: string;
   confidence: number;
   bbox: Box;
+  words?: Array<{ text: string; confidence: number; bbox: Box }>;
 }
 interface TesseractPage {
   text: string;
@@ -381,7 +383,13 @@ async function readPicture(canvas: HTMLCanvasElement, onProgress?: ProgressFn): 
     const first = (await worker.recognize(readable, {}, { blocks: true, text: true })).data as unknown as TesseractPage;
     const lines = linesOf(first);
     const read: PageRead = { width: canvas.width, height: canvas.height, lines, text: first.text };
-    const columnLeft = findTextColumnLeft(lines, canvas.width);
+    const words = (first.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words ?? [])));
+    const columnLeft =
+      findTextColumnLeft(lines, canvas.width) ??
+      columnFromAnchors(
+        words.map((w) => ({ text: w.text, x0: w.bbox.x0, confidence: w.confidence })),
+        canvas.width
+      );
     if (columnLeft !== null) {
       // Read the text column again on its own, so photo edges don't leak into the words.
       pass = 1;

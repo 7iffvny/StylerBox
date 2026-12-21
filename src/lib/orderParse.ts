@@ -683,6 +683,25 @@ export function findTextColumnLeft(lines: OcrLine[], imageWidth: number): number
 }
 
 /**
+ * The text column from the words that only a piece's own text has: its price ("$22.97"),
+ * "Size", "Style", "Color", "Qty". For a page where most lines are something else (Nike's
+ * order summary and tracking box above a single piece), so findTextColumnLeft finds no
+ * column, and where the photo's edges were read into the start of the piece's lines: those
+ * words still sit on the column. Null with fewer than two that line up.
+ */
+export function columnFromAnchors(words: Array<{ text: string; x0: number; confidence: number }>, imageWidth: number): number | null {
+  const anchors = words
+    .filter((w) => w.confidence >= 70 && w.x0 > imageWidth * 0.15 && /^(?:[$£€]\d|(?:size|style|colou?r|qty|quantity):?$)/i.test(w.text))
+    .map((w) => w.x0)
+    .sort((a, b) => a - b);
+  for (const x of anchors) {
+    const lined = anchors.filter((y) => Math.abs(y - x) <= imageWidth * 0.02);
+    if (lined.length >= 2) return Math.min(...lined);
+  }
+  return null;
+}
+
+/**
  * Where the photo column ends, from the pieces' own text: for a page where most lines are
  * something else (an order summary running the full width), so findTextColumnLeft finds no
  * column. Null when the pieces' text starts near the left edge (no photos beside it).

@@ -4,7 +4,7 @@
 import type { WardrobeItem } from '../types';
 import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './vision';
 import { linkPreviewLimitReached } from './linkImport';
-import { isFrameShaped } from './photoFit';
+import { isFrameShaped, padBandsToRepaint } from './photoFit';
 import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLink } from './stores';
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
@@ -30,7 +30,8 @@ export function isStoreShaped(width: number, height: number, ratio = DEFAULT_RAT
 }
 
 // v4: every photo is also made exactly 3:4 (see frameFor), so each piece's photo is checked once more.
-const CHECKED_KEY = 'stylerbox_photo_checked_v4';
+// v5: the side bands v4 padded some photos with are repainted in the photo's own backdrop.
+const CHECKED_KEY = 'stylerbox_photo_checked_v5';
 const DROP_KEY = 'stylerbox_store_photo_originals_dropped_v1';
 
 /** "id@updatedAt" of photos already checked for borders, so each version is checked once. */
@@ -91,6 +92,8 @@ function isStoredPhoto(url: string | undefined): url is string {
  * screen shows it the same way. Null when it was already right.
  */
 export async function tidyItemPhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
+  const repainted = await repaintPadBands(item);
+  if (repainted) return repainted;
   const trimmed = await trimItemPhoto(item);
   if (trimmed) return trimmed;
   if (!isStoredPhoto(item.imageDataUrl)) return null;
@@ -108,6 +111,42 @@ export async function tidyItemPhoto(item: WardrobeItem): Promise<WardrobeItem | 
 }
 
 /** The piece with plain borders trimmed off its photo (and made 3:4), or null when there were none. */
+/**
+ * Repaints the flat bands an older framing padded a 3:4 photo with, where they don't match
+ * the photo's backdrop (see padBandsToRepaint). Only the bands change. Null when there are none.
+ */
+export async function repaintPadBands(item: WardrobeItem): Promise<WardrobeItem | null> {
+  if (!isStoredPhoto(item.imageDataUrl)) return null;
+  const img = await loadImageElement(item.imageDataUrl);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h || !isFrameShaped(w, h)) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0);
+  const plan = padBandsToRepaint(ctx.getImageData(0, 0, w, h).data, w, h);
+  if (!plan) return null;
+  plan.colors.forEach((color, k) => {
+    if (!color) return;
+    // Two more pixels: the column where the old band met the photo is a blend of both.
+    const d = plan.depth[k] + 2;
+    ctx.fillStyle = color;
+    if (plan.axis === 'x') ctx.fillRect(k === 0 ? 0 : w - d, 0, d, h);
+    else ctx.fillRect(0, k === 0 ? 0 : h - d, w, d);
+  });
+  const next = await dataUrlToProcessedImages(canvas.toDataURL('image/jpeg', 0.92), { trim: false });
+  return {
+    ...item,
+    imageDataUrl: next.imageDataUrl,
+    thumbnailDataUrl: next.thumbnailDataUrl,
+    fingerprint: next.fingerprint,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export async function trimItemPhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
   if (!isStoredPhoto(item.imageDataUrl)) return null;
   const img = await loadImageElement(item.imageDataUrl);

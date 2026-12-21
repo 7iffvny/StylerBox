@@ -111,6 +111,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Photos: no more mismatched bands down the sides. A photo trimmed to the garment is widened
+  back into its own studio backdrop before it's made 3:4, and any padding left is the
+  backdrop's own colour, not an average with the garment. Photos already converted get
+  their bands repainted once.
+- Order import: a screenshot with an order summary above the piece (Nike's "Track
+  Shipment" box) finds the piece's text column from its price, Size and Style words. The
+  name no longer picks up photo bits ("AJ \ 2%"), the type, size and colour are read, and
+  the photo is the piece's, not the map-pin icon.
+
 - Order import names the store from the web address a browser prints on a saved order page
   ("https://www.nike.com/…"), so any store is found, listed or not. Nike was missing from
   the list. A Nike screenshot is known by its style codes.

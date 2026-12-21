@@ -3,6 +3,7 @@ import {
   cleanName,
   colorsFromStoreName,
   detectStore,
+  columnFromAnchors,
   storeFromAddress,
   isDateOnlyLine,
   itemColumnLeft,
@@ -1070,5 +1071,17 @@ describe('isColourLine', () => {
     expect(isColourLine('Nike Sportswear Club')).toBe(false);
     expect(isColourLine('Black Tank')).toBe(false);
     expect(isColourLine('Size XS')).toBe(false);
+  });
+});
+
+describe('columnFromAnchors', () => {
+  const w = (text: string, x0: number, confidence = 90) => ({ text, x0, confidence });
+  it("finds Nike's text column from the price, Size and Style words, past photo junk on the lines", () => {
+    // A phone screenshot, 1780 wide: summary and tracking box above one piece.
+    const words = [w('Purchased', 130), w('Track', 410), w('‘', 366, 30), w('$22.97', 991), w('|', 352, 20), w('Size', 991), w('Style', 991)];
+    expect(columnFromAnchors(words, 1780)).toBe(991);
+  });
+  it('is null without two piece words lining up', () => {
+    expect(columnFromAnchors([w('$24.81', 130), w('Size', 900)], 1780)).toBeNull();
   });
 });

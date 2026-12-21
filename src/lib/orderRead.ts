@@ -71,7 +71,11 @@ export function readPageText(read: PageRead): PageText {
     // A status label above a photo ("Returned" on Abercrombie) is left of the text column,
     // so it's kept from the whole-page read.
     const statuses = read.lines.flatMap(splitSideBySide).filter((l) => l.bbox.x0 < read.column!.left && isStatusLine(l.text));
-    lines = [...withoutPhotoScraps(read.column.lines), ...statuses];
+    // The column is read from 10 px left of where its text starts, so a line starting right at
+    // that edge is a wider line cut in two (Nike's "Tracking updates as each item ships." read as
+    // "s each item ships."), not the column's own.
+    const own = read.column.lines.filter((l) => l.bbox.x0 > read.column!.left + 3);
+    lines = [...withoutPhotoScraps(own), ...statuses];
   }
   lines = withoutPrintedMargins(lines, [...read.lines, ...(read.pdfText ?? [])], read.height);
   const drawnOver = read.pdfText as OcrLine[] | undefined;

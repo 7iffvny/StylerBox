@@ -71,10 +71,12 @@ so a new model needs a new file name.
 
 Each of these runs once, guarded by its key. To run one again, bump the key's version.
 
-- `stylerbox_photo_checked_v4`: trims photo edges and makes every photo exactly 3:4
+- `stylerbox_photo_checked_v5`: trims photo edges and makes every photo exactly 3:4
   (`frameFor` in `photoFit.ts`) once per `id@updatedAt`. This covers new, synced and existing
   pieces. Every piece photo is saved 3:4 by `dataUrlToProcessedImages`; only My Style board
-  photos pass `{ frame: false }`.
+  photos pass `{ frame: false }`. v5 repainted the side bands v4 padded some photos with in
+  the photo's own backdrop colour (`padBandsToRepaint`); a trimmed photo now grows back into
+  its own backdrop before any padding (`growIntoBackdrop`).
 - `stylerbox_store_photo_originals_dropped_v1`: dropped the originals kept from store-photo
   swaps. Swaps now replace the photo outright to save space. Background removal still keeps
   the original.

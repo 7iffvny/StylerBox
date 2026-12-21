@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choosePhotoFit, frameFor, edgeColor, needsWholeView } from './photoFit';
+import { choosePhotoFit, frameFor, edgeColor, needsWholeView, growIntoBackdrop, padBandsToRepaint } from './photoFit';
 
 describe('needsWholeView', () => {
   it('fills the frame with 3:4 store photos and shows other shapes whole', () => {
@@ -114,5 +114,52 @@ describe('frameFor: every saved photo comes out exactly 3:4, with no frame-colou
   it("adds space in a wide cap's own edge colours, stretching the plain edges", () => {
     const plan = frameFor(photo(64, 40, [0.02, 0.3, 0.98, 0.8]), 64, 40);
     expect(plan).toMatchObject({ kind: 'pad', wide: true, plain: [true, true] });
+  });
+});
+
+/** An RGBA picture w x h, painted by a function of (x, y). */
+function paint(w: number, h: number, at: (x: number, y: number) => [number, number, number]): Uint8ClampedArray {
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [r, g, b] = at(x, y);
+      d.set([r, g, b, 255], (y * w + x) * 4);
+    }
+  return d;
+}
+const grey: [number, number, number] = [236, 237, 233];
+const white: [number, number, number] = [250, 250, 252];
+
+describe('growIntoBackdrop', () => {
+  // A white shirt (x 40-79) on a grey studio backdrop, 120 x 100; trimmed to the shirt.
+  const shirt = paint(120, 100, (x, y) => (x >= 40 && x < 80 && y >= 10 ? white : grey));
+  it('widens a trimmed photo back into its own backdrop instead of padding it', () => {
+    const grown = growIntoBackdrop(shirt, 120, 100, { x: 40, y: 10, w: 40, h: 90 });
+    expect(grown.w).toBe(Math.round(90 * 0.75));
+    expect(grown.x).toBeLessThan(40);
+    expect(grown.x + grown.w).toBeGreaterThan(80);
+  });
+  it("doesn't grow into what isn't the backdrop (a page's text beside the photo)", () => {
+    const page = paint(120, 100, (x, y) => (x < 30 && y % 4 === 0 ? [20, 20, 20] : x >= 40 && x < 80 && y >= 10 ? white : grey));
+    const grown = growIntoBackdrop(page, 120, 100, { x: 40, y: 10, w: 40, h: 90 });
+    expect(grown.x).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('padBandsToRepaint', () => {
+  // A 3:4 photo (90 x 120): grey backdrop with a sleeve at each side, and flat bands
+  // (15 px) of the old average colour down each side.
+  const band: [number, number, number] = [210, 211, 215];
+  const photo = paint(90, 120, (x, y) => (x < 15 || x >= 75 ? band : y > 30 && (x < 22 || x > 67) ? white : grey));
+  it('finds the mismatched bands, and repaints them in the backdrop at their top corner', () => {
+    const plan = padBandsToRepaint(photo, 90, 120);
+    expect(plan?.axis).toBe('x');
+    expect(plan?.depth).toEqual([15, 15]);
+    expect(plan?.colors).toEqual(['rgb(236, 237, 233)', 'rgb(236, 237, 233)']);
+  });
+  it('leaves a photo alone with no bands, or bands that already match', () => {
+    expect(padBandsToRepaint(paint(90, 120, (x, y) => (y > 30 && x > 20 && x < 70 ? white : grey)), 90, 120)).toBeNull();
+    const matching = paint(90, 120, (x, y) => (x < 15 || x >= 75 ? grey : y > 30 && x > 20 && x < 70 ? white : grey));
+    expect(padBandsToRepaint(matching, 90, 120)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { FRAME_RATIO, frameFor, isFrameShaped, type FrameFor } from './photoFit';
+import { FRAME_RATIO, frameFor, growIntoBackdrop, isFrameShaped, type FrameFor } from './photoFit';
 import type {
   DetectedAttributes,
   DominantColor,
@@ -309,6 +309,7 @@ export async function dataUrlToProcessedImages(
   let sy = box ? box.y : 0;
   let sw = box ? box.w : loaded.naturalWidth || 400;
   let sh = box ? box.h : loaded.naturalHeight || 400;
+  if (frame && box && !isFrameShaped(sw, sh)) ({ x: sx, y: sy, w: sw, h: sh } = regrowIntoBackdrop(loaded, box));
   const plan = frame ? planFrame(loaded, sx, sy, sw, sh) : ({ kind: 'keep' } as FrameFor);
   if (plan.kind === 'crop') {
     if (plan.wide) {
@@ -378,6 +379,35 @@ export async function dataUrlToProcessedImages(
 }
 
 /** How to make the photo part of a picture 3:4, read from a small copy of it. */
+/** The trim box grown back into the photo's own backdrop toward 3:4 (see growIntoBackdrop). */
+function regrowIntoBackdrop(img: HTMLImageElement, box: TrimBox): TrimBox {
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  const scale = Math.min(1, 400 / Math.max(W, H));
+  const w = Math.max(1, Math.round(W * scale));
+  const h = Math.max(1, Math.round(H * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return box;
+  ctx.drawImage(img, 0, 0, w, h);
+  const small = {
+    x: Math.round(box.x * scale),
+    y: Math.round(box.y * scale),
+    w: Math.max(1, Math.min(w, Math.round(box.w * scale))),
+    h: Math.max(1, Math.min(h, Math.round(box.h * scale))),
+  };
+  const grown = growIntoBackdrop(ctx.getImageData(0, 0, w, h).data, w, h, small);
+  if (grown.w === small.w && grown.h === small.h) return box;
+  // Back to full size; the grown side is the only one that changed.
+  const x = grown.x === small.x ? box.x : Math.max(0, grown.x / scale);
+  const y = grown.y === small.y ? box.y : Math.max(0, grown.y / scale);
+  const right = grown.x + grown.w === small.x + small.w ? box.x + box.w : Math.min(W, (grown.x + grown.w) / scale);
+  const bottom = grown.y + grown.h === small.y + small.h ? box.y + box.h : Math.min(H, (grown.y + grown.h) / scale);
+  return { x, y, w: right - x, h: bottom - y };
+}
+
 function planFrame(img: HTMLImageElement, sx: number, sy: number, sw: number, sh: number): FrameFor {
   if (isFrameShaped(sw, sh)) return { kind: 'keep' };
   const w = 64;
