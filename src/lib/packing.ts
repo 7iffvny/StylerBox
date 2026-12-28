@@ -45,6 +45,7 @@ export function planPacking(
         occasion: options.occasion,
         profile: options.profile,
         seedOffset: index + shift * 3,
+        reuse: true,
       })) {
         if (!seen.has(o.key)) {
           seen.add(o.key);

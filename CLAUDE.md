@@ -50,7 +50,7 @@ so a new model needs a new file name.
 | `nameRepair.ts` | Cleans imported names (store notices, OCR junk) |
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
 | `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |
-| `outfits.ts` / `styleProfile.ts` | Outfit suggestions, My Style board profile |
+| `outfits.ts` / `styleProfile.ts` | Outfit suggestions: top and bottom pairings first (`pickVaried`), then shoes, layers and extras shared out between them (`shareOut`), so one piece can't be on every idea; `keepIdeas` holds the cards still while she saves and skips. Packing passes `reuse` for the opposite. My Style board profile |
 | `tasteModel.ts` / `trainer.ts` | The taste model learned from saves, skips and hearts, and which outfit the Trainer asks about next |
 | `lookAlike.ts` / `lookMatch.ts` / `lookCache.ts` / `onnxModels.ts` | Photo matching with on-device models, what it's used for, and its own database (`stylerbox_looks`, left out of backups and sync) |
 | `seasons.ts` / `catalogSearch.ts` / `money.ts` | Season guesses, brand list and text helpers, dollar amounts |

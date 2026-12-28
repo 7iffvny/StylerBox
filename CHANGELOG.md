@@ -219,6 +219,12 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Outfit ideas no longer put the same jacket and shoes on everything. Shoes, layers and extras are
+  now shared out between the ideas and follow what the app has learned, so a jacket that keeps
+  getting a thumbs-down stops showing up. Full-zip hoodies and cardigans count as layers, summer
+  and winter pieces aren't mixed, and each idea's line describes its own pieces. The Trainer uses
+  the same ideas.
+- Saving an idea keeps every card where it is, and a thumbs-down swaps only that card.
 - A photo replaced on one device could stay the old one on another, and later go back up over the
   new one: syncing could reuse a copy the browser had kept for up to an hour.
 - A product link typed without `https://` opens the store instead of a broken StylerBox page.

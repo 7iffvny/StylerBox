@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { COMPLEMENTARY_PAIRS, colorHarmonyScore, generateOutfitSuggestions, lookKey, pieceLabel } from './outfits';
+import {
+  COMPLEMENTARY_PAIRS,
+  clashes,
+  colorHarmonyScore,
+  describeOutfit,
+  generateOutfitSuggestions,
+  isOpenLayer,
+  keepIdeas,
+  lookKey,
+  pieceLabel,
+} from './outfits';
+import { learnTaste } from './tasteModel';
 import { NAMED_COLORS } from './constants';
 import { makeItem } from '../test/factories';
 import { buildStyleProfile, feedbackFromOutfit, outfitKey } from './styleProfile';
@@ -294,5 +305,120 @@ describe('variety across bottoms, caps and similar colours', () => {
   it('still fills six ideas when she has only two bottoms', () => {
     const ideas = generateOutfitSuggestions([...tops, ...bottoms.slice(0, 2)]);
     expect(ideas).toHaveLength(6);
+  });
+});
+
+describe('sharing out jackets, shoes and extras', () => {
+  // Her closet: one olive jacket, a few zip hoodies, four pairs of sneakers. Every idea had the
+  // jacket and the same shoes on.
+  const tee = (c: string) => makeItem({ category: 'tops', subcategory: 'T-Shirt', name: `${c} Tee`, colors: [c] });
+  const tops = ['Black', 'White', 'Brown', 'Gray', 'Navy', 'Tan', 'Red', 'Pink'].map(tee);
+  const bottoms = ['Black', 'Gray', 'Beige', 'Brown', 'Denim', 'Navy', 'Olive'].map((c) =>
+    makeItem({ category: 'bottoms', subcategory: 'Trousers', name: `${c} Pants`, colors: [c] })
+  );
+  const jacket = makeItem({ category: 'outerwear', subcategory: 'Jacket', name: 'Utility Jacket', colors: ['Olive'], seasons: ['spring', 'fall'] });
+  const zips = ['Green', 'Teal', 'Burgundy'].map((c) =>
+    makeItem({ category: 'tops', subcategory: 'Hoodie', name: 'Full-Zip Hoodie', colors: [c], seasons: ['spring', 'fall', 'winter'] })
+  );
+  const shoes = [['White', 'Red', 'Black'], ['White', 'Black'], ['White', 'Blue'], ['Blue', 'White', 'Black']].map((colors) =>
+    makeItem({ category: 'shoes', subcategory: 'Sneakers', name: 'Sneakers', colors })
+  );
+  const caps = ['Black', 'Charcoal', 'Navy', 'Red'].map((c) => makeItem({ category: 'accessories', subcategory: 'Hat', colors: [c] }));
+  const closet = [...tops, ...bottoms, jacket, ...shoes, ...caps];
+  const uses = (ideas: Array<{ items: Array<{ id: string }> }>, id: string) => ideas.filter((s) => s.items.some((i) => i.id === id)).length;
+
+  it('does not put her one jacket on every idea, whatever the shuffle or season', () => {
+    for (const season of ['all', 'spring', 'fall'] as const) {
+      for (let seedOffset = 0; seedOffset < 6; seedOffset++) {
+        const ideas = generateOutfitSuggestions(closet, { seedOffset, season });
+        expect(ideas).toHaveLength(6);
+        expect(uses(ideas, jacket.id)).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(uses(generateOutfitSuggestions(closet), jacket.id)).toBe(1);
+    expect(uses(generateOutfitSuggestions(closet, { season: 'summer' }), jacket.id)).toBe(0);
+  });
+
+  it('uses all four pairs of shoes, two ideas each at most', () => {
+    for (let seedOffset = 0; seedOffset < 4; seedOffset++) {
+      const ideas = generateOutfitSuggestions(closet, { seedOffset });
+      const counts = shoes.map((s) => uses(ideas, s.id));
+      expect(counts.reduce((a, b) => a + b)).toBe(6);
+      expect(Math.max(...counts)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('leaves the jacket off once she has skipped it again and again', () => {
+    const feedback = [
+      ...tops.slice(0, 6).map((t, i) => feedbackFromOutfit([t, bottoms[i], jacket], 'skipped')),
+      ...tops.slice(0, 6).map((t, i) => feedbackFromOutfit([t, bottoms[(i + 1) % 7]], 'saved')),
+    ];
+    const items = [...closet, ...zips];
+    const tasteModel = learnTaste({ items, feedback, outfits: [], diary: [], photos: [] });
+    const profile = buildStyleProfile([], feedback, items);
+    const ideas = generateOutfitSuggestions(items, { profile, tasteModel });
+    expect(uses(ideas, jacket.id)).toBe(0);
+  });
+
+  it('wears a zip hoodie open over a tee, but not over another hoodie or a polo', () => {
+    expect(isOpenLayer(zips[0])).toBe(true);
+    expect(isOpenLayer(makeItem({ category: 'tops', subcategory: 'Hoodie', name: 'Pullover Hoodie' }))).toBe(false);
+    const hoodie = makeItem({ category: 'tops', subcategory: 'Hoodie', name: 'Pullover Hoodie', colors: ['Black'] });
+    const polo = makeItem({ category: 'tops', subcategory: 'Polo', name: 'Polo Shirt', colors: ['White'] });
+    const layered = (top: (typeof tops)[0]) =>
+      uses(generateOutfitSuggestions([top, ...bottoms, zips[0]], { layers: 'every', anchorItemId: top.id }), zips[0].id) > 0;
+    expect(layered(tops[1])).toBe(true);
+    expect(layered(hoodie)).toBe(false);
+    expect(layered(polo)).toBe(false);
+  });
+
+  it('does not mix summer and winter pieces', () => {
+    const tank = makeItem({ category: 'tops', subcategory: 'Tank Top', seasons: ['spring', 'summer'] });
+    const fleece = makeItem({ category: 'bottoms', subcategory: 'Sweatpants', seasons: ['fall', 'winter'] });
+    expect(clashes(tank, fleece)).toBe(true);
+    const ideas = generateOutfitSuggestions([...tops, ...bottoms, tank, fleece]);
+    expect(ideas.some((s) => s.items.includes(tank) && s.items.includes(fleece))).toBe(false);
+  });
+
+  it('keeps an anchored jacket on every idea, because she asked for it', () => {
+    const ideas = generateOutfitSuggestions(closet, { anchorItemId: jacket.id });
+    expect(ideas.length).toBeGreaterThan(1);
+    expect(uses(ideas, jacket.id)).toBe(ideas.length);
+  });
+
+  it('does not bring a skipped pairing back in other shoes', () => {
+    const [first] = generateOutfitSuggestions(closet);
+    const [top, bottom] = first.items;
+    const profile = buildStyleProfile([], [feedbackFromOutfit(first.items, 'skipped')]);
+    const again = generateOutfitSuggestions(closet, { profile });
+    expect(again.some((s) => s.items.includes(top) && s.items.includes(bottom))).toBe(false);
+  });
+
+  it('describes each idea by its own pieces', () => {
+    expect(describeOutfit([tops[0], bottoms[0]])).toBe('All black');
+    expect(describeOutfit([tops[1], bottoms[1], jacket])).toBe('Easy neutrals · olive jacket on top');
+    expect(describeOutfit([tops[6], bottoms[0], shoes[0]])).toBe('Shoes pick up the red');
+    expect(new Set(generateOutfitSuggestions(closet).map((s) => s.note)).size).toBeGreaterThan(1);
+  });
+});
+
+describe('keepIdeas', () => {
+  const tops = ['Black', 'White', 'Brown', 'Gray', 'Navy', 'Tan', 'Red', 'Pink'].map((c) => makeItem({ colors: [c] }));
+  const bottoms = ['Black', 'Gray', 'Beige', 'Brown', 'Denim', 'Navy', 'Olive'].map((c) => makeItem({ category: 'bottoms', colors: [c] }));
+  const items = [...tops, ...bottoms];
+  const ids = new Set(items.map((i) => i.id));
+  const shown = generateOutfitSuggestions(items);
+
+  it('changes nothing when she saves an idea', () => {
+    expect(keepIdeas(shown, () => generateOutfitSuggestions(items, { seedOffset: 1 }), [], ids)).toBe(shown);
+  });
+
+  it('swaps only the skipped idea, in its place', () => {
+    const fresh = generateOutfitSuggestions(items, { seedOffset: 1 });
+    const next = keepIdeas(shown, () => fresh, [shown[2].key], ids);
+    expect(next).toHaveLength(6);
+    expect(next.map((s) => s.key).filter((_, i) => i !== 2)).toEqual(shown.map((s) => s.key).filter((_, i) => i !== 2));
+    expect(fresh).toContain(next[2]);
+    expect(keepIdeas(next, () => shown, [shown[2].key], ids)).toBe(next);
   });
 });

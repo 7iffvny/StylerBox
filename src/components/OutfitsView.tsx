@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   CalendarCheck,
@@ -30,7 +30,7 @@ import {
   SEASON_LABEL,
   SEASONS,
 } from '../lib/constants';
-import { generateOutfitSuggestions, type SuggestedOutfit } from '../lib/outfits';
+import { generateOutfitSuggestions, keepIdeas, type SuggestedOutfit } from '../lib/outfits';
 import { generateId } from '../lib/db';
 import { outfitSeasons, sortSeasons } from '../lib/seasons';
 import { getColorHexByName } from '../lib/vision';
@@ -41,7 +41,7 @@ import { TodayWeather } from './TodayWeather';
 import { OutfitCollage } from './OutfitCollage';
 import { TripsView } from './TripsView';
 import { TrainerView } from './TrainerView';
-import { generateWeatherOutfits, type WeatherOutfit } from '../lib/weatherStyle';
+import { generateWeatherOutfits } from '../lib/weatherStyle';
 import { useLookAlike } from '../hooks/useLookAlike';
 import { learnTaste } from '../lib/tasteModel';
 import { matchPieces, photoLikeness, recreateLook } from '../lib/lookMatch';
@@ -182,31 +182,43 @@ export function OutfitsView({
   };
   const byWeather = weatherOn && todayWeather !== null;
 
-  const suggestions: Array<SuggestedOutfit & { weatherNote?: string }> = useMemo(() => {
-    if (recreated) return recreated.slice(0, 6);
-    if (byWeather && todayWeather) {
-      const fromWeather: WeatherOutfit[] = generateWeatherOutfits(items, todayWeather, {
+  type Idea = SuggestedOutfit & { weatherNote?: string };
+  const makeIdeas = useCallback(
+    (seed: number): Idea[] => {
+      if (recreated) return recreated;
+      const options = {
         occasion,
         anchorItemId: anchorId || undefined,
-        seedOffset,
+        seedOffset: seed,
         profile,
         avoidIds,
         tasteModel,
         likeness,
-      });
-      return fromWeather.slice(0, 6);
-    }
-    return generateOutfitSuggestions(items, {
-      occasion,
-      season,
-      anchorItemId: anchorId || undefined,
-      seedOffset,
-      profile,
-      avoidIds,
-      tasteModel,
-      likeness,
-    });
-  }, [recreated, items, occasion, season, anchorId, seedOffset, profile, avoidIds, byWeather, todayWeather, tasteModel, likeness]);
+      };
+      if (byWeather && todayWeather) return generateWeatherOutfits(items, todayWeather, options);
+      return generateOutfitSuggestions(items, { ...options, season });
+    },
+    [recreated, items, occasion, season, anchorId, profile, avoidIds, byWeather, todayWeather, tasteModel, likeness]
+  );
+  const freshIdeas = useMemo(() => makeIdeas(seedOffset).slice(0, 6), [makeIdeas, seedOffset]);
+
+  // The ideas stay as they are while she saves and skips; only what she asked for changes them,
+  // or coming back from teaching the app something in the Trainer or My Style.
+  const [visit, setVisit] = useState(0);
+  const asked = [
+    recreated ? recreateId : '', occasion, season, anchorId, seedOffset, visit, items.length, inspiration.length,
+    byWeather ? `${todayWeather?.date} ${todayWeather?.tempMax}` : '', Boolean(likeness),
+  ].join('|');
+  const [held, setHeld] = useState<{ asked: string; ideas: Idea[] }>({ asked, ideas: freshIdeas });
+  const ideas =
+    held.asked === asked && held.ideas.length
+      ? keepIdeas(held.ideas, () => [0, 1, 2, 3, 4].flatMap((n) => makeIdeas(seedOffset + n)), profile.skippedKeys, new Set(itemById.keys()))
+      : freshIdeas;
+  if (held.asked !== asked || held.ideas !== ideas) setHeld({ asked, ideas });
+  const suggestions = useMemo(
+    () => ideas.map((s) => ({ ...s, items: s.items.map((i) => itemById.get(i.id) ?? i) })),
+    [ideas, itemById]
+  );
 
   // Written styling tips, by outfit key. Asked for one outfit at a time to stay within free limits.
   const [tips, setTips] = useState<Record<string, string[]>>({});
@@ -291,7 +303,10 @@ export function OutfitsView({
         <div className="segmented">
           <button
             className={subTab === 'suggest' ? 'active' : ''}
-            onClick={() => setSubTab('suggest')}
+            onClick={() => {
+              if (subTab === 'train' || subTab === 'style') setVisit((n) => n + 1);
+              setSubTab('suggest');
+            }}
           >
             Ideas
           </button>

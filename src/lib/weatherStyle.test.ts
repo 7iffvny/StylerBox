@@ -109,6 +109,19 @@ describe('generateWeatherOutfits', () => {
     expect(best.weatherNote).toMatch(/Rain-ready/);
   });
 
+  it('shares one jacket out on a cold day, and says to wear it over the rest', () => {
+    const tees = ['White', 'Gray', 'Black', 'Navy', 'Brown', 'Red'].map((c) => makeItem({ name: `${c} Tee`, colors: [c] }));
+    const pants = ['Black', 'Gray', 'Navy', 'Brown', 'Tan', 'Cream'].map((c) => makeItem({ name: `${c} Pants`, category: 'bottoms', subcategory: 'Trousers', colors: [c] }));
+    const jacket = makeItem({ name: 'Utility Jacket', category: 'outerwear', subcategory: 'Jacket', colors: ['Olive'], seasons: ['spring', 'fall'] });
+    const outfits = generateWeatherOutfits([...tees, ...pants, jacket], cold);
+    const [on, off] = [true, false].map((has) => outfits.filter((o) => o.items.includes(jacket) === has));
+    expect(on).toHaveLength(2);
+    expect(off).toHaveLength(4);
+    for (const o of off) expect(o.weatherNote).toContain('wear your olive jacket over it');
+    // Packing wants the opposite: one jacket for the whole trip.
+    expect(generateWeatherOutfits([...tees, ...pants, jacket], cold, { reuse: true }).every((o) => o.items.includes(jacket))).toBe(true);
+  });
+
   it('says to add a jacket when the wardrobe has none for a cold day', () => {
     const w = wardrobe();
     const outfits = generateWeatherOutfits([w.sweater, w.jeans, w.boots], cold);

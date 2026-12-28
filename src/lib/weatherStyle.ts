@@ -1,6 +1,5 @@
 import type { Occasion, Season, WardrobeItem } from '../types';
-import { colorHarmonyScore, generateOutfitSuggestions, type SuggestedOutfit } from './outfits';
-import { outfitSeasons } from './seasons';
+import { generateOutfitSuggestions, isOpenLayer, pieceLabel, type SuggestedOutfit } from './outfits';
 import type { StyleProfile } from './styleProfile';
 import type { TasteModel } from './tasteModel';
 import { isSnowCode, type DayWeather } from './weather';
@@ -108,14 +107,6 @@ function weatherBonus(item: WardrobeItem, day: DayWeather): number {
   return bonus;
 }
 
-function bestLayer(pool: WardrobeItem[], combo: WardrobeItem[], day: DayWeather): WardrobeItem | undefined {
-  const layers = pool.filter((i) => i.category === 'outerwear');
-  if (!layers.length) return undefined;
-  const main = combo.find((i) => i.category === 'tops' || i.category === 'dresses') ?? combo[0];
-  const rank = (i: WardrobeItem) => weatherBonus(i, day) * 0.1 + (main ? colorHarmonyScore(main, i) : 0);
-  return [...layers].sort((a, b) => rank(b) - rank(a))[0];
-}
-
 /** A short line that says why the outfit suits the weather. */
 function weatherNote(day: DayWeather): string {
   const band = tempBand(day);
@@ -138,6 +129,8 @@ export interface WeatherOutfitOptions {
   avoidIds?: ReadonlySet<string>;
   tasteModel?: TasteModel | null;
   likeness?: ReadonlyMap<string, number>;
+  /** For packing: the same coat and shoes on every day, instead of sharing them out. */
+  reuse?: boolean;
 }
 
 export interface WeatherOutfit extends SuggestedOutfit {
@@ -145,8 +138,8 @@ export interface WeatherOutfit extends SuggestedOutfit {
 }
 
 /**
- * Outfit ideas for one day's weather. Only pieces that suit the day are used, a layer is added
- * when it's cold or wet and dropped when it's hot, then the usual color and style scoring applies.
+ * Outfit ideas for one day's weather. Only pieces that suit the day are used, layers go on when
+ * it's cold or wet and stay off when it's hot, then the usual color and style scoring applies.
  */
 export function generateWeatherOutfits(
   items: WardrobeItem[],
@@ -160,6 +153,9 @@ export function generateWeatherOutfits(
     (pool.some((i) => i.category === 'tops') && pool.some((i) => i.category === 'bottoms'));
   if (!hasBase) return [];
 
+  const layer = needsLayer(day);
+  const band = tempBand(day);
+  const balmy = band === 'warm' || band === 'hot';
   const base = generateOutfitSuggestions(pool, {
     occasion: options.occasion,
     anchorItemId: options.anchorItemId,
@@ -168,39 +164,29 @@ export function generateWeatherOutfits(
     avoidIds: options.avoidIds,
     tasteModel: options.tasteModel,
     likeness: options.likeness,
+    layers: layer ? 'every' : balmy ? 'none' : 'some',
+    suits: (i) => weatherBonus(i, day),
+    reuse: options.reuse,
   });
 
-  const layer = needsLayer(day);
-  const band = tempBand(day);
   const note = weatherNote(day);
-  const skipped = new Set(options.profile?.skippedKeys ?? []);
-  const seen = new Set<string>();
+  const coat = pool.find((i) => i.category === 'outerwear');
+  const bitter = band === 'freezing' || band === 'cold';
   const out: WeatherOutfit[] = [];
 
   for (const s of base) {
-    let combo = [...s.items];
     // generateOutfitSuggestions falls back to every piece when the filtered pool is tiny; keep it honest.
-    combo = combo.filter((i) => i === anchor || itemFitsWeather(i, day));
-    if (!combo.some((i) => i.category === 'dresses' || i.category === 'tops')) continue;
-    const hasLayer = combo.some((i) => i.category === 'outerwear');
-    if (layer && !hasLayer) {
-      const extra = bestLayer(pool, combo, day);
-      if (extra) combo.push(extra);
-    } else if (!layer && hasLayer && (band === 'warm' || band === 'hot') && anchor?.category !== 'outerwear') {
-      combo = combo.filter((i) => i.category !== 'outerwear');
-    }
-    const key = combo.map((i) => i.id).sort().join('|');
-    if (seen.has(key) || skipped.has(key)) continue;
-    seen.add(key);
-    const bonus = combo.reduce((sum, i) => sum + weatherBonus(i, day), 0);
-    const missingLayer = layer && !combo.some((i) => i.category === 'outerwear');
+    if (!s.items.every((i) => i === anchor || itemFitsWeather(i, day))) continue;
+    const bonus = s.items.reduce((sum, i) => sum + weatherBonus(i, day), 0);
+    // A hoodie or sweater is enough on a cool day; real cold and rain need a jacket over it.
+    const warm = s.items.some((i) => i.category === 'tops' && (isOpenLayer(i) || WARM_LAYER.test(itemText(i))));
+    const covered = s.items.some((i) => i.category === 'outerwear') || (warm && !bitter && !isRainy(day));
+    const missingLayer = layer && !covered;
+    const advice = coat ? `wear your ${pieceLabel(coat).toLowerCase()} over it` : 'add a jacket if you have one';
     out.push({
       ...s,
-      key,
-      items: combo,
-      seasons: outfitSeasons(combo),
       score: Math.max(1, Math.min(99, Math.round(s.score + Math.min(6, bonus) - (missingLayer ? 8 : 0)))),
-      weatherNote: missingLayer ? `${note} · add a jacket if you have one` : note,
+      weatherNote: missingLayer ? `${note} · ${advice}` : note,
     });
   }
   return out.sort((a, b) => b.score - a.score);
