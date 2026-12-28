@@ -2003,3 +2003,38 @@ img {
   padding-top: 6px;
   padding-bottom: 6px;
 }
+
+/* Sign in / create an account */
+.account-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.account-card {
+  width: 100%;
+  max-width: 420px;
+}
+.account-text { margin: 6px 0 0; }
+.account-code { letter-spacing: 0.2em; font-size: 18px; }
+.account-links { justify-content: center; }
+
+/* Members (owner only) */
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.member-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.member-who {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}

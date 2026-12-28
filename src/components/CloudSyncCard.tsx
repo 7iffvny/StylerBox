@@ -47,9 +47,9 @@ export function CloudSyncCard({ cloud, onNotify }: CloudSyncCardProps) {
     <div className="row-between">
       <div className="row">
         <Cloud size={19} style={{ color: 'var(--accent)' }} />
-        <h2 className="section-title">Cloud Sync</h2>
+        <h2 className="section-title">{cloud.builtIn ? 'Your Account' : 'Cloud Sync'}</h2>
       </div>
-      <span className="text-xs muted">Optional · free</span>
+      {!cloud.builtIn && <span className="text-xs muted">Optional · free</span>}
     </div>
   );
 
@@ -118,6 +118,25 @@ export function CloudSyncCard({ cloud, onNotify }: CloudSyncCardProps) {
             }}
           >
             Connect
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  // The site's own project: signed in, but it couldn't be checked yet (usually offline).
+  if (!cloud.user && cloud.builtIn) {
+    return (
+      <section className="card card-pad stack-md">
+        {header}
+        <p className="text-sm secondary" style={{ margin: 0 }}>
+          Not connected right now. Your closet works as usual on this device, and changes sync once
+          you&apos;re back online.
+        </p>
+        {errorBanner(cloud.lastError)}
+        <div>
+          <button className="btn btn-ghost btn-sm" onClick={() => void cloud.signOut()}>
+            <LogOut size={14} /> Sign out
           </button>
         </div>
       </section>
@@ -294,8 +313,8 @@ export function CloudSyncCard({ cloud, onNotify }: CloudSyncCardProps) {
         errorBanner(cloud.lastError)
       )}
       <p className="text-xs muted" style={{ margin: 0 }}>
-        Changes sync on their own a few seconds after you make them. Only your account can read
-        your closet. Your AI keys stay on this device and are never uploaded.
+        Changes sync on their own a few seconds after you make them. {cloud.builtIn ? "Other members can't see your closet." : 'Only your account can read your closet.'}{' '}
+        Your AI keys stay on this device and are never uploaded.
       </p>
       <div className="row-wrap">
         <button
@@ -315,7 +334,7 @@ export function CloudSyncCard({ cloud, onNotify }: CloudSyncCardProps) {
           className="btn btn-ghost btn-sm"
           onClick={async () => {
             await cloud.signOut();
-            onNotify('Signed out. Your closet stays on this device.');
+            if (!cloud.builtIn) onNotify('Signed out. Your closet stays on this device.');
           }}
         >
           <LogOut size={14} /> Sign out

@@ -7,6 +7,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Accounts: when the site has its own Supabase project, everyone signs in before using it, with
+  a code sent to their email (no password). Each person's closet syncs to their own account, and
+  the closet already on a device goes into the first account signed in there. Off until the
+  project is set up (`docs/accounts.md`).
+- Members, in Settings: who has an account, when they joined, when they were last active, and how
+  many pieces and how much photo space they use. Only the owner can see it.
+- Accounts sharing a device each have their own closet, settings, trips and AI keys on it.
+- Signing out only signs out that device, not all of them.
+
 - Order import shows every colour of a colourway ("White/Black/Neutral Grey/Fire Red" gives
   White, then Black, Gray and Red), each removable, with a menu to add more.
 

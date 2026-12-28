@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onDataChange } from '../lib/dataEvents';
 import { MassDeleteError, runSync, type CloudDeletes, type SyncResult } from '../lib/cloudSync';
+import { currentAccount, leaveAccount } from '../lib/account';
 import {
+  accountsRequired,
   activeConfig,
-  builtInConfig,
   currentUser,
   friendlyError,
   getClient,
@@ -104,6 +105,9 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
 
   const syncNow = useCallback(async (deletes: CloudDeletes = 'ask'): Promise<SyncResult | null> => {
     if (!config || !user) return null;
+    // Never sync one person's closet into another's account (someone else just signed in in
+    // another tab; AccountGate is about to reload this one).
+    if (accountsRequired() && currentAccount()?.id !== user.id) return null;
     if (running.current) {
       again.current = true;
       return running.current;
@@ -122,7 +126,9 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
         patchState({
           lastSyncAt: new Date().toISOString(),
           lastError: result.refusedKinds?.includes('trips')
-            ? "Everything synced except trips. To sync trips too, run supabase/schema.sql again in the Supabase SQL Editor (it's safe to run again)."
+            ? accountsRequired()
+              ? 'Everything synced except trips, which are only on this device for now.'
+              : "Everything synced except trips. To sync trips too, run supabase/schema.sql again in the Supabase SQL Editor (it's safe to run again)."
             : undefined,
         });
         if (result.pulled > 0 || result.deletedHere > 0) await onPulledRef.current();
@@ -194,7 +200,7 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
   return {
     status,
     config,
-    builtIn: !state.config && Boolean(builtInConfig()),
+    builtIn: accountsRequired(),
     user,
     email: state.email,
     lastSyncAt: state.lastSyncAt,
@@ -235,6 +241,11 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
       if (config) await cloudSignOut(config).catch(() => undefined);
       setUser(null);
       patchState({ lastError: undefined });
+      if (accountsRequired()) {
+        leaveAccount();
+        // Start over at the sign-in screen, with nothing of this closet left on show.
+        window.location.reload();
+      }
     },
     syncNow,
   };
