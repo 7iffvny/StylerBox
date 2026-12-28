@@ -12,6 +12,8 @@ export default defineConfig({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    // Which deploy someone is on, for bug reports.
+    __APP_COMMIT__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'),
   },
   plugins: [react()],
   server: {

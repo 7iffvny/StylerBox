@@ -1,0 +1,22 @@
+name: Bug report notice
+
+# Reports from the app are filed with the owner's own token, and GitHub doesn't email people
+# about things they did themselves. A comment from the Actions bot does send the email.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  notify:
+    if: contains(github.event.issue.labels.*.name, 'from-app')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "@$OWNER someone sent this from StylerBox's Report a bug form."

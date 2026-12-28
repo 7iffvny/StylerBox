@@ -185,3 +185,54 @@ $$;
 
 revoke all on function public.list_members() from public, anon;
 grant execute on function public.list_members() to authenticated;
+
+-- "Report a bug" (docs/bug-reports.md): who sent which report, kept private because the GitHub
+-- issues are public. It also limits each account to 10 reports a day.
+create table if not exists private.bug_reports (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table private.bug_reports enable row level security;
+revoke all on private.bug_reports from anon, authenticated;
+
+create or replace function private.start_bug_report()
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  sender constant uuid := auth.uid();
+  report_id bigint;
+begin
+  if sender is null then
+    raise exception 'Sign in to report a bug.' using errcode = '42501';
+  end if;
+  -- One at a time per person, so sending several at once can't get past the limit.
+  perform pg_advisory_xact_lock(hashtext('bug_report:' || sender::text));
+  if (select count(*) from private.bug_reports b
+      where b.user_id = sender and b.created_at > now() - interval '1 day') >= 10 then
+    -- PostgREST answers PT429 as "429 Too Many Requests".
+    raise exception 'Too many bug reports today.' using errcode = 'PT429';
+  end if;
+  insert into private.bug_reports (user_id) values (sender) returning id into report_id;
+  return report_id;
+end;
+$$;
+
+revoke all on function private.start_bug_report() from public, anon;
+grant execute on function private.start_bug_report() to authenticated;
+
+-- The name the report-bug function calls. It has no special rights of its own.
+create or replace function public.start_bug_report()
+returns bigint
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.start_bug_report();
+$$;
+
+revoke all on function public.start_bug_report() from public, anon;
+grant execute on function public.start_bug_report() to authenticated;
