@@ -24,6 +24,7 @@ import { computeFingerprintFromImage, dataUrlToProcessedImages, getColorHexByNam
 import { cleanPhoto } from '../lib/backgroundRemoval';
 import { canFetchStorePhoto, fetchStorePhoto } from '../lib/photoRepair';
 import { useModalBehavior } from '../hooks/useModalBehavior';
+import { openableLink } from '../lib/linkImport';
 import { formatProductCodes } from '../lib/productCodes';
 import { costPerWear } from '../lib/closetStats';
 import { formatMoney } from '../lib/money';
@@ -67,6 +68,7 @@ export function ItemDetailModal({
 }: ItemDetailModalProps) {
   const problems = closetProblems(item);
   useModalBehavior(onClose);
+  const productLink = openableLink(item.purchaseUrl);
   const [cleaning, setCleaning] = useState(false);
   // The palette read from the photo as it is now, so pieces saved before the palette learned to
   // skip shaded studio backdrops show the piece's colours, not the backdrop's.
@@ -359,9 +361,9 @@ export function ItemDetailModal({
                 </div>
               )}
 
-              {item.purchaseUrl && (
+              {productLink && (
                 <a
-                  href={item.purchaseUrl}
+                  href={productLink}
                   target="_blank"
                   rel="noreferrer"
                   className="btn btn-secondary btn-sm"

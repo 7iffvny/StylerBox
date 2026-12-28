@@ -138,11 +138,11 @@ describe('runSync', () => {
     let most = 0;
     const remote: SyncRemote = {
       ...cloud.remote,
-      async downloadPhoto(path) {
+      async downloadPhoto(path, hash) {
         most = Math.max(most, ++going);
         await new Promise((r) => setTimeout(r, 1));
         going -= 1;
-        return cloud.remote.downloadPhoto(path);
+        return cloud.remote.downloadPhoto(path, hash);
       },
     };
     const arrived: number[] = [];
@@ -162,11 +162,11 @@ describe('runSync', () => {
     let n = 0;
     const flaky: SyncRemote = {
       ...cloud.remote,
-      async downloadPhoto(path) {
+      async downloadPhoto(path, hash) {
         const mine = ++n;
         await new Promise((r) => setTimeout(r, mine === 8 ? 0 : 3));
         if (mine === 8) throw new Error('connection dropped');
-        return cloud.remote.downloadPhoto(path);
+        return cloud.remote.downloadPhoto(path, hash);
       },
     };
     await expect(runSync(flaky, USER)).rejects.toThrow('connection dropped');

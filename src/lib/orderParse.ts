@@ -121,7 +121,7 @@ export function stripStoreNotices(name: string): string {
 }
 
 /** Drops button and link text from a line; empty when the line was only that. */
-export function stripButtonText(text: string): string {
+function stripButtonText(text: string): string {
   return stripStoreNotices(text.replace(BUTTON_TEXT, ' ')).replace(/\s+/g, ' ').trim();
 }
 
@@ -425,7 +425,7 @@ export function splitSideBySide(line: OcrLine): OcrLine[] {
  * Lines top to bottom. Where pieces sit side by side, the left one's lines come first, then
  * the right one's, so each piece's lines stay together.
  */
-export function readingOrder(lines: OcrLine[]): OcrLine[] {
+function readingOrder(lines: OcrLine[]): OcrLine[] {
   const rights = new Set<OcrLine>();
   const all = lines.flatMap((l) => {
     const parts = splitSideBySide(l);
@@ -565,7 +565,7 @@ function categorize(name: string, size: string | undefined, context: string): { 
 }
 
 /** "NEW YORK YANKEES '47 CLEAN UP" → "New York Yankees '47 Clean Up". Mixed-case names are left alone. */
-export function softenCaps(name: string): string {
+function softenCaps(name: string): string {
   if (!/[A-Z]{3}/.test(name) || name !== name.toUpperCase()) return name;
   return name.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, pre: string, c: string) => pre + c.toUpperCase());
 }

@@ -27,7 +27,7 @@ export const DEFAULT_SAFETY: DataSafetyState = {
 
 export const SNOOZE_DAYS = 3;
 /** A cloud sync this recent counts as a backup, so the reminder stays quiet. */
-export const SYNC_COUNTS_AS_BACKUP_DAYS = 3;
+const SYNC_COUNTS_AS_BACKUP_DAYS = 3;
 
 export function loadSafety(): DataSafetyState {
   try {
@@ -44,7 +44,7 @@ export function loadSafety(): DataSafetyState {
   }
 }
 
-export function saveSafety(state: DataSafetyState): void {
+function saveSafety(state: DataSafetyState): void {
   localStorage.setItem(SAFETY_KEY, JSON.stringify(state));
 }
 

@@ -42,7 +42,7 @@ export interface LookContext {
   looks: ReadonlyMap<string, ArrayLike<number>>;
 }
 
-export interface TasteExample {
+interface TasteExample {
   pieces: TastePiece[];
   /** 1 for an outfit she likes, 0 for one she doesn't. */
   label: 0 | 1;
@@ -63,7 +63,7 @@ export interface TasteModel {
 }
 
 /** How many look directions to learn: enough to tell shapes apart, few enough to learn quickly. */
-export const LOOK_AXES = 6;
+const LOOK_AXES = 6;
 
 /**
  * The directions a set of looks varies along most (principal components, by power iteration).
@@ -203,7 +203,7 @@ function rng(seed: number): () => number {
 }
 
 /** Trains the model with plain gradient descent and a little L2, so no one feature runs away. */
-export function trainTasteModel(
+function trainTasteModel(
   examples: TasteExample[],
   counts: TasteModel['counts'],
   options: { epochs?: number; rate?: number; l2?: number; look?: LookContext | null } = {}
@@ -277,7 +277,7 @@ export interface TasteSources {
 }
 
 /** Turns everything she has done into training examples. */
-export function buildTasteExamples(src: TasteSources): { examples: TasteExample[]; counts: TasteModel['counts'] } {
+function buildTasteExamples(src: TasteSources): { examples: TasteExample[]; counts: TasteModel['counts'] } {
   const byId = new Map(src.items.map((i) => [i.id, i]));
   const examples: TasteExample[] = [];
   const counts = { saved: 0, skipped: 0, worn: 0, hearted: 0, photos: 0 };

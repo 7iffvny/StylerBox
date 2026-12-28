@@ -9,7 +9,7 @@ const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** The last sign of life: people stay signed in for months, so a sign-in alone looks stale. */
-export function lastActive(m: Pick<Member, 'lastSignInAt' | 'lastChangeAt'>): string | undefined {
+function lastActive(m: Pick<Member, 'lastSignInAt' | 'lastChangeAt'>): string | undefined {
   const times = [m.lastSignInAt, m.lastChangeAt].filter((t): t is string => Boolean(t));
   return times.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
 }

@@ -124,7 +124,7 @@ const FILLABLE: Array<{ key: keyof WardrobeItem; label: string }> = [
 ];
 
 /** A placeholder colour swatch rather than a real photo. */
-export function isSwatchPhoto(url: string | undefined): boolean {
+function isSwatchPhoto(url: string | undefined): boolean {
   return !url || url.startsWith('data:image/svg+xml');
 }
 

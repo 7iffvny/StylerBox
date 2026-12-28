@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearAllDiaryEntries,
   clearAllInspiration,
@@ -79,14 +79,14 @@ describe('backup', () => {
     expect(await getAllOutfits()).toEqual([]);
   });
 
-  it('replaces existing data only when asked', async () => {
+  it('adds to what is here, and never removes a piece the backup lacks', async () => {
     const existing = makeItem();
     const incoming = makeItem();
     await saveItem(existing);
 
-    await importBackup({ version: 2, exportedAt: '', items: [incoming], outfits: [] }, true);
+    await importBackup({ version: 2, exportedAt: '', items: [incoming], outfits: [] });
 
-    expect((await getAllItems()).map((i) => i.id)).toEqual([incoming.id]);
+    expect((await getAllItems()).map((i) => i.id).sort()).toEqual([existing.id, incoming.id].sort());
   });
 });
 
@@ -220,8 +220,23 @@ describe('trip backups', () => {
       startDate: '2027-05-01', endDate: '2027-05-01', occasion: 'all',
       days: [], itemIds: [], packedIds: [], tips: [], createdAt: '', updatedAt: '',
     });
-    await importBackup({ version: 2, exportedAt: '', items: [], outfits: [] }, true);
+    await importBackup({ version: 2, exportedAt: '', items: [], outfits: [] });
     expect(loadTrips().map((t) => t.id)).toEqual(['keep_me']);
+  });
+});
+
+describe('a connection the browser drops', () => {
+  it('is opened again for the next read, without reloading the app', async () => {
+    const item = makeItem();
+    await saveItem(item);
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    await getAllItems();
+    const db = transaction.mock.contexts[0] as IDBDatabase;
+    transaction.mockRestore();
+    // What an iPhone does to an app left in the background.
+    db.close();
+    db.onclose?.(new Event('close'));
+    expect((await getAllItems()).map((i) => i.id)).toEqual([item.id]);
   });
 });
 

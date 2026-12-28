@@ -6,7 +6,7 @@ import type { Box } from './orderParse';
 import { removeThinLines } from './orderParse';
 
 /** The most common colour along the four edges of an RGBA image (the page's background). */
-function pageColor(rgba: ArrayLike<number>, w: number, h: number): [number, number, number] {
+export function pageColor(rgba: ArrayLike<number>, w: number, h: number): [number, number, number] {
   const counts = new Map<number, { n: number; r: number; g: number; b: number }>();
   const add = (x: number, y: number) => {
     const i = (y * w + x) * 4;
@@ -28,7 +28,7 @@ function pageColor(rgba: ArrayLike<number>, w: number, h: number): [number, numb
   }
   let best = { n: 0, r: 255, g: 255, b: 255 };
   for (const e of counts.values()) if (e.n > best.n) best = e;
-  return [best.r / best.n, best.g / best.n, best.b / best.n];
+  return best.n ? [best.r / best.n, best.g / best.n, best.b / best.n] : [255, 255, 255];
 }
 
 export interface PhotoBlockOptions {

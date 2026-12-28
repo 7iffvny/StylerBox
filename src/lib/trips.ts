@@ -7,7 +7,7 @@ import { emitDataChange } from './dataEvents';
  */
 const TRIPS_KEY = 'stylerbox_trips_v1';
 
-export function isTrip(value: unknown): value is Trip {
+function isTrip(value: unknown): value is Trip {
   const t = value as Trip | undefined;
   return Boolean(
     t &&
@@ -68,9 +68,9 @@ export function removeTrip(id: string): Trip[] {
 }
 
 /** Adds trips from a backup. With replace, the backup's trips are the only ones kept. */
-export function importTrips(incoming: unknown, replace = false): number {
+export function importTrips(incoming: unknown): number {
   const valid = Array.isArray(incoming) ? incoming.filter(isTrip) : [];
-  const byId = new Map((replace ? [] : loadTrips()).map((t) => [t.id, t]));
+  const byId = new Map(loadTrips().map((t) => [t.id, t]));
   for (const t of valid) byId.set(t.id, { ...t, packedIds: Array.isArray(t.packedIds) ? t.packedIds : [], tips: Array.isArray(t.tips) ? t.tips : [] });
   saveTrips([...byId.values()].sort((a, b) => a.startDate.localeCompare(b.startDate)));
   return valid.length;

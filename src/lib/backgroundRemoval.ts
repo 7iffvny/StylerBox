@@ -95,7 +95,7 @@ function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
  * Cuts the piece out of the photo and puts it, centred, on a clean white square
  * background. Returns a JPEG data URL like the app's other photos.
  */
-export async function removeBackground(
+async function removeBackground(
   img: HTMLImageElement,
   options: { background?: string } = {}
 ): Promise<string> {

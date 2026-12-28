@@ -1,9 +1,9 @@
 import type { Category, Season, WardrobeItem } from '../types';
 
-export const ALL_SEASONS: Season[] = ['spring', 'summer', 'fall', 'winter'];
+const ALL_SEASONS: Season[] = ['spring', 'summer', 'fall', 'winter'];
 
 /** The old fixed default every item used to get. Items that still have exactly this were never really tagged. */
-export const LEGACY_DEFAULT_SEASONS: Season[] = ['spring', 'fall'];
+const LEGACY_DEFAULT_SEASONS: Season[] = ['spring', 'fall'];
 
 const WARM: Season[] = ['spring', 'summer'];
 const COLD: Season[] = ['fall', 'winter'];
@@ -63,7 +63,7 @@ export function guessSeasons({ category, subcategory = '', name = '', notes = ''
   return [...CATEGORY_FALLBACK[category]];
 }
 
-export function sameSeasons(a: Season[], b: Season[]): boolean {
+function sameSeasons(a: Season[], b: Season[]): boolean {
   return a.length === b.length && a.every((s) => b.includes(s));
 }
 

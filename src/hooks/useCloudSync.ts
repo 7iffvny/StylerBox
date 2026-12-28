@@ -26,7 +26,7 @@ const RESYNC_AFTER_MS = 2 * 60 * 1000;
 /** While a closet downloads, show what has arrived this often. */
 const SHOW_ARRIVED_MS = 2000;
 
-export type SyncStatus = 'off' | 'signed-out' | 'idle' | 'syncing' | 'error' | 'offline';
+type SyncStatus = 'off' | 'signed-out' | 'idle' | 'syncing' | 'error' | 'offline';
 
 export interface CloudSync {
   status: SyncStatus;

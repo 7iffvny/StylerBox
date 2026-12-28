@@ -14,7 +14,7 @@ import {
   photoRegions,
 } from './orderParse';
 import { loadImageElement } from './vision';
-import { pairPhotos, photoBlocks } from './photoFinder';
+import { pageColor, pairPhotos, photoBlocks } from './photoFinder';
 import { hasOwnText, readPageText, type PageRead } from './orderRead';
 
 /**
@@ -98,35 +98,6 @@ function toCanvas(img: HTMLImageElement): HTMLCanvasElement {
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   }
   return canvas;
-}
-
-/** The most common colour along the four edges of an RGBA image. */
-export function edgeColor(data: ArrayLike<number>, w: number, h: number): [number, number, number] {
-  const counts = new Map<string, { n: number; r: number; g: number; b: number }>();
-  const add = (x: number, y: number) => {
-    const i = (y * w + x) * 4;
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    const key = `${r >> 4},${g >> 4},${b >> 4}`;
-    const e = counts.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
-    e.n++;
-    e.r += r;
-    e.g += g;
-    e.b += b;
-    counts.set(key, e);
-  };
-  for (let x = 0; x < w; x++) {
-    add(x, 0);
-    add(x, h - 1);
-  }
-  for (let y = 1; y < h - 1; y++) {
-    add(0, y);
-    add(w - 1, y);
-  }
-  let best = { n: 0, r: 255, g: 255, b: 255 };
-  for (const e of counts.values()) if (e.n > best.n) best = e;
-  return best.n ? [best.r / best.n, best.g / best.n, best.b / best.n] : [255, 255, 255];
 }
 
 /**
@@ -214,7 +185,7 @@ function mainBlockIn(
  * Cuts a piece's photo out of the page. With `sharp` (the same page drawn bigger), the photo's
  * outline is still found on `source`, and only its pixels are copied from `sharp`.
  */
-export function cropPhoto(
+function cropPhoto(
   source: HTMLCanvasElement,
   region: Box,
   sharp?: HTMLCanvasElement | null,
@@ -231,7 +202,7 @@ export function cropPhoto(
   // The page colour: the strip just left of the text is page, even when the photo runs to the
   // screenshot's edge.
   const strip = Math.min(6, w);
-  const pageBg = edgeColor(ctx.getImageData(x + w - strip, y, strip, h).data, strip, h);
+  const pageBg = pageColor(ctx.getImageData(x + w - strip, y, strip, h).data, strip, h);
   let found = mainBlockIn(ctx, x, y, w, h, 0, pageBg);
   if (!found) return null;
   const outer = found.box;
@@ -239,7 +210,7 @@ export function cropPhoto(
   // The panel's colour: what's most common round the edge of the picture found.
   const ow = outer.x1 - outer.x0 + 1;
   const oh = outer.y1 - outer.y0 + 1;
-  const panel = edgeColor(ctx.getImageData(outer.x0, outer.y0, ow, oh).data, ow, oh);
+  const panel = pageColor(ctx.getImageData(outer.x0, outer.y0, ow, oh).data, ow, oh);
   const outerFound = found;
   for (const inset of [4, 10, 18]) {
     const inner = mainBlockIn(ctx, outer.x0, outer.y0, ow, oh, inset);
@@ -468,7 +439,7 @@ function cropExact(source: HTMLCanvasElement, box: Box, sharp?: HTMLCanvasElemen
   // colour; those rows are left off.
   const src = source.getContext('2d');
   if (src) {
-    const page = edgeColor(src.getImageData(Math.max(0, x - 6), y, Math.min(6, x) || 1, h).data, Math.min(6, x) || 1, h);
+    const page = pageColor(src.getImageData(Math.max(0, x - 6), y, Math.min(6, x) || 1, h).data, Math.min(6, x) || 1, h);
     const { data } = src.getImageData(x, y, w, h);
     // A row of the photo itself: mostly not the page's colour.
     const solid = (row: number) => {

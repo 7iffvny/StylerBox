@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  openableLink,
   brandFromUrl,
   cleanProductTitle,
   fetchImageAsDataUrl,
@@ -22,6 +23,19 @@ vi.mock('./vision', async (importOriginal) => ({
 }));
 
 const UNIQLO_LINK = 'https://www.uniqlo.com/us/en/products/E482942-000/00?colorDisplayCode=57&sizeDisplayCode=004';
+
+describe('openableLink', () => {
+  it('opens a link typed without https:// at the store, not inside StylerBox', () => {
+    expect(openableLink('www.uniqlo.com/us/en/products/E1')).toBe('https://www.uniqlo.com/us/en/products/E1');
+    expect(openableLink(' https://www.ae.com/p/1 ')).toBe('https://www.ae.com/p/1');
+  });
+
+  it('opens nothing but web pages', () => {
+    for (const bad of [undefined, '', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/hosts', 'red shirt', 'shirt']) {
+      expect(openableLink(bad)).toBeUndefined();
+    }
+  });
+});
 
 describe('uniqlo codes', () => {
   it('reads the product ID and colour code from a Uniqlo link', () => {

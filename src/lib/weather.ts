@@ -12,7 +12,7 @@ const ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/archive';
 const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 
 /** Open-Meteo forecasts cover today plus 15 more days. */
-export const FORECAST_DAYS = 16;
+const FORECAST_DAYS = 16;
 /** Longest trip we plan for, to keep the list sensible. */
 export const MAX_TRIP_DAYS = 21;
 
@@ -60,7 +60,7 @@ export function saveWeatherPrefs(prefs: WeatherPrefs): void {
   localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 }
 
-export function isPlace(value: unknown): value is Place {
+function isPlace(value: unknown): value is Place {
   const p = value as Place | undefined;
   return Boolean(
     p && typeof p.name === 'string' && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
@@ -215,7 +215,7 @@ function coords(place: Place): string {
 }
 
 /** Forecast days between two dates, both within the next 16 days. */
-export async function fetchForecast(
+async function fetchForecast(
   place: Place,
   start: string,
   end: string,
@@ -227,7 +227,7 @@ export async function fetchForecast(
 }
 
 /** What the weather was on these dates last year, given back with this year's dates. */
-export async function fetchTypical(
+async function fetchTypical(
   place: Place,
   start: string,
   end: string,

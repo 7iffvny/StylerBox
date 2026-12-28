@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { blobToDataUrl, dataUrlToBlob, friendlyError, normalizeProjectUrl } from './supabaseSync';
+import { blobToDataUrl, dataUrlToBlob, friendlyError, normalizeProjectUrl, supabaseRemote } from './supabaseSync';
 
 describe('normalizeProjectUrl', () => {
   it('tidies pasted project URLs', () => {
@@ -55,5 +55,28 @@ describe('friendlyError for members of the site\'s own project', () => {
       expect(friendlyError({ message })).not.toMatch(/dashboard|SQL|Authentication|Supabase/);
     }
     expect(friendlyError({ message: 'For security purposes, you can only request this after 42 seconds.' })).toMatch(/in 42 seconds/);
+  });
+});
+
+describe('downloading a photo', () => {
+  it("never reuses the browser's copy of a photo that has since been replaced", async () => {
+    // A browser that keeps every address it has downloaded, as it may for an hour.
+    const kept = new Map<string, Blob>();
+    let stored = 'old';
+    const supabase = {
+      storage: {
+        from: () => ({
+          download: async (path: string, options?: { cacheNonce?: string }) => {
+            const address = `${path}?${options?.cacheNonce ?? ''}`;
+            if (!kept.has(address)) kept.set(address, new Blob([stored], { type: 'text/plain' }));
+            return { data: kept.get(address), error: null };
+          },
+        }),
+      },
+    } as unknown as Parameters<typeof supabaseRemote>[0];
+    const remote = supabaseRemote(supabase, 'me');
+    expect(await remote.downloadPhoto('items/a/imageDataUrl', 'hash-1')).toBe('old');
+    stored = 'sharp';
+    expect(await remote.downloadPhoto('items/a/imageDataUrl', 'hash-2')).toBe('sharp');
   });
 });

@@ -56,7 +56,7 @@ const apart = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1
  * share of the strips trimmed away (the sides of a wide photo, the top and bottom of a tall
  * one) that differ from the backdrop. The backdrop is the photo's most common border colour.
  */
-export function trimmedSubject(data: ArrayLike<number>, w: number, h: number, frame = FRAME_RATIO): number {
+function trimmedSubject(data: ArrayLike<number>, w: number, h: number, frame = FRAME_RATIO): number {
   const px = (x: number, y: number) => {
     const i = (y * w + x) * 4;
     return [data[i], data[i + 1], data[i + 2]];

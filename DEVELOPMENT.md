@@ -1,6 +1,6 @@
 # Developing StylerBox
 
-**Stack:** React 18 + TypeScript, Vite, lucide-react icons. No backend: data lives in the browser (IndexedDB for wardrobe, outfits, diary and the style board; localStorage for settings and trips), with optional free cloud sync to the user's own Supabase project. Optional AI calls go straight from the browser to Gemini or OpenAI with the user's own key. Link import and store photos use only free, keyless services.
+**Stack:** React 18 + TypeScript, Vite, lucide-react icons. Data lives in the browser (IndexedDB for wardrobe, outfits, diary and the style board; localStorage for settings and trips). The live site also has a free Supabase project behind it for accounts, cloud sync and bug reports; without one, the app works on the device alone, or syncs to a project the user connects in Settings. Optional AI calls go straight from the browser to Gemini or OpenAI with the user's own key. Link import and store photos use only free, keyless services.
 
 ## Quick start
 
@@ -27,26 +27,33 @@ The first three are exactly what CI runs.
 
 ## How changes go live
 
+Small fixes go straight to `main` once lint, tests and the build pass. For anything big:
+
 1. Make a branch from `main`, named for the change, like `fix/diary-dates` or `feature/backup-reminder`.
 2. Push it and open a pull request into `main`. `.github/workflows/ci.yml` runs lint, tests and a build.
-3. Merge when CI is green. Pushing to `main` runs `.github/workflows/deploy.yml`, which runs the same checks and then publishes `dist/` to GitHub Pages. A failing check blocks the deploy, so the live site never breaks.
+3. Merge when CI is green, and delete the branch.
+
+Pushing to `main` runs `.github/workflows/deploy.yml`, which runs the same checks and then publishes `dist/` to GitHub Pages. A failing check blocks the deploy, so the live site never breaks.
 
 The site is served from a subfolder (`/StylerBox/`), which is why `vite.config.ts` uses `base: './'` and every path in `index.html`, the manifest and the service worker is relative.
 
 ## Project structure
 
 - `src/App.tsx` — app shell, tabs and the shared state for items, outfits and diary.
-- `src/components/` — one file per screen, modal or card (Wardrobe, Stats, Check, Outfits, Trips, Style board, Diary, Settings, Add item, Add from link, Import order, Item detail, Camera, Cloud sync).
+- `src/components/` — one file per screen, modal or card (Wardrobe, Stats, Check, Outfits, Trips, Style board, Trainer, Diary, Settings, Add item, Add from link, Import order, Item detail, Camera, Cloud sync, Accounts, Members, Report a bug).
 - `src/lib/` — no React here:
   - storage and backups (`db.ts`), photo processing and duplicate matching (`vision.ts`), outfit suggestions (`outfits.ts`), AI calls (`ai.ts`), constants;
   - product links and codes (`linkImport.ts`, `productCodes.ts`), with text helpers and the brand list in `catalogSearch.ts`;
   - order screenshots and PDFs: reading the text (`orderOcr.ts`), PDF pages (`orderPdf.ts`), turning it into pieces (`orderParse.ts`), spotting pieces you already own (`orderMatch.ts`);
-  - photo fixes (`photoRepair.ts`), background removal (`backgroundRemoval.ts`), weather, trips and packing (`weather.ts`, `weatherStyle.ts`, `trips.ts`, `packing.ts`), cloud sync (`cloudSync.ts`, `supabaseSync.ts`, `syncPlan.ts`).
-- `src/hooks/` — reusable hooks: modal behaviour, cloud sync, and paste listening.
+  - photo fixes (`photoRepair.ts`), background removal (`backgroundRemoval.ts`), weather, trips and packing (`weather.ts`, `weatherStyle.ts`, `trips.ts`, `packing.ts`), cloud sync (`cloudSync.ts`, `supabaseSync.ts`, `syncPlan.ts`);
+  - `CLAUDE.md` has a table of what every main module does.
+- `src/hooks/` — reusable hooks: modal behaviour, cloud sync, photo matching, and paste listening.
 - `src/test/` — test setup and helpers (`factories.ts` makes test wardrobe items).
 - `public/` — icons, web manifest, and the offline service worker (`sw.js`).
 - `design/` — the icon generator script.
-- `scripts/copy-bg-assets.mjs` — downloads the background remover model (U²-Net small, Apache-2.0, 4.6 MB) from the rembg GitHub release once, checks its checksum, caches it in `node_modules/.cache` and copies it into `public/bg` before `dev` and `build`. The runtime (onnxruntime-web) is bundled by Vite.
+- `supabase/` — the database setup (`schema.sql`) and the bug report function (`functions/report-bug`).
+- `docs/` — setup guides for cloud sync, accounts and bug reports.
+- `scripts/copy-bg-assets.mjs` — downloads the three on-device models once (background remover 4.6 MB, look-alike model 87 MB, outfit piece finder 29 MB), checks their checksums, caches them in `node_modules/.cache` and copies them into `public/bg` before `dev` and `build`. The runtime (onnxruntime-web) is bundled by Vite.
 - `scripts/copy-ocr-assets.mjs` — copies the free text reader (Tesseract.js) into `public/ocr` before `dev` and `build`.
 
 ## Tests
@@ -55,7 +62,7 @@ Tests sit next to the file they check, as `*.test.ts`. They run in jsdom with an
 
 ## Service worker
 
-`public/sw.js` keeps the app working offline. When you change which files it pre-caches, bump `CACHE_VERSION` so old caches are cleared.
+`public/sw.js` keeps the app working offline. When you change which files it pre-caches, bump `CACHE_VERSION` so old caches are cleared. That also clears the models, which each device then downloads again, so don't bump it for anything else. Files from earlier builds are dropped on their own as new ones arrive.
 
 ## Secrets
 

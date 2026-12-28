@@ -8,10 +8,10 @@ import { isFrameShaped, padBandsToRepaint } from './photoFit';
 import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLink } from './stores';
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
-export const SMALL_PHOTO_PX = 700;
+const SMALL_PHOTO_PX = 700;
 
 /** The shape of the store's photos for this piece (3:4 when its store isn't known). */
-export function storeRatio(item: WardrobeItem): number {
+function storeRatio(item: WardrobeItem): number {
   return (storeFor(item.brand) ?? storeForLink(item.purchaseUrl))?.ratio ?? DEFAULT_RATIO;
 }
 
@@ -91,7 +91,7 @@ function isStoredPhoto(url: string | undefined): url is string {
  * The piece with its photo tidied: plain borders trimmed off, and made exactly 3:4 so every
  * screen shows it the same way. Null when it was already right.
  */
-export async function tidyItemPhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
+async function tidyItemPhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
   const repainted = await repaintPadBands(item);
   if (repainted) return repainted;
   const trimmed = await trimItemPhoto(item);
@@ -115,7 +115,7 @@ export async function tidyItemPhoto(item: WardrobeItem): Promise<WardrobeItem | 
  * Repaints the flat bands an older framing padded a 3:4 photo with, where they don't match
  * the photo's backdrop (see padBandsToRepaint). Only the bands change. Null when there are none.
  */
-export async function repaintPadBands(item: WardrobeItem): Promise<WardrobeItem | null> {
+async function repaintPadBands(item: WardrobeItem): Promise<WardrobeItem | null> {
   if (!isStoredPhoto(item.imageDataUrl)) return null;
   const img = await loadImageElement(item.imageDataUrl);
   const w = img.naturalWidth;
@@ -204,7 +204,7 @@ function saveMissed(missed: Set<string>): void {
 }
 
 /** True when the store photo was already looked for with these exact codes and not found. */
-export function storePhotoMissed(item: WardrobeItem): boolean {
+function storePhotoMissed(item: WardrobeItem): boolean {
   return loadMissed().has(missKey(item));
 }
 

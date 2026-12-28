@@ -8,7 +8,7 @@ import { isSnowCode, type DayWeather } from './weather';
 export type TempBand = 'freezing' | 'cold' | 'cool' | 'mild' | 'warm' | 'hot';
 
 /** The seasons whose clothes suit each kind of day. */
-export const BAND_SEASONS: Record<TempBand, Season[]> = {
+const BAND_SEASONS: Record<TempBand, Season[]> = {
   freezing: ['winter'],
   cold: ['winter', 'fall'],
   cool: ['fall', 'spring', 'winter'],
@@ -27,7 +27,7 @@ export const BAND_LABEL: Record<TempBand, string> = {
 };
 
 /** How warm the day feels while she's out: mostly the high, a bit of the low. */
-export function daytimeFeel(day: DayWeather): number {
+function daytimeFeel(day: DayWeather): number {
   return day.feelsMax * 0.65 + day.feelsMin * 0.35;
 }
 
@@ -93,7 +93,7 @@ export function itemFitsWeather(item: WardrobeItem, day: DayWeather): boolean {
 }
 
 /** Small nudges toward pieces that suit the day especially well. 0 is neutral. */
-export function weatherBonus(item: WardrobeItem, day: DayWeather): number {
+function weatherBonus(item: WardrobeItem, day: DayWeather): number {
   const text = itemText(item);
   const band = tempBand(day);
   let bonus = 0;
@@ -117,7 +117,7 @@ function bestLayer(pool: WardrobeItem[], combo: WardrobeItem[], day: DayWeather)
 }
 
 /** A short line that says why the outfit suits the weather. */
-export function weatherNote(day: DayWeather): string {
+function weatherNote(day: DayWeather): string {
   const band = tempBand(day);
   const parts: string[] = [];
   if (isSnowy(day)) parts.push('Snow-ready');

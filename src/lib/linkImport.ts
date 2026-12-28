@@ -35,6 +35,21 @@ async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Respon
   }
 }
 
+/**
+ * A saved product link, ready to open: web addresses only, with https:// added when it was typed
+ * without (the browser would look for "uniqlo.com/..." inside StylerBox).
+ */
+export function openableLink(raw: string | undefined): string | undefined {
+  const text = raw?.trim();
+  if (!text) return undefined;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes('.') ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function hostOf(url: URL): string {
   return url.hostname.replace(/^www\d?\./, '');
 }
@@ -233,7 +248,7 @@ export interface ImportedLink {
  */
 const BLOCKED_STORE = /(^|\.)(abercrombie\.com|hollisterco\.com)$/i;
 
-export function isBlockedStore(url: URL): boolean {
+function isBlockedStore(url: URL): boolean {
   return BLOCKED_STORE.test(url.hostname);
 }
 

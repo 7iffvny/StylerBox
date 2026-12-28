@@ -7,7 +7,7 @@ import { KIND_CATEGORIES, MATCH_WORDS, itemKind, matchLabel, similarity, type Fo
 import { buildTitle, type SuggestedOutfit } from './outfits';
 import { outfitSeasons } from './seasons';
 
-export interface ItemMatch {
+interface ItemMatch {
   item: WardrobeItem;
   similarity: number;
   label: MatchLabel;
@@ -35,7 +35,7 @@ export function canBe(item: WardrobeItem, piece: Pick<FoundPiece, 'kind' | 'leng
 }
 
 /** A colour as CIELAB, where distances match how different two colours look. */
-export function hexToLab(hex: string): [number, number, number] {
+function hexToLab(hex: string): [number, number, number] {
   const n = parseInt(hex.replace('#', '').slice(0, 6), 16) || 0;
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
     const c = v / 255;
@@ -65,7 +65,7 @@ export function colorPenalty(pieceHex: string, itemHex: string | undefined): num
 }
 
 /** How alike a closet piece is to a piece in a photo: look, less a cost for a different colour. */
-export function pieceScore(piece: Pick<FoundPiece, 'look' | 'hex'>, item: WardrobeItem, look: ArrayLike<number>): number {
+function pieceScore(piece: Pick<FoundPiece, 'look' | 'hex'>, item: WardrobeItem, look: ArrayLike<number>): number {
   return similarity(piece.look, look) - colorPenalty(piece.hex, item.primaryHex);
 }
 

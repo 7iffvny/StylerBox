@@ -63,7 +63,7 @@ export function SettingsView({
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as BackupPayload;
-      const res = await importBackup(parsed, false);
+      const res = await importBackup(parsed);
       await onImported();
       onNotify(
         `Imported ${res.itemsCount} items, ${res.outfitsCount} outfits, ${res.diaryCount} diary logs` +

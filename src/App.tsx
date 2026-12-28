@@ -261,13 +261,9 @@ export default function App() {
 
   const handleDeleteItem = async (id: string) => {
     await dbDeleteItem(id);
-    // Clean deleted item ID from outfits
-    const updatedOutfits = outfits.map((o) => ({
-      ...o,
-      itemIds: o.itemIds.filter((x) => x !== id),
-    }));
-    for (const o of updatedOutfits) {
-      await dbSaveOutfit(o);
+    // Take it out of the outfits that had it.
+    for (const o of outfits) {
+      if (o.itemIds.includes(id)) await dbSaveOutfit({ ...o, itemIds: o.itemIds.filter((x) => x !== id) });
     }
     await refreshAll();
     setSelectedItem(null);

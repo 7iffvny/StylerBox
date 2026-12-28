@@ -47,9 +47,6 @@ describe('trips', () => {
     const count = importTrips([makeTrip({ id: 'backup' }), { id: 'bad' }]);
     expect(count).toBe(1);
     expect(loadTrips().map((t) => t.id).sort()).toEqual(['backup', 'mine']);
-
-    importTrips([makeTrip({ id: 'only' })], true);
-    expect(loadTrips().map((t) => t.id)).toEqual(['only']);
   });
 
   it('tells listeners and cloud sync when trips change, except sync hears nothing while muted', async () => {

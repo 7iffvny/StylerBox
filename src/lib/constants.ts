@@ -104,7 +104,7 @@ export const NAMED_COLORS: Array<{ name: string; hex: string; neutral: boolean }
 ];
 
 /** Colours that read as the same at a glance: an olive tee and a green tee look like one shirt. */
-export const COLOR_FAMILY: Record<string, string> = {
+const COLOR_FAMILY: Record<string, string> = {
   olive: 'green',
   sage: 'green',
   charcoal: 'gray',

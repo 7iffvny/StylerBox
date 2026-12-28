@@ -4,8 +4,8 @@
 // service worker has kept the files.
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 
-export type OrtModule = typeof import('onnxruntime-web/wasm');
-export type Session = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>;
+type OrtModule = typeof import('onnxruntime-web/wasm');
+type Session = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>;
 export interface LoadedModel {
   ort: OrtModule;
   session: Session;

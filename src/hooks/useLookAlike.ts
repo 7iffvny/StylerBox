@@ -14,7 +14,7 @@ import {
 } from '../lib/lookCache';
 
 /** Photo matching is off until she turns it on, since it downloads the models. */
-export const PHOTO_MATCH_KEY = 'stylerbox_photo_match_v1';
+const PHOTO_MATCH_KEY = 'stylerbox_photo_match_v1';
 
 export type LookStatus = 'off' | 'loading' | 'reading' | 'ready' | 'error';
 

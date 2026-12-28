@@ -3,7 +3,8 @@
 //  - the background remover (U²-Net small, Apache-2.0, from the rembg project's GitHub release),
 //  - Marqo FashionCLIP's image half (Apache-2.0), which tells how alike two clothing photos look,
 //  - SegFormer B2 "clothes" (from mattmdjaga/segformer_b2_clothes, converted by Xenova), which
-//    finds the top, bottoms, shoes and accessories in an outfit photo.
+//    finds the top, bottoms, shoes and accessories in an outfit photo. NVIDIA's SegFormer licence:
+//    not for commercial use.
 // Each is downloaded once from a pinned release or revision, checked against its checksum, and
 // kept in node_modules/.cache so later builds skip the download. (The runtime, onnxruntime-web,
 // is bundled by Vite from node_modules.) Runs before `npm run dev` and `npm run build`.

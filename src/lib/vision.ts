@@ -131,7 +131,7 @@ export async function fileToCompressedImages(file: File | Blob): Promise<{
 
 /** Longest side of a saved photo, and of the thumbnail used in grids (sharp on retina screens). */
 export const PHOTO_MAX = 1400;
-export const THUMB_MAX = 720;
+const THUMB_MAX = 720;
 
 export interface TrimBox {
   x: number;

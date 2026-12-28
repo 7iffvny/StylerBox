@@ -133,7 +133,7 @@ export function lookKey(item: WardrobeItem): string {
  * last shuffle showed) are passed over in the first round when they're tops or dresses, so a
  * shuffle shows the tops it hasn't shown yet before bringing any back.
  */
-export function pickVaried(
+function pickVaried(
   sorted: SuggestedOutfit[],
   count: number,
   anchorId?: string,

@@ -61,6 +61,10 @@ function openDB(): Promise<IDBDatabase> {
         db.close();
         dbPromise = null;
       };
+      // The browser can drop the connection itself (iPhones do, in the background): reopen next time.
+      db.onclose = () => {
+        dbPromise = null;
+      };
       resolve(db);
     };
     request.onerror = () => {
@@ -268,7 +272,8 @@ export async function exportBackup(): Promise<BackupPayload> {
   };
 }
 
-export async function importBackup(payload: BackupPayload, replace = false): Promise<{
+/** Adds a backup's records to what's here; a record with the same id is overwritten. */
+export async function importBackup(payload: BackupPayload): Promise<{
   itemsCount: number;
   outfitsCount: number;
   diaryCount: number;
@@ -276,15 +281,6 @@ export async function importBackup(payload: BackupPayload, replace = false): Pro
 }> {
   if (!payload || !Array.isArray(payload.items)) {
     throw new Error('Invalid backup file format.');
-  }
-  if (replace) {
-    await Promise.all([
-      clearAllItems(),
-      clearAllOutfits(),
-      clearAllDiaryEntries(),
-      clearAllInspiration(),
-      clearAllStyleFeedback(),
-    ]);
   }
   for (const item of payload.items) {
     if (item && item.id && item.name) {
@@ -319,9 +315,8 @@ export async function importBackup(payload: BackupPayload, replace = false): Pro
       });
     }
   }
-  // An old backup with no trips leaves the trips on this device alone, even when replacing.
-  if (Array.isArray(payload.trips)) importTrips(payload.trips, replace);
-  if (Array.isArray(payload.importFixes)) importImportFixes(payload.importFixes, replace);
+  if (Array.isArray(payload.trips)) importTrips(payload.trips);
+  if (Array.isArray(payload.importFixes)) importImportFixes(payload.importFixes);
   return {
     itemsCount: payload.items.length,
     outfitsCount: outfits.length,

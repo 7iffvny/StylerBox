@@ -11,6 +11,8 @@ function loadWorker(fetchImpl: (input: unknown, init?: RequestInit) => Promise<R
     }),
     match: vi.fn(async (req: { url?: string } | string) => store.get(typeof req === 'string' ? req : (req.url ?? ''))),
     addAll: vi.fn(async () => {}),
+    keys: async () => [...store.keys()].map((url) => ({ url })),
+    delete: async (req: { url: string }) => store.delete(req.url),
   };
   const self = {
     location: { origin: 'https://7iffvny.github.io' },
@@ -21,7 +23,7 @@ function loadWorker(fetchImpl: (input: unknown, init?: RequestInit) => Promise<R
   const caches = { open: async () => cache, keys: async () => [], delete: async () => true };
   const fetchMock = vi.fn(fetchImpl);
   new Function('self', 'caches', 'fetch', readFileSync('public/sw.js', 'utf8'))(self, caches, fetchMock);
-  return { listeners, fetchMock };
+  return { listeners, fetchMock, store };
 }
 
 describe('service worker', () => {
@@ -63,5 +65,33 @@ describe('service worker', () => {
     // And now the real file is kept.
     expect(await get()).toBe('export const pdf = 1;');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops the last build\'s files once the new ones arrive, and keeps everything else', async () => {
+    const { listeners, store } = loadWorker(async (req) => new Response(String((req as { url: string }).url)));
+    const at = (path: string) => `https://7iffvny.github.io/StylerBox/${path}`;
+    const get = async (path: string) => {
+      let responded: Promise<Response> | undefined;
+      listeners.fetch({ request: { method: 'GET', mode: 'cors', url: at(path) }, respondWith: (p: Promise<Response>) => (responded = p) });
+      await responded;
+      await new Promise((r) => setTimeout(r, 5));
+    };
+    const first = ['assets/index-AAAAAAAA.js', 'assets/index-AAAAAAAA.css', 'assets/pdf.worker.min-AAAA-AA_.mjs', 'bg/u2netp.onnx'];
+    for (const path of first) await get(path);
+    expect([...store.keys()]).toEqual(first.map(at));
+    await get('assets/index-BBBBBBBB.js');
+    expect([...store.keys()]).toEqual([...first.slice(1), 'assets/index-BBBBBBBB.js'].map(at));
+  });
+
+  it('clears what earlier updates already left behind when it takes over', async () => {
+    const { listeners, store } = loadWorker(async () => new Response(''));
+    const at = (path: string) => `https://7iffvny.github.io/StylerBox/${path}`;
+    for (const path of ['assets/index-AAAAAAAA.js', 'bg/u2netp.onnx', 'assets/index-BBBBBBBB.js', 'assets/index-CCCCCCCC.js']) {
+      store.set(at(path), new Response(''));
+    }
+    let done: Promise<unknown> | undefined;
+    listeners.activate({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    expect([...store.keys()]).toEqual(['bg/u2netp.onnx', 'assets/index-CCCCCCCC.js'].map(at));
   });
 });

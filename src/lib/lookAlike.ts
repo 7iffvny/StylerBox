@@ -8,8 +8,8 @@ import type { Category, WardrobeItem } from '../types';
 import { loadModel } from './onnxModels';
 import { findNearestColorName, loadImageElement } from './vision';
 
-export const CLIP_FILE = 'fashion-clip-vision-int8.onnx';
-export const SEG_FILE = 'segformer-b2-clothes-q8.onnx';
+const CLIP_FILE = 'fashion-clip-vision-int8.onnx';
+const SEG_FILE = 'segformer-b2-clothes-q8.onnx';
 /** Both models together, for the one-time download note. */
 export const LOOK_ALIKE_MB = 116;
 
@@ -224,7 +224,7 @@ export type MatchLabel = 'close' | 'similar' | 'loose';
  * wearing them: the same piece mostly scores 0.85 to 0.95, the same kind of piece in a like
  * colour 0.75 to 0.9, and a different kind or colour below 0.7.
  */
-export const MATCH_THRESHOLDS: Record<MatchLabel, number> = { close: 0.88, similar: 0.8, loose: 0.72 };
+const MATCH_THRESHOLDS: Record<MatchLabel, number> = { close: 0.88, similar: 0.8, loose: 0.72 };
 
 export function matchLabel(sim: number): MatchLabel | null {
   if (sim >= MATCH_THRESHOLDS.close) return 'close';

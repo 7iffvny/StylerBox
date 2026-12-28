@@ -167,7 +167,7 @@ export function checkPiece(piece: PieceToCheck, ctx: CheckContext = {}): Problem
 }
 
 /** True when every word of `value` is in `text`: AI's answer was read, not made up. */
-export function foundIn(value: string, text: string): boolean {
+function foundIn(value: string, text: string): boolean {
   const words = (s: string) => s.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   const have = new Set(words(text));
   const want = words(value);

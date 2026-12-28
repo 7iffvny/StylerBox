@@ -8,7 +8,7 @@ import { blobToDataUrl as readAsDataUrl } from './vision';
 import { AUTH_STORAGE_KEY, forgetOtherProject, type Account } from './account';
 
 const CLOUD_KEY = 'stylerbox_cloud_v1';
-export const TABLE = 'wardrobe_records';
+const TABLE = 'wardrobe_records';
 export const BUCKET = 'photos';
 
 export interface CloudConfig {
@@ -36,7 +36,7 @@ export function loadCloudState(): CloudState {
   }
 }
 
-export function saveCloudState(state: CloudState): void {
+function saveCloudState(state: CloudState): void {
   localStorage.setItem(CLOUD_KEY, JSON.stringify(state));
 }
 
@@ -47,7 +47,7 @@ export function updateCloudState(partial: Partial<CloudState>): CloudState {
 }
 
 /** A config built into the site from GitHub repository variables, if any. */
-export function builtInConfig(): CloudConfig | undefined {
+function builtInConfig(): CloudConfig | undefined {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   return url && anonKey ? { url, anonKey } : undefined;
@@ -354,8 +354,10 @@ export function supabaseRemote(supabase: SupabaseClient, userId: string): SyncRe
         .upload(objectPath(path), blob, { upsert: true, contentType: blob.type, cacheControl: '3600' });
       if (error) throw error;
     },
-    async downloadPhoto(path) {
-      const { data, error } = await supabase.storage.from(BUCKET).download(objectPath(path));
+    async downloadPhoto(path, hash) {
+      // A replaced photo keeps its address, and browsers may reuse a download for an hour. The old
+      // photo would stick here, then go back up over the new one with this device's next edit.
+      const { data, error } = await supabase.storage.from(BUCKET).download(objectPath(path), { cacheNonce: hash });
       if (error) throw error;
       return blobToDataUrl(data);
     },

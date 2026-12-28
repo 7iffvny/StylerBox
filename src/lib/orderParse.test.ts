@@ -433,9 +433,9 @@ describe('normalizeSize', () => {
   });
 });
 
-describe('edgeColor', () => {
+describe('pageColor', () => {
   it("picks the page colour even when the photo sits in the area's corner", async () => {
-    const { edgeColor } = await import('./orderOcr');
+    const { pageColor } = await import('./photoFinder');
     const w = 50;
     const h = 60;
     const data = new Uint8ClampedArray(w * h * 4);
@@ -445,7 +445,7 @@ describe('edgeColor', () => {
         data.set(photo ? [234, 234, 237, 255] : [255, 255, 255, 255], (y * w + x) * 4);
       }
     }
-    expect(edgeColor(data, w, h)).toEqual([255, 255, 255]);
+    expect(pageColor(data, w, h)).toEqual([255, 255, 255]);
   });
 });
 

@@ -51,6 +51,10 @@ so a new model needs a new file name.
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
 | `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |
 | `outfits.ts` / `styleProfile.ts` | Outfit suggestions, My Style board profile |
+| `tasteModel.ts` / `trainer.ts` | The taste model learned from saves, skips and hearts, and which outfit the Trainer asks about next |
+| `lookAlike.ts` / `lookMatch.ts` / `lookCache.ts` / `onnxModels.ts` | Photo matching with on-device models, what it's used for, and its own database (`stylerbox_looks`, left out of backups and sync) |
+| `seasons.ts` / `catalogSearch.ts` / `money.ts` | Season guesses, brand list and text helpers, dollar amounts |
+| `closetArrival.ts` / `staleBuild.ts` | "Getting your closet" on a new device; reloading a tab left open across a deploy |
 | `weather.ts` / `weatherStyle.ts` / `trips.ts` / `packing.ts` | Open-Meteo outfit of the day, trips and packing |
 | `cloudSync.ts` / `supabaseSync.ts` / `syncPlan.ts` | Optional Supabase sync. `PHOTO_FIELDS` are stored as files. |
 | `account.ts` | Who is signed in on this device, each account's own database name, and swapping localStorage between accounts. `AccountGate` / `AccountScreen` ask for sign-in only when `accountsRequired()` (the site was built with `VITE_SUPABASE_*`; see `docs/accounts.md`). `list_members()` in `schema.sql` answers only the owner (`private.app_owners`); functions that run with the database's rights live in the `private` schema behind a plain `public` wrapper. |
@@ -69,7 +73,8 @@ so a new model needs a new file name.
 - **Import fixes:** `stylerbox_import_fixes_v1` (synced as kind `importFixes`; older cloud projects need
   `supabase/schema.sql` run again to accept it)
 - **Trips:** `stylerbox_trips_v1` (synced as kind `trips`; `onTripsChange` refreshes the Trips screen)
-- **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default)
+- **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default),
+  `stylerbox_photo_match_v1` (photo matching turned on)
 - **Store photos:** `stylerbox_store_photo_missed_v2` (lookups that found nothing, keyed `id|productCode|colorCode`;
   v2 retried every miss once the WesternCommon path was added)
 
@@ -116,5 +121,7 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
   name; import saves that link as `purchaseUrl` and the id as `storeImageId`.
 - **Product links:** import saves the product link beside every piece, whatever the store, so a
   store added to `stores.ts` later can find photos for pieces already in the closet.
-- **Open-Meteo:** free and needs no key. **Tesseract.js** and the **U²-Net** model are
-  self-hosted at build time by `scripts/`.
+- **Open-Meteo:** free and needs no key. **Tesseract.js** and the on-device models are self-hosted
+  at build time by `scripts/`. U²-Net and FashionCLIP are Apache-2.0. The outfit piece finder
+  (SegFormer B2) is under NVIDIA's SegFormer licence, for research or evaluation only, not
+  commercial use: replace it before StylerBox is ever sold or put in an app store.

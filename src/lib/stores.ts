@@ -9,7 +9,7 @@ import type { Box } from './orderParse';
 import type { PageLink } from './orderPdf';
 import { fetchImageAsDataUrl, fetchLinkPreview, proxiedImageUrl } from './linkImport';
 
-export type CodeKey = 'productCode' | 'colorCode' | 'storeImageId';
+type CodeKey = 'productCode' | 'colorCode' | 'storeImageId';
 export type PhotoCodes = Partial<Record<CodeKey, string>>;
 
 export interface StoreSpec {

@@ -18,7 +18,7 @@ export interface Share<K extends string = string> {
   hex?: string;
 }
 
-export interface MonthSpend {
+interface MonthSpend {
   /** YYYY-MM */
   key: string;
   label: string;
@@ -26,7 +26,7 @@ export interface MonthSpend {
   count: number;
 }
 
-export interface YearSpend {
+interface YearSpend {
   year: number;
   value: number;
   count: number;

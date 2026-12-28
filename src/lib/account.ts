@@ -5,7 +5,7 @@
 const ACCOUNT_KEY = 'stylerbox_account_v1';
 const LEDGER_KEY = 'stylerbox_sync_ledger_v1';
 const STASH_PREFIX = 'stylerbox_stash_';
-export const MAIN_DB = 'stylerbox_db';
+const MAIN_DB = 'stylerbox_db';
 /** The sign-in Supabase keeps in this browser. */
 export const AUTH_STORAGE_KEY = 'stylerbox-cloud-auth';
 

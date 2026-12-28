@@ -55,7 +55,8 @@ export interface SyncRemote {
   fetchRows(keys: Array<{ kind: SyncKind; id: string }>): Promise<RemoteRow[]>;
   upsertRows(rows: RemoteRow[]): Promise<void>;
   uploadPhoto(path: string, dataUrl: string): Promise<void>;
-  downloadPhoto(path: string): Promise<string>;
+  /** `hash` is the photo's fingerprint, so a copy kept from before it was replaced is never used. */
+  downloadPhoto(path: string, hash: string): Promise<string>;
   removePhotos(paths: string[]): Promise<void>;
 }
 
@@ -124,7 +125,7 @@ export const LOCAL_STORES: Record<SyncKind, LocalStore> = {
  * Kinds added after a cloud project was set up are refused by its table until
  * supabase/schema.sql is run again. Spot that refusal so the rest still syncs.
  */
-export function isKindRefused(err: unknown): boolean {
+function isKindRefused(err: unknown): boolean {
   const e = err as { code?: unknown; message?: unknown } | undefined;
   return e?.code === '23514' || /wardrobe_records_kind_check|violates check constraint/i.test(String(e?.message ?? ''));
 }
@@ -215,7 +216,7 @@ async function eachAtOnce<T>(items: T[], limit: number, job: (item: T) => Promis
 }
 
 /** Fewer cloud deletes than this in one sync never need asking about. */
-export const MASS_DELETE_MIN = 6;
+const MASS_DELETE_MIN = 6;
 
 /**
  * Whether a sync would delete so much from the cloud that it should ask first: at least
@@ -301,7 +302,7 @@ export async function runSync(
           // Same photo as we already have: no need to download it again.
           record[field] = existing.record[field];
         } else {
-          record[field] = await remote.downloadPhoto(photoPath(row.kind, row.id, field));
+          record[field] = await remote.downloadPhoto(photoPath(row.kind, row.id, field), hash);
         }
       }
       await withDataChangesMuted(() => LOCAL_STORES[row.kind].save(record));

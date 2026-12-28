@@ -423,7 +423,7 @@ export function StyleBoard({
         )}
         {matchStatus === 'error' && (
           <div className="stack-sm">
-            <span className="text-xs" style={{ color: 'var(--danger, #A93232)' }}>
+            <span className="text-xs" style={{ color: 'var(--yes)' }}>
               {lookAlike.error ?? 'Photo matching could not start.'}
             </span>
             <div>

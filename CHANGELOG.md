@@ -77,6 +77,100 @@ All notable changes to StylerBox are documented here. Format loosely follows
   is missing (price, Bought on, SKU, Product ID, size, store, link, or a real
   photo in place of a colour swatch) instead of adding it twice. Nothing already
   filled in is changed.
+- Order import checks its own work. Every piece is looked at beside its own lines and its
+  photo: a name holding a date, size, price, web address or order status; a category its name
+  contradicts; a colour its photo plainly contradicts; a size or price the order shows but that
+  wasn't read. With an AI key, a piece that fails is read again by AI from its own lines only,
+  and a fix is taken only if it passes and its words are in the order. Whatever still fails is
+  outlined in amber with "Check this", and "Looks right" clears it.
+- Order PDFs saved as text (American Eagle) are read from that text, exactly, instead of from
+  a picture of it.
+- Fixes made on the import screen (a name, a colour, a category) are remembered per store and
+  used on the next order, in backups and synced across devices.
+- Settings > Storage shows how much space your closet takes on this device
+  (photos vs everything else, per kind) and, when cloud sync is on, how much of
+  the free Supabase plan's 1 GB photo storage and 500 MB database it uses.
+- Import Order takes several screenshots at once, for long orders: pick, drop or
+  paste them together, or add more from the review screen. They're read one after
+  another and merged into one list, and a piece that shows up in two overlapping
+  screenshots is only listed once.
+- Clean photos: a Clean background button on any piece (in its details or while
+  adding or editing) cuts it out onto a white square, like a store page. It runs
+  on your device with a free, open-source model, so photos never leave the
+  phone, and works offline after the first use. The original photo is kept
+  (also in backups) and "Original photo" puts it back. A checkbox in Add Piece
+  cleans new photos automatically.
+- Closet stats (Wardrobe > Stats): most worn, least worn, never worn and not
+  worn in 90 days; best value and priciest per wear; average cost per wear;
+  breakdowns by color, category, pattern and brand; and spending over the last
+  12 months, with a table view of every chart.
+- Outfit of the day by weather: Outfits > Ideas checks today's forecast for
+  your location or a city you type (free Open-Meteo, no key), keeps pieces that
+  don't suit the temperature or rain out, adds a layer when it's cold or wet and
+  drops it when it's hot. Switch it off with Match weather. °F or °C.
+- Trip packing: Outfits > Trips. Pick a place and dates, and StylerBox builds a
+  short packing list from your wardrobe that mixes into a different outfit each
+  day, with a checklist, day-by-day outfits and weather tips. Days past the
+  16-day forecast use last year's weather. Trips are kept on the device and in
+  backups.
+- Keep your closet safe: StylerBox now asks the browser to keep its data even
+  when the device runs low on space, and Settings shows whether it agreed.
+  A backup reminder appears after 14 days or 10 new pieces without a backup
+  (both adjustable, with "Remind me later"), and downloading a backup resets it.
+- Optional free cloud sync (Settings > Cloud Sync) through your own Supabase
+  project: sign in with the password you set there, and your pieces, outfits, diary and
+  style board sync across devices, photos included. Only your account can read
+  them. It is off until you set it up, and StylerBox still works fully offline
+  and without an account. Setup guide: docs/cloud-sync.md.
+- Polka dot and Colorblock patterns. Pick them when adding a piece; AI Auto-Tag
+  and My Style now recognise them (including spellings like "polka dots" or
+  "color-block"), outfit ideas treat them as prints so they are not stacked
+  with other prints, and Wardrobe and Check search find them by name.
+- Smarter seasons: new pieces, Find Clothes, link imports and order imports now
+  guess seasons from the type and fabric words in the name (shorts, tanks,
+  sandals and linen for spring and summer; coats, boots, wool and knits for fall
+  and winter; tees and jeans all year) instead of always picking Spring + Fall.
+  AI Auto-Tag can refine them, and a tap on a season chip makes it yours. The
+  Wardrobe tab offers a one-tap "Re-guess seasons" for pieces still on the old
+  default, leaving seasons you picked yourself alone. Outfit seasons now follow
+  the pieces in them.
+- My Style board (Outfits > My Style): paste, drop, upload or link photos of
+  outfits you like. StylerBox reads their colors on your device, learns your
+  favorite colors, color combos and overall feel, and leans Ideas toward looks
+  from your own closet that match (marked with a sparkle and "Your style").
+  Saving an idea teaches it what you like, and the new thumbs-down "Not my
+  style" button hides an idea for good and teaches it what you don't. Colors
+  can be fixed by hand when a photo reads wrong. With a free Gemini key it also
+  picks up silhouettes, vibe and key pieces. Photos and saves/skips are kept in
+  IndexedDB and included in backups; older backups still import.
+- Styling tips: with a free Gemini key, tap "Styling tips" on any outfit idea
+  for 2-3 short tips on wearing it (tuck, cuff, layer), shaped by your style
+  board. Only the pieces' names and colors are sent, never photos. Saving the
+  outfit keeps the tips in its notes.
+- Import Order: drop, paste or upload a screenshot of an online order and every
+  piece in it is filled in (name, Product ID, color code and color, size, price
+  and photo), ready to check and edit before adding them all at once. The text is
+  read on your device with Tesseract.js, which the app serves itself, so it's
+  free, needs no key and the screenshot never leaves your device. Uniqlo pieces
+  get the store's photo from their codes; others use the photo cut from the
+  screenshot. Warns when a piece is already in your wardrobe.
+- Product ID, Color Code and SKU on every piece. They fill in automatically from
+  store search and pasted links (Shopify stores also fill the SKU when you pick a
+  size), can be edited by hand, show on the item page, and are searchable.
+- "Fill in photo & details" in the add and edit form: uses the product link, or
+  for Uniqlo just the Product ID and Color Code from an order, to bring in the
+  exact photo and name. Works for pieces already in your wardrobe too.
+- Find Clothes: search real products from 12 brand stores as you type, with no
+  API key. Pick a store, filter by category and price, and add any piece to your
+  wardrobe with its photo. Shows popular pieces before you type. Typing a store
+  name ("kith hoodie") searches that store. Typing a brand the app can't search
+  yet ("uniqlo airism tee") says so, links to that brand's site, and shows close
+  matches from the other stores instead of nothing.
+- Automatic checks: lint (oxlint) and tests (Vitest) for outfit suggestions,
+  photo matching, product parsing, AI settings, and backup import and export.
+- A CI workflow that runs lint, tests and a build on every pull request.
+- The app version now shows at the bottom of Settings.
+- README, development guide and this changelog.
 
 ### Changed
 
@@ -96,9 +190,6 @@ All notable changes to StylerBox are documented here. Format loosely follows
   shots keep their heads and pants keep their hems.
 - Wardrobe cards no longer show the wear count (0×, 1×). It's still in the piece's
   details.
-
-### Changed
-
 - The stores the app fetches sharp photos from (Uniqlo, Abercrombie & Fitch, American Eagle)
   are now one list read by one shared engine, instead of separate code per store. Adding a
   store is one entry.
@@ -108,22 +199,32 @@ All notable changes to StylerBox are documented here. Format loosely follows
 - Photos cut from an order PDF are cut from a sharper copy of the page when the PDF holds
   them at a bigger size than it shows (about 30% more detail on Abercrombie and American Eagle
   orders).
+- "Find by Brand" is now "Find Clothes". A Gemini key is optional and adds a
+  "Search all shops" button.
 
-### Added
+### Removed
 
-- Order import checks its own work. Every piece is looked at beside its own lines and its
-  photo: a name holding a date, size, price, web address or order status; a category its name
-  contradicts; a colour its photo plainly contradicts; a size or price the order shows but that
-  wasn't read. With an AI key, a piece that fails is read again by AI from its own lines only,
-  and a fix is taken only if it passes and its words are in the order. Whatever still fails is
-  outlined in amber with "Check this", and "Looks right" clears it.
-- Order PDFs saved as text (American Eagle) are read from that text, exactly, instead of from
-  a picture of it.
-- Fixes made on the import screen (a name, a colour, a category) are remembered per store and
-  used on the next order, in backups and synced across devices.
+- Find Clothes store search (most wanted brands aren't Shopify stores,
+  so it couldn't search them). The button is now "Add from Link": paste a
+  product link from any store, Uniqlo included, to bring in the name, photo and
+  product codes. "Fill in photo & details" and Import Order are unchanged, and
+  saved pieces and backups are unaffected.
+- The Serper key setting, since it's a paid service. A key saved before is
+  cleared the next time settings are saved. Backups are unaffected.
+- Unused and duplicated code left over from earlier changes.
+- Deploys to GitHub Pages now run lint and tests first, and a failure stops the
+  deploy.
+- Node 22 for builds (Node 20 is no longer supported); Vite 8.
+- `tsconfig.tsbuildinfo`, a build cache file, from the repository.
 
 ### Fixed
 
+- A photo replaced on one device could stay the old one on another, and later go back up over the
+  new one: syncing could reuse a copy the browser had kept for up to an hour.
+- A product link typed without `https://` opens the store instead of a broken StylerBox page.
+- If the browser drops the database connection, as iPhones do in the background, the closet opens
+  again without a reload.
+- Files from earlier versions of the app no longer pile up on the device after each update.
 - Photos: no more mismatched bands down the sides. A photo trimmed to the garment is widened
   back into its own studio backdrop before it's made 3:4, and any padding left is the
   backdrop's own colour, not an average with the garment. Photos already converted get
@@ -353,72 +454,6 @@ All notable changes to StylerBox are documented here. Format loosely follows
   color's photo is missing. When the free page lookup's daily limit runs out, it
   says how many pieces are left for tomorrow, and pieces Uniqlo has no photo
   for aren't looked up again until their Product ID or Color Code changes.
-
-### Added
-
-- Settings > Storage shows how much space your closet takes on this device
-  (photos vs everything else, per kind) and, when cloud sync is on, how much of
-  the free Supabase plan's 1 GB photo storage and 500 MB database it uses.
-- Import Order takes several screenshots at once, for long orders: pick, drop or
-  paste them together, or add more from the review screen. They're read one after
-  another and merged into one list, and a piece that shows up in two overlapping
-  screenshots is only listed once.
-- Clean photos: a Clean background button on any piece (in its details or while
-  adding or editing) cuts it out onto a white square, like a store page. It runs
-  on your device with a free, open-source model, so photos never leave the
-  phone, and works offline after the first use. The original photo is kept
-  (also in backups) and "Original photo" puts it back. A checkbox in Add Piece
-  cleans new photos automatically.
-- Closet stats (Wardrobe > Stats): most worn, least worn, never worn and not
-  worn in 90 days; best value and priciest per wear; average cost per wear;
-  breakdowns by color, category, pattern and brand; and spending over the last
-  12 months, with a table view of every chart.
-- Outfit of the day by weather: Outfits > Ideas checks today's forecast for
-  your location or a city you type (free Open-Meteo, no key), keeps pieces that
-  don't suit the temperature or rain out, adds a layer when it's cold or wet and
-  drops it when it's hot. Switch it off with Match weather. °F or °C.
-- Trip packing: Outfits > Trips. Pick a place and dates, and StylerBox builds a
-  short packing list from your wardrobe that mixes into a different outfit each
-  day, with a checklist, day-by-day outfits and weather tips. Days past the
-  16-day forecast use last year's weather. Trips are kept on the device and in
-  backups.
-- Keep your closet safe: StylerBox now asks the browser to keep its data even
-  when the device runs low on space, and Settings shows whether it agreed.
-  A backup reminder appears after 14 days or 10 new pieces without a backup
-  (both adjustable, with "Remind me later"), and downloading a backup resets it.
-- Optional free cloud sync (Settings > Cloud Sync) through your own Supabase
-  project: sign in with the password you set there, and your pieces, outfits, diary and
-  style board sync across devices, photos included. Only your account can read
-  them. It is off until you set it up, and StylerBox still works fully offline
-  and without an account. Setup guide: docs/cloud-sync.md.
-- Polka dot and Colorblock patterns. Pick them when adding a piece; AI Auto-Tag
-  and My Style now recognise them (including spellings like "polka dots" or
-  "color-block"), outfit ideas treat them as prints so they are not stacked
-  with other prints, and Wardrobe and Check search find them by name.
-- Smarter seasons: new pieces, Find Clothes, link imports and order imports now
-  guess seasons from the type and fabric words in the name (shorts, tanks,
-  sandals and linen for spring and summer; coats, boots, wool and knits for fall
-  and winter; tees and jeans all year) instead of always picking Spring + Fall.
-  AI Auto-Tag can refine them, and a tap on a season chip makes it yours. The
-  Wardrobe tab offers a one-tap "Re-guess seasons" for pieces still on the old
-  default, leaving seasons you picked yourself alone. Outfit seasons now follow
-  the pieces in them.
-- My Style board (Outfits > My Style): paste, drop, upload or link photos of
-  outfits you like. StylerBox reads their colors on your device, learns your
-  favorite colors, color combos and overall feel, and leans Ideas toward looks
-  from your own closet that match (marked with a sparkle and "Your style").
-  Saving an idea teaches it what you like, and the new thumbs-down "Not my
-  style" button hides an idea for good and teaches it what you don't. Colors
-  can be fixed by hand when a photo reads wrong. With a free Gemini key it also
-  picks up silhouettes, vibe and key pieces. Photos and saves/skips are kept in
-  IndexedDB and included in backups; older backups still import.
-- Styling tips: with a free Gemini key, tap "Styling tips" on any outfit idea
-  for 2-3 short tips on wearing it (tuck, cuff, layer), shaped by your style
-  board. Only the pieces' names and colors are sent, never photos. Saving the
-  outfit keeps the tips in its notes.
-
-### Fixed
-
 - Import Order now stops duplicates: pieces already in your wardrobe (same Product ID
   and color) start unticked with a clear warning, and so does the same piece listed
   twice in one screenshot. Before, it only showed a small note and added them anyway.
@@ -447,63 +482,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
   app tries the next free one and explains the limit if all are used up. Settings
   links to Google AI Studio for a free key and notes how Google may use
   free-tier data.
-
-### Added
-
-- Import Order: drop, paste or upload a screenshot of an online order and every
-  piece in it is filled in (name, Product ID, color code and color, size, price
-  and photo), ready to check and edit before adding them all at once. The text is
-  read on your device with Tesseract.js, which the app serves itself, so it's
-  free, needs no key and the screenshot never leaves your device. Uniqlo pieces
-  get the store's photo from their codes; others use the photo cut from the
-  screenshot. Warns when a piece is already in your wardrobe.
-- Product ID, Color Code and SKU on every piece. They fill in automatically from
-  store search and pasted links (Shopify stores also fill the SKU when you pick a
-  size), can be edited by hand, show on the item page, and are searchable.
-- "Fill in photo & details" in the add and edit form: uses the product link, or
-  for Uniqlo just the Product ID and Color Code from an order, to bring in the
-  exact photo and name. Works for pieces already in your wardrobe too.
-- Find Clothes: search real products from 12 brand stores as you type, with no
-  API key. Pick a store, filter by category and price, and add any piece to your
-  wardrobe with its photo. Shows popular pieces before you type. Typing a store
-  name ("kith hoodie") searches that store. Typing a brand the app can't search
-  yet ("uniqlo airism tee") says so, links to that brand's site, and shows close
-  matches from the other stores instead of nothing.
-- Automatic checks: lint (oxlint) and tests (Vitest) for outfit suggestions,
-  photo matching, product parsing, AI settings, and backup import and export.
-- A CI workflow that runs lint, tests and a build on every pull request.
-- The app version now shows at the bottom of Settings.
-- README, development guide and this changelog.
-
-### Changed
-
-- "Find by Brand" is now "Find Clothes". A Gemini key is optional and adds a
-  "Search all shops" button.
-
-### Removed
-
-- Find Clothes store search (most wanted brands aren't Shopify stores,
-  so it couldn't search them). The button is now "Add from Link": paste a
-  product link from any store, Uniqlo included, to bring in the name, photo and
-  product codes. "Fill in photo & details" and Import Order are unchanged, and
-  saved pieces and backups are unaffected.
-- The Serper key setting, since it's a paid service. A key saved before is
-  cleared the next time settings are saved. Backups are unaffected.
-- Unused and duplicated code left over from earlier changes.
-- Deploys to GitHub Pages now run lint and tests first, and a failure stops the
-  deploy.
-- Node 22 for builds (Node 20 is no longer supported); Vite 8.
-
-### Fixed
-
 - Pasting a Uniqlo (or other non-Shopify) product link now brings in the photo
   and name instead of a plain colour swatch, using free, no-account services.
 - "Short Sleeve Tee" style items are filed as tops, not shorts, and zip hoodies
   as hoodies, not sweaters.
-
-### Removed
-
-- `tsconfig.tsbuildinfo`, a build cache file, from the repository.
 
 ## [1.0.0] - 2026-12-19
 

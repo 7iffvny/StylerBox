@@ -36,11 +36,11 @@ export interface FixablePiece {
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
-export function fixId(store: string, field: FixField, from: string): string {
+function fixId(store: string, field: FixField, from: string): string {
   return `${norm(store)}|${field}|${norm(from)}`;
 }
 
-export function isImportFix(value: unknown): value is ImportFix {
+function isImportFix(value: unknown): value is ImportFix {
   const f = value as ImportFix | undefined;
   if (!f || typeof f.id !== 'string' || typeof f.from !== 'string' || typeof f.store !== 'string') return false;
   if (f.field === 'name') return typeof f.name === 'string' && f.name.trim().length > 0;
@@ -74,8 +74,8 @@ export function removeImportFix(id: string): void {
 }
 
 /** Adds fixes from a backup. With replace, the backup's are the only ones kept. */
-export function importImportFixes(incoming: unknown, replace = false): void {
-  const byId = new Map((replace ? [] : loadImportFixes()).map((f) => [f.id, f]));
+export function importImportFixes(incoming: unknown): void {
+  const byId = new Map(loadImportFixes().map((f) => [f.id, f]));
   for (const f of Array.isArray(incoming) ? incoming.filter(isImportFix) : []) byId.set(f.id, f);
   saveImportFixes([...byId.values()]);
 }

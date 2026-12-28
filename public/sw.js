@@ -41,6 +41,7 @@ self.addEventListener('activate', (event) => {
             .map((key) => caches.delete(key))
         )
       )
+      .then(dropOldBuildFiles)
       .then(() => self.clients.claim())
   );
 });
@@ -96,8 +97,32 @@ async function cacheFirst(request, cacheName) {
   const cached = await cache.match(request);
   if (cached && !isPageInstead(cached)) return cached;
   const response = await fetch(request);
-  if (response.ok && !isPageInstead(response)) cache.put(request, response.clone());
+  if (response.ok && !isPageInstead(response)) {
+    const copy = response.clone();
+    cache.put(request, copy).then(() => (nameWithoutHash(request.url) ? dropOldBuildFiles() : undefined));
+  }
   return response;
+}
+
+/** "assets/index-Ab12Cd34.js" -> "index.js". Undefined for anything else, like the models in /bg/. */
+function nameWithoutHash(url) {
+  const match = /\/assets\/(.+)-[\w-]{8}(\.\w+)$/.exec(new URL(url, self.location.origin).pathname);
+  return match ? match[1] + match[2] : undefined;
+}
+
+/**
+ * Every deploy renames the files it changed, so their old copies are never asked for again and
+ * would pile up on the device for good. Keeps the newest of each (a cache lists the oldest first).
+ */
+async function dropOldBuildFiles() {
+  const cache = await caches.open(ASSET_CACHE);
+  const newest = new Map();
+  for (const request of await cache.keys()) {
+    const name = nameWithoutHash(request.url);
+    if (!name) continue;
+    if (newest.has(name)) await cache.delete(newest.get(name));
+    newest.set(name, request);
+  }
 }
 
 /**

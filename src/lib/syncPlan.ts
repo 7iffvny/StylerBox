@@ -36,7 +36,7 @@ export function stableStringify(value: unknown): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`;
 }
 
-export async function sha256(text: string): Promise<string> {
+async function sha256(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -101,7 +101,7 @@ export interface LocalMeta {
 }
 
 /** Fingerprints from the last time this record was in step on both sides. */
-export interface LedgerEntry {
+interface LedgerEntry {
   local: string;
   remote: string;
 }
