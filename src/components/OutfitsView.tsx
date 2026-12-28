@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   Bookmark,
   CalendarCheck,
@@ -47,6 +47,8 @@ import { generateWeatherOutfits } from '../lib/weatherStyle';
 import { useLookAlike } from '../hooks/useLookAlike';
 import type { PieceDetailsState } from '../hooks/usePieceDetails';
 import { learnTaste } from '../lib/tasteModel';
+import { editProfile, editTasteModel } from '../lib/styleEdits';
+import { onStyleRulesChange, removedStyleSnapshot } from '../lib/styleRules';
 import { matchPieces, photoLikeness, recreateLook } from '../lib/lookMatch';
 
 const WEATHER_ON_KEY = 'stylerbox_weather_ideas_v1';
@@ -142,10 +144,16 @@ export function OutfitsView({
   );
   const shownBuilderSeasons = builderSeasons ?? builderAutoSeasons;
 
-  const profile = useMemo(
+  // What she took off "Your Style So Far" stays off and no longer sways any outfit.
+  const removedText = useSyncExternalStore(onStyleRulesChange, removedStyleSnapshot);
+  const removedStyle = useMemo(() => new Set(JSON.parse(removedText) as string[]), [removedText]);
+
+  const learnedProfile = useMemo(
     () => buildStyleProfile(inspiration, styleFeedback, items),
     [inspiration, styleFeedback, items]
   );
+
+  const profile = useMemo(() => editProfile(learnedProfile, removedStyle), [learnedProfile, removedStyle]);
 
   // Photo matching (on-device models, off until she turns it on) and her personal taste model.
   const lookAlike = useLookAlike(items, inspiration);
@@ -157,7 +165,7 @@ export function OutfitsView({
         : undefined,
     [items, itemLooks, itemTones, photoPieces]
   );
-  const tasteModel = useMemo(
+  const learnedModel = useMemo(
     () =>
       learnTaste({
         items,
@@ -171,6 +179,7 @@ export function OutfitsView({
       }),
     [items, styleFeedback, outfits, diary, inspiration, photoPieces, likeness, itemLooks]
   );
+  const tasteModel = useMemo(() => editTasteModel(learnedModel, removedStyle, items), [learnedModel, removedStyle, items]);
   // The outfit photo Ideas is recreating from her closet, if any.
   const [recreateId, setRecreateId] = useState<string | null>(null);
   const recreatePhoto = recreateId ? inspiration.find((p) => p.id === recreateId) : undefined;
@@ -377,10 +386,11 @@ export function OutfitsView({
       {subTab === 'style' && (
         <StyleBoard
           photos={inspiration}
-          profile={profile}
+          profile={learnedProfile}
           items={items}
           lookAlike={lookAlike}
-          tasteModel={tasteModel}
+          tasteModel={learnedModel}
+          removed={removedStyle}
           onRecreate={showRecreate}
           onSelectItem={onSelectItem}
           feedbackCount={styleFeedback.length}

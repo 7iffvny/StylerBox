@@ -400,7 +400,7 @@ const SLOT_WORDS: Record<string, string> = { upper: 'tops', lower: 'bottoms', dr
 const TONE_WORDS: Record<string, string> = { light: 'Light', mid: 'mid-tone', dark: 'dark' };
 
 /** A feature in plain words, or null for ones not worth showing. */
-function describe(key: string, items: ReadonlyMap<string, WardrobeItem>): string | null {
+export function describeFeature(key: string, items: ReadonlyMap<string, WardrobeItem>): string | null {
   const [kind, rest] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
   switch (kind) {
     case 'col': {
@@ -433,12 +433,21 @@ function describe(key: string, items: ReadonlyMap<string, WardrobeItem>): string
 }
 
 /** What the model learned, in words: the strongest likes and dislikes. */
-export function explainTaste(model: TasteModel, items: WardrobeItem[], max = 5): { likes: string[]; dislikes: string[] } {
+export function explainTaste(
+  model: TasteModel,
+  items: WardrobeItem[],
+  max = 5,
+  /** Features to leave out, without the next ones moving up into their place. */
+  leaveOut: (feature: string, weight: number, text: string) => boolean = () => false
+): { likes: string[]; dislikes: string[] } {
   const byId = new Map(items.map((i) => [i.id, i]));
   const ranked = Object.entries(model.weights)
-    .map(([k, w]) => ({ text: describe(k, byId), w }))
-    .filter((e): e is { text: string; w: number } => Boolean(e.text));
-  const pick = (list: typeof ranked) => [...new Set(list.map((e) => e.text))].slice(0, max);
+    .map(([k, w]) => ({ k, text: describeFeature(k, byId), w }))
+    .filter((e): e is { k: string; text: string; w: number } => Boolean(e.text));
+  const pick = (list: typeof ranked) => {
+    const top = [...new Set(list.map((e) => e.text))].slice(0, max);
+    return top.filter((text) => list.some((e) => e.text === text && !leaveOut(e.k, e.w, text)));
+  };
   return {
     likes: pick(ranked.filter((e) => e.w > 0.15).sort((a, b) => b.w - a.w)),
     // Until she skips an idea, the only "no"s are made-up pairings she never chose, which aren't

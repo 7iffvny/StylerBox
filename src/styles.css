@@ -387,6 +387,18 @@ img {
   font-size: 12px;
 }
 
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -7px -4px 0;
+  border-radius: 50%;
+  color: var(--ink-secondary);
+}
+.chip-remove:hover { color: var(--ink); background: var(--border); }
+
 .badge-ai {
   display: inline-flex;
   align-items: center;

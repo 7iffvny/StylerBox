@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePasteListener } from '../hooks/usePasteListener';
-import { ImagePlus, Link2, Loader2, Plus, RotateCcw, ScanSearch, Shirt, Sparkles, Trash2, X } from 'lucide-react';
+import { ImagePlus, Link2, Loader2, Pencil, Plus, RotateCcw, ScanSearch, Shirt, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { AppSettings, InspirationPhoto, WardrobeItem } from '../types';
 import type { LookAlikeState } from '../hooks/useLookAlike';
 import { colorsFromPieces, LOOK_ALIKE_MB, MATCH_WORDS, kindLabel } from '../lib/lookAlike';
 import { canBe, matchPieces, recreateLook } from '../lib/lookMatch';
-import { explainTaste, lookFavorites, type TasteModel } from '../lib/tasteModel';
-import { NAMED_COLORS, PATTERN_LABEL } from '../lib/constants';
+import type { TasteModel } from '../lib/tasteModel';
+import { entryKey, entryLabel, styleCard, type StyleRow } from '../lib/styleEdits';
+import { saveRemovedStyle } from '../lib/styleRules';
+import { NAMED_COLORS } from '../lib/constants';
 import { generateId } from '../lib/db';
 import { dataUrlToProcessedImages, blobToDataUrl, getColorHexByName } from '../lib/vision';
 import { analyzeStyleWithAI, AILimitError, isAIConfigured } from '../lib/ai';
@@ -14,9 +16,7 @@ import { fetchImageAsDataUrl, fetchLinkPreview } from '../lib/linkImport';
 import {
   colorsAreAuto,
   colorsFromFingerprint,
-  describeTone,
-  topColors,
-  topPairs,
+  pairKey,
   type StyleProfile,
 } from '../lib/styleProfile';
 
@@ -27,6 +27,8 @@ interface StyleBoardProps {
   items: WardrobeItem[];
   lookAlike: LookAlikeState;
   tasteModel: TasteModel | null;
+  /** What she took off her style card. The profile and model here still have it. */
+  removed: ReadonlySet<string>;
   /** Shows outfits from her closet that recreate this photo on the Ideas tab. */
   onRecreate: (photoId: string) => void;
   onSelectItem: (item: WardrobeItem) => void;
@@ -50,6 +52,7 @@ export function StyleBoard({
   items,
   lookAlike,
   tasteModel,
+  removed,
   onRecreate,
   onSelectItem,
   feedbackCount,
@@ -66,6 +69,7 @@ export function StyleBoard({
   const [link, setLink] = useState('');
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingStyle, setEditingStyle] = useState(false);
   const aiOn = isAIConfigured(settings);
   const { status: matchStatus, itemLooks, itemTones, photoPieces } = lookAlike;
   // For each photo: the pieces found in it and her closest pieces, once it has been read.
@@ -78,9 +82,6 @@ export function StyleBoard({
     }
     return out;
   }, [photos, photoPieces, items, itemLooks, itemTones]);
-  const taste = useMemo(() => (tasteModel ? explainTaste(tasteModel, items) : null), [tasteModel, items]);
-  // Pieces whose look (shape, fabric, fit) fits what she likes, once it has learned from looks.
-  const lookPicks = useMemo(() => (tasteModel ? lookFavorites(tasteModel, items) : []), [tasteModel, items]);
   const photosRef = useRef(photos);
   photosRef.current = photos;
 
@@ -200,13 +201,24 @@ export function StyleBoard({
     void onSave({ ...photo, colors: [...photo.colors, color], colorsSource: 'user' });
   };
 
-  const likedColors = topColors(profile);
-  const likedPairs = topPairs(profile);
-  const tone = describeTone(profile);
-  const likedPatterns = Object.entries(profile.patternWeights)
-    .filter(([, w]) => (w ?? 0) > 0.3)
-    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
-    .map(([p]) => PATTERN_LABEL[p as keyof typeof PATTERN_LABEL]);
+  const card = styleCard(profile, tasteModel, items, removed);
+  const removeButton = (row: StyleRow, value: string, label: string) =>
+    editingStyle && (
+      <button
+        type="button"
+        className="chip-remove"
+        aria-label={`Remove ${label}`}
+        onClick={() => saveRemovedStyle([...removed, entryKey(row, value)])}
+      >
+        <X size={13} />
+      </button>
+    );
+  const chip = (row: StyleRow, value: string, label = value) => (
+    <span key={`${row}:${value}`} className="pill pill-soft">
+      {label}
+      {removeButton(row, value, label)}
+    </span>
+  );
   const learned = profile.signals > 0 || Boolean(tasteModel);
   const counts = tasteModel?.counts;
   const learnedFrom = counts
@@ -233,9 +245,16 @@ export function StyleBoard({
             <Sparkles size={18} style={{ color: 'var(--accent)' }} />
             <h3 className="section-title">Your Style So Far</h3>
           </div>
-          <span className="text-xs muted">
-            {photos.length} photo{photos.length === 1 ? '' : 's'} · {feedbackCount} saved or skipped ·{' '}
-            {profile.favoriteIds.length} hearted
+          <span className="row text-xs muted" style={{ gap: 10 }}>
+            <span>
+              {photos.length} photo{photos.length === 1 ? '' : 's'} · {feedbackCount} saved or skipped ·{' '}
+              {profile.favoriteIds.length} hearted
+            </span>
+            {learned && (
+              <button className="btn btn-secondary btn-sm" onClick={() => setEditingStyle((on) => !on)}>
+                {editingStyle ? 'Done' : <><Pencil size={13} /> Edit</>}
+              </button>
+            )}
           </span>
         </div>
 
@@ -247,67 +266,35 @@ export function StyleBoard({
           </p>
         ) : (
           <div className="stack-sm text-sm">
-            {likedColors.length > 0 && (
-              <div className="row-wrap">
-                <span className="muted text-xs" style={{ minWidth: 92 }}>Colors you love</span>
-                {likedColors.map((c) => (
-                  <span key={c} className="pill pill-soft row" style={{ gap: 6 }}>
-                    <span className="color-dot" style={{ background: getColorHexByName(c) }} />
-                    {titleCase(c)}
-                  </span>
-                ))}
-              </div>
-            )}
-            {likedPairs.length > 0 && (
-              <div className="row-wrap">
-                <span className="muted text-xs" style={{ minWidth: 92 }}>Favorite combos</span>
-                {likedPairs.map(([a, b]) => (
-                  <span key={`${a}|${b}`} className="pill pill-soft row" style={{ gap: 4 }}>
-                    <span className="color-dot" style={{ background: getColorHexByName(a) }} />
-                    <span className="color-dot" style={{ background: getColorHexByName(b) }} />
-                    {titleCase(a)} + {titleCase(b)}
-                  </span>
-                ))}
-              </div>
-            )}
-            {(tone.length > 0 || likedPatterns.length > 0) && (
-              <div className="row-wrap">
-                <span className="muted text-xs" style={{ minWidth: 92 }}>Overall feel</span>
-                {[...tone, ...likedPatterns].map((w) => (
-                  <span key={w} className="pill pill-soft">{w}</span>
-                ))}
-              </div>
-            )}
-            {(profile.vibes.length > 0 || profile.silhouettes.length > 0) && (
-              <div className="row-wrap">
-                <span className="muted text-xs" style={{ minWidth: 92 }}>Vibe & shapes</span>
-                {[...profile.vibes, ...profile.silhouettes].map((w) => (
-                  <span key={w} className="pill pill-soft">{titleCase(w)}</span>
-                ))}
-              </div>
-            )}
-            {taste && taste.likes.length > 0 && (
-              <div className="row-wrap">
-                <span className="muted text-xs" style={{ minWidth: 92 }}>You go for</span>
-                {taste.likes.map((w) => (
-                  <span key={w} className="pill pill-soft">{w}</span>
-                ))}
-              </div>
-            )}
-            {taste && taste.dislikes.length > 0 && (
-              <div className="row-wrap">
-                <span className="muted text-xs" style={{ minWidth: 92 }}>You pass on</span>
-                {taste.dislikes.map((w) => (
-                  <span key={w} className="pill pill-soft">{w}</span>
-                ))}
-              </div>
-            )}
-            {lookPicks.length > 0 && (
-              <div className="row-wrap" style={{ alignItems: 'center' }}>
-                <span className="muted text-xs" style={{ minWidth: 92 }}>Your kind of look</span>
-                {lookPicks.map((item) => (
+            <StyleRowOf label="Colors you love">
+              {card.colors.map((c) => (
+                <span key={c} className="pill pill-soft row" style={{ gap: 6 }}>
+                  <span className="color-dot" style={{ background: getColorHexByName(c) }} />
+                  {titleCase(c)}
+                  {removeButton('color', c, titleCase(c))}
+                </span>
+              ))}
+            </StyleRowOf>
+            <StyleRowOf label="Favorite combos">
+              {card.pairs.map(([a, b]) => (
+                <span key={`${a}|${b}`} className="pill pill-soft row" style={{ gap: 4 }}>
+                  <span className="color-dot" style={{ background: getColorHexByName(a) }} />
+                  <span className="color-dot" style={{ background: getColorHexByName(b) }} />
+                  {titleCase(a)} + {titleCase(b)}
+                  {removeButton('combo', pairKey(a, b), `${titleCase(a)} + ${titleCase(b)}`)}
+                </span>
+              ))}
+            </StyleRowOf>
+            <StyleRowOf label="Overall feel">{card.feel.map((w) => chip('feel', w))}</StyleRowOf>
+            <StyleRowOf label="Vibe & shapes">
+              {[...card.vibes.map((w) => chip('vibe', w, titleCase(w))), ...card.shapes.map((w) => chip('shape', w, titleCase(w)))]}
+            </StyleRowOf>
+            <StyleRowOf label="You go for">{card.likes.map((w) => chip('go', w))}</StyleRowOf>
+            <StyleRowOf label="You pass on">{card.dislikes.map((w) => chip('pass', w))}</StyleRowOf>
+            <StyleRowOf label="Your kind of look">
+              {card.looks.map((item) => (
+                <span key={item.id} className="row" style={{ gap: 2 }}>
                   <button
-                    key={item.id}
                     type="button"
                     title={item.name}
                     onClick={() => onSelectItem(item)}
@@ -319,21 +306,40 @@ export function StyleBoard({
                       style={{ width: '100%', height: '100%', objectFit: 'cover', position: 'static' }}
                     />
                   </button>
-                ))}
-              </div>
-            )}
+                  {removeButton('look', item.id, item.name)}
+                </span>
+              ))}
+            </StyleRowOf>
             {learnedFrom.length > 0 && (
               <p className="text-xs muted" style={{ margin: 0 }}>
                 Your taste model learned from {learnedFrom.join(', ')}. It runs on this device.
               </p>
             )}
-            {profile.keyPieces.length > 0 && (
-              <div className="row-wrap">
-                <span className="muted text-xs" style={{ minWidth: 92 }}>Key pieces</span>
-                {profile.keyPieces.map((w) => (
-                  <span key={w} className="pill pill-soft">{titleCase(w)}</span>
-                ))}
-              </div>
+            <StyleRowOf label="Key pieces">{card.keyPieces.map((w) => chip('key', w, titleCase(w)))}</StyleRowOf>
+            {editingStyle && (
+              <StyleRowOf label="Removed">
+                {[...removed].flatMap((key) => {
+                  const label = entryLabel(key, items);
+                  return label
+                    ? [
+                        <button
+                          key={key}
+                          type="button"
+                          className="pill pill-soft muted"
+                          aria-label={`Put back ${label}`}
+                          onClick={() => saveRemovedStyle([...removed].filter((k) => k !== key))}
+                        >
+                          <Undo2 size={12} /> {label}
+                        </button>,
+                      ]
+                    : [];
+                })}
+              </StyleRowOf>
+            )}
+            {editingStyle && (
+              <p className="text-xs muted" style={{ margin: 0 }}>
+                What you remove stays off and stops shaping your outfits. Tap a removed one to put it back.
+              </p>
             )}
           </div>
         )}
@@ -605,6 +611,17 @@ export function StyleBoard({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** One labelled line of the style card; nothing when it has no entries. */
+function StyleRowOf({ label, children }: { label: string; children: ReactNode[] }) {
+  if (!children.length) return null;
+  return (
+    <div className="row-wrap">
+      <span className="muted text-xs" style={{ minWidth: 92 }}>{label}</span>
+      {children}
     </div>
   );
 }
