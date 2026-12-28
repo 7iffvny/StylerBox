@@ -66,6 +66,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const planFor = (id: string) =>
+  act(async () => {
+    const plan = host.querySelector<HTMLSelectElement>('[aria-label="What\'s today?"]')!;
+    plan.value = id;
+    plan.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
 describe('Today', () => {
   it('opens first, with one whole outfit', () => {
     expect(button('Today').className).toBe('active');
@@ -74,11 +81,7 @@ describe('Today', () => {
   });
 
   it('shows the same outfit, and what kind of day it is, when she comes back', async () => {
-    const plan = host.querySelector<HTMLSelectElement>('[aria-label="What\'s today?"]')!;
-    await act(async () => {
-      plan.value = 'work';
-      plan.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await planFor('work');
     const before = wearing();
     await act(async () => root.unmount());
     root = createRoot(host);
@@ -100,6 +103,12 @@ describe('Today', () => {
     expect(host.textContent).toContain('Wearing today');
     expect(button('Wear this')).toBeUndefined();
     expect(wearing()).toEqual(before);
+  });
+
+  it('picks again when she has dressed for the day and is now going out', async () => {
+    await tap(button('Wear this'));
+    await planFor('evening');
+    expect(JSON.parse(localStorage.getItem('stylerbox_today_v1')!).plan).toBe('evening');
   });
 
   it('keeps the rules she writes', async () => {

@@ -52,7 +52,7 @@ interface UseTodayPick {
   place: string;
   withAI: boolean;
   items: WardrobeItem[];
-  /** True once she wore the pick: it then stays for the day. */
+  /** True once she wore the pick: it then stays until she asks for something else. */
   isWorn: (pick: OutfitPick) => boolean;
   ask: Ask;
 }
@@ -86,13 +86,14 @@ export function useTodayPick({ ready, date, plan, place, withAI, items, isWorn, 
   const owned = new Set(items.map((i) => i.id));
   const whole = pick?.itemIds.every((id) => owned.has(id)) ?? false;
   const worn = Boolean(pick && whole && isWorn(pick));
+  // What she's wearing stays, unless she asks for another kind of day (dressed for work, now going out).
   const settled =
-    worn ||
-    (saved?.date === date &&
-      saved.plan === plan &&
-      (saved.place === place || !place) &&
-      (saved.withAI || !withAI) &&
-      (whole || (saved.picks.length === 0 && saved.pieces === items.length)));
+    saved?.date === date &&
+    saved.plan === plan &&
+    (worn ||
+      ((saved.place === place || !place) &&
+        (saved.withAI || !withAI) &&
+        (whole || (saved.picks.length === 0 && saved.pieces === items.length))));
 
   const run = useCallback(
     async (shown: string[]) => {
