@@ -497,6 +497,7 @@ export function AddItemModal({
       // Kept from the piece being edited: the form has no field for these.
       storeImageId: editItem?.storeImageId,
       lookedRight: editItem?.lookedRight,
+      details: editItem?.details,
       favorite: editItem?.favorite ?? false,
       wearCount: editItem?.wearCount ?? 0,
       lastWornAt: editItem?.lastWornAt,

@@ -40,6 +40,22 @@ export interface VisualFingerprint {
   edgeDensity: number;
 }
 
+/** What the stylist needs to know about a piece that its name doesn't say, read once from its photo. */
+export interface PieceDetails {
+  /** "boxy", "slim", "wide-leg"… or '' when the photo doesn't show it. */
+  fit: string;
+  length: 'cropped' | 'regular' | 'long' | '';
+  fabric: string;
+  /** 1 (for hot days) to 5 (for freezing ones). */
+  warmth: number;
+  /** 1 (gym or lounge) to 5 (formal). */
+  dressy: number;
+  /** Anything else that matters for an outfit: a big logo, a sheen, distressing. */
+  looks: string;
+  /** The dHash of the photo that was read, so a new photo is read again. */
+  photo: string;
+}
+
 export interface WardrobeItem {
   id: string;
   name: string;
@@ -79,6 +95,8 @@ export interface WardrobeItem {
   photoSource?: 'store';
   /** Problems from the closet check she said look right ("color:The photo looks blue"). */
   lookedRight?: string[];
+  /** Read from the photo by the AI stylist, once she lets it (see pieceDetails.ts). */
+  details?: PieceDetails;
   favorite: boolean;
   wearCount: number;
   lastWornAt?: string;
@@ -107,6 +125,8 @@ export interface AppSettings {
   geminiModel: string;
   openaiModel: string;
   duplicateThreshold: number;
+  /** Whether the AI stylist may look at the closet's photos. Not set until this person answers. */
+  stylistPhotos?: boolean;
 }
 
 export interface ItemMatch {

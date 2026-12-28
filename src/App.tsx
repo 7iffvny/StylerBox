@@ -69,9 +69,12 @@ import { AddFromLinkModal } from './components/AddFromLinkModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { BackupReminderBanner } from './components/BackupReminderBanner';
 import { useCloudSync } from './hooks/useCloudSync';
+import { usePieceDetails } from './hooks/usePieceDetails';
 import { ReportBugModal } from './components/ReportBugModal';
 import { closetArrival } from './lib/closetArrival';
 import { requestPersistentStorage } from './lib/dataSafety';
+
+const NO_ITEMS: WardrobeItem[] = [];
 
 export default function App() {
   const [tab, setTab] = useState<AppTab>('wardrobe');
@@ -212,6 +215,10 @@ export default function App() {
       photoCheckRunning.current = false;
     });
   }, [loading, syncing, items, notify]);
+
+  // Once this person said yes, the stylist looks at each piece's photo, but not while a sync is
+  // still bringing pieces in: another device may have read them already.
+  const pieceDetails = usePieceDetails(loading || syncing ? NO_ITEMS : items, settings, refreshAll);
 
   /** Swaps photos for the store's own sharp ones, reporting progress as it goes. */
   const handleFetchStorePhotos = async (
@@ -563,6 +570,8 @@ export default function App() {
             onDeleteOutfit={handleDeleteOutfit}
             onWearOutfit={handleWearOutfit}
             onLogWear={handleLogDiaryEntry}
+            pieceDetails={pieceDetails}
+            onStylistPhotos={(stylistPhotos) => handleUpdateSettings({ ...settings, stylistPhotos })}
             onSelectItem={setSelectedItem}
           />
         ) : tab === 'diary' ? (

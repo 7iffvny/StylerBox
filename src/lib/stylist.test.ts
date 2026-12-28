@@ -4,7 +4,7 @@ import { makeDay, makeItem } from '../test/factories';
 import { loadSettings } from './db';
 import { buildStyleProfile, outfitKey } from './styleProfile';
 import { generateWeatherOutfits } from './weatherStyle';
-import { appPicks, pickToday, readPicks, stylistPrompt, todaysPool, type StylistContext } from './stylist';
+import { appPicks, applyCheck, checkPrompt, pickToday, readPicks, stylistPrompt, todaysPool, type StylistContext } from './stylist';
 
 const tee = makeItem({ id: 'tee', name: 'Black Tee', colors: ['Black'] });
 const tank = makeItem({ id: 'tank', name: 'White Tank', subcategory: 'Tank Top', colors: ['White'] });
@@ -50,6 +50,7 @@ describe('readPicks', () => {
     ['no bottoms', [[1], [6]]],
     ['two bottoms', [[1], [4], [5], [6]]],
     ['two plain tops', [[1], [2], [4], [6]]],
+    ['only a zip hoodie on top', [[3], [4], [6]]],
     ['the same piece twice', [[1], [1], [4], [6]]],
     ['no shoes though she has some', [[1], [4]]],
   ] as Array<[string, Array<[number]>]>)('drops an outfit with %s', (_, pieces) => {
@@ -155,8 +156,85 @@ describe('pickToday', () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     const result = pickToday(context(), withKey());
-    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.advanceTimersByTimeAsync(46_000);
     expect((await result).problem).toBe('failed');
+  });
+});
+
+describe('the second check', () => {
+  const looks = [[1, 'Tuck it'], [4], [6]] as Array<[number, string?]>;
+  const other = [[2], [5], [6]] as Array<[number, string?]>;
+  const verdicts = (...oks: boolean[]) =>
+    JSON.stringify({ checks: oks.map((ok, i) => ({ outfit: i + 1, ok, problem: ok ? '' : 'Breaks a rule', badTips: ok ? [1] : [] })) });
+  /** Answers the stylist and the checker in turn, whichever model is asked. */
+  const inTurn = (picks: string[], checks: string[]) => {
+    const prompts: string[] = [];
+    vi.stubGlobal('fetch', async (_: string, init: { body: string }) => {
+      const prompt = JSON.parse(init.body).contents[0].parts[0].text as string;
+      prompts.push(prompt);
+      return gemini(prompt.startsWith("You check a stylist's work") ? checks.shift()! : picks.shift()!);
+    });
+    return prompts;
+  };
+
+  it('drops the outfits it rejects and the tips it finds wrong', () => {
+    const picks = readPicks(answer(looks, other), closet, []);
+    const { picks: kept, problems } = applyCheck(verdicts(true, false), picks);
+    expect(kept.map((p) => p.itemIds[0])).toEqual(['tee']);
+    expect(kept[0].notes).toEqual({});
+    expect(problems).toEqual(['Breaks a rule']);
+    expect(applyCheck('{"checks":[]}', picks).picks).toHaveLength(2);
+  });
+
+  it('is told her rules, the weather and what the photos showed', () => {
+    const details = { fit: 'boxy', length: 'cropped' as const, fabric: 'cotton', warmth: 2, dressy: 2, looks: '', photo: '' };
+    const items = closet.map((i) => (i === tee ? { ...tee, details } : i));
+    const ctx = context({ items, rules: 'No hats', day: makeDay({ feelsMax: 0, feelsMin: -5 }) });
+    const text = checkPrompt(ctx, readPicks(answer(looks), items, []));
+    expect(text).toContain('No hats');
+    expect(text).toContain('32°F high');
+    expect(text).toContain('boxy fit, cropped, cotton');
+  });
+
+  it('shows only what passed', async () => {
+    inTurn([answer(looks, other)], [verdicts(false, true)]);
+    const { picks, problem } = await pickToday(context(), withKey());
+    expect(picks.map((p) => p.itemIds[0])).toEqual(['tank']);
+    expect(problem).toBeUndefined();
+  });
+
+  it('asks once more with the reasons when nothing passed, then lets the app pick', async () => {
+    const prompts = inTurn([answer(looks), answer(other)], [verdicts(false), verdicts(false)]);
+    const { picks, problem } = await pickToday(context(), withKey());
+    expect(prompts).toHaveLength(4);
+    expect(prompts[2]).toContain('Breaks a rule');
+    expect(picks[0].by).toBe('app');
+    expect(problem).toBe('rejected');
+  });
+
+  it('shows the outfits as they are when the check gets no answer', async () => {
+    inTurn([answer(looks)], ['sorry!']);
+    expect((await pickToday(context(), withKey())).picks[0]).toMatchObject({ by: 'ai', notes: { tee: 'Tuck it' } });
+  });
+});
+
+describe('details read from the photos', () => {
+  const details = (over = {}) => ({ fit: 'relaxed', length: 'regular' as const, fabric: 'linen', warmth: 1, dressy: 2, looks: '', photo: '', ...over });
+
+  it('go to the stylist in words', () => {
+    expect(stylistPrompt(context(), [{ ...tee, details: details({ fit: 'boxy', length: 'cropped' }) }])).toContain('boxy fit, cropped, linen, for hot days, casual');
+  });
+
+  it('stop a tucked-in tip for a cropped top whose name does not say so', () => {
+    const plain = { ...tee, details: details({ length: 'cropped' }) };
+    expect(readPicks(answer([[1, 'Tuck it in'], [2], [3]]), [plain, jeans, shoes], [])[0].notes).toEqual({});
+  });
+
+  it('keep hot-day pants out of the cold', () => {
+    const linen = { ...cargos, details: details() };
+    const pool = (day: ReturnType<typeof makeDay>) => todaysPool(context({ items: [tee, jeans, linen, shoes, jacket], day }));
+    expect(pool(makeDay({ feelsMax: 3, feelsMin: 0 }))).not.toContain(linen);
+    expect(pool(makeDay({ feelsMax: 30, feelsMin: 24 }))).toContain(linen);
   });
 });
 

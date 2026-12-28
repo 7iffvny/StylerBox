@@ -45,6 +45,7 @@ import { TrainerView } from './TrainerView';
 import { loadWeatherPrefs } from '../lib/weather';
 import { generateWeatherOutfits } from '../lib/weatherStyle';
 import { useLookAlike } from '../hooks/useLookAlike';
+import type { PieceDetailsState } from '../hooks/usePieceDetails';
 import { learnTaste } from '../lib/tasteModel';
 import { matchPieces, photoLikeness, recreateLook } from '../lib/lookMatch';
 
@@ -69,6 +70,10 @@ interface OutfitsViewProps {
   onDeleteOutfit: (id: string) => void;
   onWearOutfit: (outfit: Outfit) => void;
   onLogWear: (entry: DiaryEntry, bumpWearCounts: boolean) => Promise<void>;
+  /** How far the stylist is with looking at the closet's photos. */
+  pieceDetails: PieceDetailsState;
+  /** This person's answer to whether it may. */
+  onStylistPhotos: (allowed: boolean) => void;
   onSelectItem: (item: WardrobeItem) => void;
 }
 
@@ -92,6 +97,8 @@ export function OutfitsView({
   onDeleteOutfit,
   onWearOutfit,
   onLogWear,
+  pieceDetails,
+  onStylistPhotos,
   onSelectItem,
 }: OutfitsViewProps) {
   const [subTab, setSubTab] = useState<OutfitSubTab>(initialAnchorItemId ? 'suggest' : 'today');
@@ -432,6 +439,8 @@ export function OutfitsView({
           weather={<TodayWeather compact enabled={weatherOn} onToggle={toggleWeather} onWeather={handleWeather} />}
           onStyleFeedback={onStyleFeedback}
           onLogWear={onLogWear}
+          pieceDetails={pieceDetails}
+          onStylistPhotos={onStylistPhotos}
           onSelectItem={onSelectItem}
           onSeeIdeas={() => setSubTab('suggest')}
         />

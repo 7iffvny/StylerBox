@@ -136,6 +136,14 @@ export const GEMINI_FREE_MODELS: Array<{ id: string; label: string }> = [
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (smartest, few free uses a day)' },
 ];
 
+/**
+ * Free Gemini models for the stylist, smartest that answers in good time first. They're often busy
+ * and have few free uses a day, so the model picked in Settings is the backup. Gemini 4 Hydrogen is
+ * free too, but hung on every try (Dec 2026). Paid-only ones (Gemini 4 Neon and Carbon, 3.1 Pro)
+ * must never be added.
+ */
+export const STYLIST_MODELS = ['gemini-helium', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+
 export const DEFAULT_SETTINGS: AppSettings = {
   aiProvider: 'none',
   geminiApiKey: '',

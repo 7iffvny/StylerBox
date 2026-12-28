@@ -20,6 +20,7 @@ import {
   PATTERN_LABEL,
   SEASON_LABEL,
 } from '../lib/constants';
+import { describeDetails } from '../lib/pieceDetails';
 import { computeFingerprintFromImage, dataUrlToProcessedImages, getColorHexByName, loadImageElement } from '../lib/vision';
 import { cleanPhoto } from '../lib/backgroundRemoval';
 import { canFetchStorePhoto, fetchStorePhoto } from '../lib/photoRepair';
@@ -329,6 +330,12 @@ export function ItemDetailModal({
                   ))}
                 </div>
               </div>
+
+              {item.details && (
+                <div className="text-sm secondary">
+                  <span className="muted">What your stylist sees:</span> {describeDetails(item.details)}
+                </div>
+              )}
 
               {item.notes && (
                 <div

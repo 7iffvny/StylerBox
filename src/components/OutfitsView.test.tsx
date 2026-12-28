@@ -16,11 +16,14 @@ const items = [
   ...['White', 'Black', 'Blue'].map((c) => makeItem({ name: `${c} Sneakers`, category: 'shoes', subcategory: 'Sneakers', colors: [c] })),
 ];
 
+let stylistMayLook: boolean | null = null;
+
 /** Keeps saves, skips and worn outfits the way App does. */
 function Screen() {
   const [outfits, setOutfits] = useState<Outfit[]>([]);
   const [styleFeedback, setFeedback] = useState<StyleFeedback[]>([]);
   const [diary, setDiary] = useState<DiaryEntry[]>([]);
+  const [answered, setAnswered] = useState<boolean | null>(null);
   const nothing = async () => {};
   return createElement(OutfitsView, {
     items,
@@ -40,6 +43,11 @@ function Screen() {
     onDeleteOutfit: () => {},
     onWearOutfit: () => {},
     onSelectItem: () => {},
+    pieceDetails: { shouldAsk: answered === null, progress: null, paused: null, finished: 0 },
+    onStylistPhotos: (allowed: boolean) => {
+      stylistMayLook = allowed;
+      setAnswered(allowed);
+    },
   });
 }
 
@@ -121,6 +129,13 @@ describe('Today', () => {
     await tap(button(/^Save($| and)/));
     expect(host.querySelector('.today-rules')!.textContent).toBe('No shorts in winter');
     expect(loadStyleRules()).toBe('No shorts in winter');
+  });
+
+  it('asks before the stylist sees any photos, and only once', async () => {
+    expect(host.textContent).toContain('Google may use the photos');
+    await tap(button('No thanks'));
+    expect(stylistMayLook).toBe(false);
+    expect(button('Yes, look at them')).toBeUndefined();
   });
 
   it('has the six ideas one tap away', async () => {

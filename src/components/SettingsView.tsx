@@ -176,6 +176,29 @@ export function SettingsView({
           </div>
         )}
 
+        {settings.aiProvider === 'gemini' && (
+          <div className="field">
+            <span className="field-label">Let the stylist look at my clothing photos</span>
+            <div className="chip-group">
+              {([[true, 'Yes'], [false, 'No']] as Array<[boolean, string]>).map(([allowed, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`chip ${(settings.stylistPhotos ?? false) === allowed ? 'selected' : ''}`}
+                  aria-pressed={(settings.stylistPhotos ?? false) === allowed}
+                  onClick={() => patch({ stylistPhotos: allowed })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs muted">
+              Gemini looks at each piece once and notes its fit, length, fabric, warmth and how dressy it is. No stops new photos
+              from being sent; notes already saved stay on your pieces.
+            </span>
+          </div>
+        )}
+
         {settings.aiProvider === 'openai' && (
           <div className="form-grid form-grid-2">
             <label className="field">
