@@ -263,7 +263,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
           )}
         </div>
         {draft === null ? (
-          <p className="text-sm secondary today-rules">{rules || 'Tell the stylist how you dress, like "no shorts in winter" or "fitted tops with baggy pants".'}</p>
+          <p className="text-sm secondary today-rules">{rules || 'Tell the stylist how you dress, like "no shorts in winter" or "always wear a hat".'}</p>
         ) : (
           <>
             <textarea
@@ -272,7 +272,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
               rows={4}
               maxLength={MAX_RULES}
               value={draft}
-              placeholder={'No shorts in winter\nFitted tops with baggy pants'}
+              placeholder={'No shorts in winter\nAlways wear a hat\nFitted tops with baggy pants'}
               onChange={(e) => setDraft(e.target.value)}
             />
             <div className="row">

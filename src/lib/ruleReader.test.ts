@@ -36,6 +36,13 @@ describe('readRules', () => {
     expect(rules.bonus([redTee, jeans])).toBe(0);
   });
 
+  it.each(['always wear a hat', 'I always wear a hat', 'a hat with every outfit', 'Always wear a cap on weekends', 'hat every day'])('reads "%s" as a must', (rule) => {
+    expect(unreadRules(rule)).toEqual([]);
+    const { needs, bans } = readRules(rule, { ...winter, plan: 'weekend' });
+    expect(all.filter((i) => needs.length === 1 && needs[0](i))).toEqual([cap]);
+    expect(all.some(bans)).toBe(false);
+  });
+
   it('says which lines it cannot follow, and bans nothing for them', () => {
     expect(unreadRules('Look like a cool aunt\nno hats')).toEqual(['Look like a cool aunt']);
     expect(banned('nothing too corporate')).toEqual([]);

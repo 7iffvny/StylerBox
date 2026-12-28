@@ -1,6 +1,6 @@
 // Reads her typed rules on the device, for StylerBox's own stylist. It understands the common
-// ones: "no shorts in winter", "never red", "no hoodies for work", "no hats with dresses", and
-// "fitted tops with baggy pants". Lines it can't read are listed, so the screen can say so.
+// ones: "no shorts in winter", "never red", "no hoodies for work", "no hats with dresses",
+// "always wear a hat", and "fitted tops with baggy pants". Lines it can't read are listed, so the screen can say so.
 import type { Occasion, WardrobeItem } from '../types';
 import { NAMED_COLORS } from './constants';
 import { isCropped, volumeOf } from './pieceDetails';
@@ -14,6 +14,8 @@ export interface RuleDay {
   rainy: boolean;
 }
 
+type Test = (item: WardrobeItem) => boolean;
+
 export interface RuleBook {
   /** A piece a rule keeps out today. */
   bans: (item: WardrobeItem) => boolean;
@@ -21,6 +23,8 @@ export interface RuleBook {
   breaks: (pieces: WardrobeItem[]) => boolean;
   /** A lift for pairings she asked for. */
   bonus: (pieces: WardrobeItem[]) => number;
+  /** What every outfit should have today: "always wear a hat". */
+  needs: Test[];
   /** Lines it couldn't read, in her words. */
   unread: string[];
 }
@@ -44,7 +48,7 @@ const KNOWN = new Set(
     'fitted', 'baggy', 'cropped', 'boxy', 'linen', 'fleece', 'leather', 'wool', 'black', 'white', 'neutral', 'sleeveless', 'layer',
     ...NAMED_COLORS.flatMap((c) => wordsIn(c.name))]
 );
-const FILLER = new Set(['a', 'an', 'the', 'any', 'my', 'wear', 'wearing', 'me', 'in', 'please', 'ever', 'piece', 'clothe', 'clothing', 'thing', 'on', 'or', 'and', 'color', 'colored', 'pair', 'put', 'of', 'i', 'like', 'prefer', 'love', 'want', 'always', 'style']);
+const FILLER = new Set(['a', 'an', 'the', 'any', 'my', 'wear', 'wearing', 'me', 'in', 'please', 'ever', 'piece', 'clothe', 'clothing', 'thing', 'on', 'or', 'and', 'color', 'colored', 'pair', 'put', 'of', 'i', 'like', 'prefer', 'love', 'want', 'alway', 'style', 'have', 'add', 'include', 'bring', 'carry', 'need', 'must', 'should']);
 
 function wordsOf(item: WardrobeItem): Set<string> {
   const d = item.details;
@@ -82,8 +86,6 @@ function whenApplies(text: string, day: RuleDay): { rest: string; today: boolean
   return { rest, today };
 }
 
-type Test = (item: WardrobeItem) => boolean;
-
 /** "black jeans or hats" as a test on a piece, or null when it's not about clothes it knows. */
 function readPieces(text: string): Test | null {
   const options = text.split(/,|\/|\bor\b|\band\b/).map((t) => wordsIn(t).filter((w) => !FILLER.has(w))).filter((o) => o.length);
@@ -95,28 +97,35 @@ function readPieces(text: string): Test | null {
 }
 
 const NO = /^\s*(please\s+)?(no|never|don'?t|do not|avoid|nothing|not|i don'?t|i never|i hate|hate)\b/;
+const EVERY = /\b(with|on|for|in)?\s*(every|each|all)( of)?( my)? ?(single )?(outfits?|looks?|days?|time)\b/;
+const ALWAYS = /\b(always|must|should|need)\b/;
 
 export function readRules(text: string, day: RuleDay): RuleBook {
   const banned: Test[] = [];
   const apart: Array<[Test, Test]> = [];
   const together: Array<[Test, Test]> = [];
+  const needs: Test[] = [];
   const unread: string[] = [];
   for (const line of text.split(/[\n.;]+/).map((l) => l.trim().replace(/^[-*•]\s*/, '')).filter(Boolean)) {
-    const { rest, today } = whenApplies(line.toLowerCase().replace(/’/g, "'"), day);
+    const { rest: said, today } = whenApplies(line.toLowerCase().replace(/’/g, "'"), day);
+    const always = EVERY.test(said) || ALWAYS.test(said);
+    const rest = said.replace(EVERY, ' ');
     const no = NO.test(rest);
     const [first, second, ...more] = rest.replace(NO, ' ').split(/\bwith\b/);
     const [a, b] = [readPieces(first), second === undefined ? undefined : readPieces(second)];
-    if (!a || b === null || more.length || (!no && !b)) unread.push(line);
+    if (!a || b === null || more.length || (!no && !b && !always)) unread.push(line);
     else if (!today) continue;
     else if (no && b) apart.push([a, b]);
     else if (no) banned.push(a);
     else if (b) together.push([a, b]);
+    else needs.push(a);
   }
   const holds = (pieces: WardrobeItem[], [a, b]: [Test, Test]) => pieces.some((x) => a(x) && pieces.some((y) => y !== x && b(y)));
   return {
     bans: (item) => banned.some((test) => test(item)),
     breaks: (pieces) => apart.some((pair) => holds(pieces, pair)),
-    bonus: (pieces) => Math.min(0.16, together.filter((pair) => holds(pieces, pair)).length * 0.08),
+    bonus: (pieces) => Math.min(0.16, together.filter((pair) => holds(pieces, pair)).length * 0.08) + needs.filter((test) => pieces.some(test)).length * 0.16,
+    needs,
     unread,
   };
 }

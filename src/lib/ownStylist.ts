@@ -231,7 +231,8 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
   const uses = new Map<string, number>();
   for (const id of shown.flatMap((key) => key.split('|'))) {
     const piece = byId.get(id);
-    if (piece) uses.set(repeatKey(piece), Math.min(2, (uses.get(repeatKey(piece)) ?? 0) + 1));
+    if (!piece) continue;
+    for (const key of new Set([repeatKey(piece), id])) uses.set(key, Math.min(2, (uses.get(key) ?? 0) + 1));
   }
   const used = (i: WardrobeItem) => uses.get(repeatKey(i)) ?? 0;
   const ranked = (fresh.length ? fresh : usable)
@@ -252,13 +253,15 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
   const extras = byKind(allowed, 'accessories');
 
   /** Adds the piece that helps the outfit most, or none when nothing helps enough. */
-  const withBest = (pieces: WardrobeItem[], from: WardrobeItem[], needed: boolean, atLeast = 0): WardrobeItem[] => {
+  const withBest = (pieces: WardrobeItem[], from: WardrobeItem[], needed: boolean, atLeast = 0, turns = false): WardrobeItem[] => {
     let best: WardrobeItem[] = pieces;
     let bestValue = needed ? -Infinity : score(pieces) + atLeast;
     for (const piece of from) {
       const next = [...pieces, piece];
       if (rules.breaks(next)) continue;
-      const value = score(next) - used(piece) * 0.06;
+      // One she always wears takes turns: another hat on each outfit, and each day.
+      const turn = turns ? nudge(`${ctx.date}${piece.id}`) - (uses.get(piece.id) ?? 0) * 0.08 : 0;
+      const value = score(next) - used(piece) * 0.06 + turn;
       if (value > bestValue) [best, bestValue] = [next, value];
     }
     return best;
@@ -276,6 +279,16 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
     }
     const fitting = shoes.filter((s) => !pieces.some((i) => clashes(i, s)));
     pieces = withBest(pieces, fitting.length ? fitting : shoes, true);
+    // "Always wear a hat": every outfit gets one, whatever the day.
+    let asked = false;
+    for (const need of rules.needs) {
+      if (pieces.some(need)) continue;
+      const before = pieces;
+      const from = [...extras, ...[...jackets, ...hoodies].filter((l) => goesOver(l, pieces))].filter(need);
+      pieces = withBest(pieces, from, true, 0, true);
+      asked ||= pieces !== before;
+    }
+    if (asked) return pieces;
     // A cap or bag only when it adds something, and never one she'd have to be told about twice.
     return withBest(pieces, extras.filter((e) => !(e.subcategory === 'Hat' && ctx.plan === 'work')), false, 0.004);
   };
@@ -295,6 +308,7 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
     if (!found) break;
     found.pieces.forEach((i) => {
       uses.set(repeatKey(i), used(i) + 1);
+      if (repeatKey(i) !== i.id) uses.set(i.id, (uses.get(i.id) ?? 0) + 1);
     });
     const [top, bottoms] = left[found.at].pieces;
     picks.push(describe(ctx, found.pieces));

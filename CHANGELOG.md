@@ -9,6 +9,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 - Leave a hoodie, jacket, hat or bag out of today's outfit with its X, and put it back. The next ideas
   leave that kind of piece out too.
+- Your rules can say "always wear a hat" (or a bag): every outfit then has one, taking turns.
 - StylerBox's own stylist. Today now picks on the device: instant, free, offline and with no daily limit.
   It scores the whole closet on color, shape, dressiness, weather and a taste model that learns from what
   you save, wear, skip and pass over, rests tops for two weeks, and follows common typed rules itself.

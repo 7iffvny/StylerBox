@@ -67,6 +67,16 @@ describe('ownPicks', () => {
     expect(new Set(pairs).size).toBe(4);
   });
 
+  it('puts a hat on every outfit when she always wears one, and takes turns with them', () => {
+    const caps = ['Yankees', 'Braves', 'Pit Bull'].map((name) => ({ ...cap, id: name, name: `${name} Cap` }));
+    const hats = (over: Partial<StylistContext>) => picks([...closet, ...caps], { rules: 'I always wear a hat', ...over }).map((p) => p.itemIds.filter((id) => caps.some((c) => c.id === id)));
+    for (const over of [{}, { day: cold }, { plan: 'work' as const }]) {
+      expect(hats(over).map((h) => h.length)).toEqual([1, 1, 1]);
+      expect(new Set(hats(over).flat()).size).toBe(3);
+    }
+    expect(picks([...closet, ...caps], { plan: 'work' })[0].itemIds.some((id) => caps.some((c) => c.id === id))).toBe(false);
+  });
+
   it('goes for lighter bottoms in the heat', () => {
     const shorts = pants('Navy', { id: 'shorts', name: 'Navy Shorts', subcategory: 'Shorts', details: details({ warmth: 1 }) });
     expect(picks([...closet, shorts], { day: hot })[0].itemIds).toContain('shorts');
