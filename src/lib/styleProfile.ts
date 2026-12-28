@@ -239,13 +239,14 @@ export function tasteScore(items: WardrobeItem[], profile: StyleProfile): number
 
   // Light or dark, muted or bold
   let tonePart = 0.5;
-  if (profile.brightness !== null && profile.saturation !== null) {
+  const { brightness, saturation } = profile;
+  if (brightness !== null || saturation !== null) {
     let toneSum = 0;
     for (const item of items) {
       const [, s, l] = hexToHsl(item.primaryHex || '#8F9299');
       const closeness =
-        1 - Math.min(1, Math.abs(l - profile.brightness) * 1.4) * 0.6 -
-        Math.min(1, Math.abs(s - profile.saturation) * 1.4) * 0.4;
+        1 - (brightness === null ? 0 : Math.min(1, Math.abs(l - brightness) * 1.4) * 0.6) -
+        (saturation === null ? 0 : Math.min(1, Math.abs(s - saturation) * 1.4) * 0.4);
       toneSum += closeness;
     }
     tonePart = toneSum / items.length;
