@@ -31,7 +31,17 @@ const WARMTH_FOR: Record<TempBand, { bottoms: number; upper: number }> = {
   freezing: { bottoms: 4, upper: 8 },
 };
 /** How dressy the clothes should be for each kind of day, on the 1 to 5 scale. */
-const DRESSY_FOR: Record<Occasion, number> = { casual: 2, weekend: 1.8, work: 2.8, evening: 2.8, athletic: 1 };
+const DRESSY_FOR: Record<Occasion, number> = { casual: 2, weekend: 1.5, work: 3, evening: 2.6, athletic: 1 };
+
+type Kind = 'shirt' | 'knit' | 'long' | 'tank' | 'hoodie' | 'smart' | 'jeans' | 'cargo' | 'shorts' | 'sweats' | 'hat';
+/** What each kind of piece adds to an outfit for that day. Kinds left out don't matter to it. */
+const KIND_FOR: Record<Occasion, Partial<Record<Kind, number>>> = {
+  casual: { jeans: 0.03, hoodie: 0.02, sweats: -0.1 },
+  work: { shirt: 0.12, knit: 0.08, long: 0.04, tank: -0.12, hoodie: -0.12, smart: 0.1, jeans: -0.02, cargo: -0.08, shorts: -0.25, sweats: -0.3, hat: -0.1 },
+  evening: { shirt: 0.1, knit: 0.03, tank: 0.05, hoodie: -0.12, smart: 0.04, jeans: 0.06, cargo: -0.03, shorts: -0.08, sweats: -0.25, hat: -0.04 },
+  weekend: { hoodie: 0.1, shirt: -0.06, smart: -0.1, jeans: 0.01, cargo: 0.06, shorts: 0.04, sweats: 0.08, hat: 0.02 },
+  athletic: {},
+};
 
 const NOT_FOR_GYM = new Set(['Jeans', 'Trousers', 'Chinos', 'Skirt', 'Button-Down', 'Blouse', 'Polo', 'Heels', 'Loafers', 'Blazer']);
 
@@ -41,6 +51,28 @@ const baseOf = (pieces: WardrobeItem[]) => pieces.find((i) => i.category === 'dr
 /** White or cream bottoms, which the rain is hard on. */
 const isPale = (i: WardrobeItem) => i.category === 'bottoms' && /^(white|cream|ivory)$/i.test(i.colors[0] ?? '');
 const familyOf = (i: WardrobeItem) => colorFamily(i.colors[0] ?? '');
+
+function kindOf(i: WardrobeItem): Kind | null {
+  if (i.category === 'accessories') return i.subcategory === 'Hat' ? 'hat' : null;
+  if (i.category === 'bottoms') {
+    if (/cargo/i.test(i.name) && i.subcategory !== 'Shorts' && i.subcategory !== 'Sweatpants') return 'cargo';
+    return ({ Shorts: 'shorts', Sweatpants: 'sweats', Leggings: 'sweats', Jeans: 'jeans', Chinos: 'smart', Trousers: 'smart', Skirt: 'smart' } as Record<string, Kind>)[i.subcategory] ?? null;
+  }
+  // A zip hoodie is judged as the layer it is, which any of these days can need.
+  if (i.category !== 'tops' || isOpenLayer(i)) return null;
+  if (isCollared(i)) return 'shirt';
+  return ({ Hoodie: 'hoodie', Sweater: 'knit', 'Tank Top': 'tank', 'Long Sleeve Tee': 'long' } as Record<string, Kind>)[i.subcategory] ?? null;
+}
+
+const isDark = (i: WardrobeItem) => /^(black|charcoal|navy|espresso)$/i.test(i.colors[0] ?? '');
+
+/** How much the outfit is one for this kind of day: neat for work, dark for going out, easy for a weekend. */
+function planScore(pieces: WardrobeItem[], plan: Occasion): number {
+  const kinds = pieces.reduce((sum, i) => { const kind = kindOf(i); return sum + ((kind && KIND_FOR[plan][kind]) || 0); }, 0);
+  if (plan !== 'evening') return kinds;
+  const main = [baseOf(pieces), byKind(pieces, 'bottoms')[0]].filter((i): i is WardrobeItem => Boolean(i));
+  return kinds + (main.every(isDark) ? 0.06 : 0) + (byKind(pieces, 'shoes').some((s) => s.colors.some(isBold)) ? 0.03 : 0);
+}
 
 /** The kind of day: from the forecast, or the season when there is none. */
 function bandOf(ctx: StylistContext): TempBand {
@@ -146,7 +178,7 @@ function makeScorer(ctx: StylistContext, rules: RuleBook) {
     const weather = (1 - warmthScore(pieces, band, rainy)) * 0.3 + (rainy && pieces.some(isPale) ? 0.04 : 0);
     let taste = profile.signals ? tasteScore(pieces, profile) : 0.5;
     if (model) taste = taste * 0.3 + predictTaste(model, pieces, likeness ? outfitLikeness(pieces, likeness) : null) * 0.7;
-    return style * (1 - trust) + taste * trust + rules.bonus(pieces) - repeats(pieces) - weather;
+    return style * (1 - trust) + taste * trust + rules.bonus(pieces) + planScore(pieces, ctx.plan) - repeats(pieces) - weather;
   };
 }
 
@@ -189,10 +221,19 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
   const pairOf = (p: WardrobeItem[]) => p.map((i) => i.id).join('|');
   const usable = (goTogether.length ? goTogether : pairings).filter((p) => !seen.has(pairOf(p)) && !shown.includes(outfitKey(p)));
   const fresh = usable.filter((p) => !skipped.has(pairOf(p)));
-  const seenIds = new Set(shown.flatMap((key) => key.split('|')));
+  // What she has seen today counts as used, by look and not by piece: another black tee under the
+  // same hoodie would feel like the same outfit again.
+  const byId = new Map(ctx.items.map((i) => [i.id, i]));
+  const repeatKey = (i: WardrobeItem) => (i.category === 'shoes' || i.category === 'outerwear' ? i.id : lookKey(i));
+  const uses = new Map<string, number>();
+  for (const id of shown.flatMap((key) => key.split('|'))) {
+    const piece = byId.get(id);
+    if (piece) uses.set(repeatKey(piece), Math.min(2, (uses.get(repeatKey(piece)) ?? 0) + 1));
+  }
+  const used = (i: WardrobeItem) => uses.get(repeatKey(i)) ?? 0;
   const ranked = (fresh.length ? fresh : usable)
     // Without its layer yet, a pairing for a cold day is judged as if it had one.
-    .map((pieces) => ({ pieces, value: score(pieces) + nudge(`${ctx.date}${pairOf(pieces)}`) - pieces.filter((i) => seenIds.has(i.id)).length * 0.05 }))
+    .map((pieces) => ({ pieces, value: score(pieces) + nudge(`${ctx.date}${pairOf(pieces)}`) - pieces.reduce((sum, i) => sum + used(i), 0) * 0.08 }))
     .sort((a, b) => b.value - a.value);
   // At most a few of each look go on, so eight black tees don't fill the list.
   const looks = new Map<string, number>();
@@ -206,8 +247,6 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
   const hoodies = tops.filter(isOpenLayer);
   const shoes = byKind(allowed, 'shoes');
   const extras = byKind(allowed, 'accessories');
-  const uses = new Map<string, number>();
-  const used = (i: WardrobeItem) => uses.get(i.category === 'shoes' || i.category === 'outerwear' ? i.id : lookKey(i)) ?? 0;
 
   /** Adds the piece that helps the outfit most, or none when nothing helps enough. */
   const withBest = (pieces: WardrobeItem[], from: WardrobeItem[], needed: boolean, atLeast = 0): WardrobeItem[] => {
@@ -252,8 +291,7 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
     const found = best as { at: number; pieces: WardrobeItem[]; value: number } | null;
     if (!found) break;
     found.pieces.forEach((i) => {
-      const key = i.category === 'shoes' || i.category === 'outerwear' ? i.id : lookKey(i);
-      uses.set(key, (uses.get(key) ?? 0) + 1);
+      uses.set(repeatKey(i), used(i) + 1);
     });
     const [top, bottoms] = left[found.at].pieces;
     picks.push(describe(ctx, found.pieces, band, layered));
@@ -284,6 +322,8 @@ function tips(pieces: WardrobeItem[], cold: boolean, rainy: boolean): Record<str
   return notes;
 }
 
+const FOR_THE_DAY: Partial<Record<Occasion, string>> = { work: 'neat for work', evening: 'sharp for going out', weekend: 'easy for the weekend' };
+
 function describe(ctx: StylistContext, pieces: WardrobeItem[], band: TempBand, layered: boolean): OutfitPick {
   const [base, bottoms] = [baseOf(pieces), byKind(pieces, 'bottoms')[0]];
   const shoes = byKind(pieces, 'shoes')[0];
@@ -302,6 +342,8 @@ function describe(ctx: StylistContext, pieces: WardrobeItem[], band: TempBand, l
     says.push(`The ${lower(star)} ${lower(star).endsWith('s') ? 'stand' : 'stands'} out against the ${lower(other)}`);
   }
   if (base && bottoms && volumeOf(bottoms) === 3 && (isCropped(base) || volumeOf(base) === 0)) says.push(`the ${isCropped(base) ? 'shorter' : 'fitted'} top balances the wide ${bottoms.subcategory === 'Shorts' ? 'shorts' : 'leg'}`);
+  const star = [base, bottoms].find((i) => { const kind = i && kindOf(i); return kind && (KIND_FOR[ctx.plan][kind] ?? 0) >= 0.04; });
+  if (star && says.length < 2 && ctx.plan in FOR_THE_DAY) says.push(`the ${lower(star)} ${lower(star).endsWith('s') ? 'keep' : 'keeps'} it ${FOR_THE_DAY[ctx.plan]}`);
   if (layered && layers.length) says.push(`the ${layers.map(lower).join(' and ')} ${layers.length > 1 ? 'keep' : 'keeps'} you warm${rainy ? ' in the rain' : ''}`);
   else if (band === 'hot' || band === 'warm') says.push('it stays light for the heat');
   const why = says.length > 1 ? `${says.slice(0, -1).join(', ')}, and ${says[says.length - 1]}.` : `${says[0] ?? 'An easy everyday outfit'}.`;

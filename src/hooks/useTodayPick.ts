@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WardrobeItem } from '../types';
+import { PHOTOS_PER_ASK } from '../lib/pieceDetails';
 import { outfitKey } from '../lib/styleProfile';
 import type { OutfitPick, StylistProblem } from '../lib/stylist';
 
@@ -19,7 +20,28 @@ interface TodayState {
   shown: string[];
   /** Why the AI had nothing, when she asked it. The outfit on screen then stays. */
   problem?: StylistProblem;
+  /** How many pieces had notes from their photos when it was picked. */
+  read?: number;
+  /** True when it was picked again because the photos had been read. */
+  repicked?: boolean;
+  /**
+   * Shown today, but not passed on by her: swapped out when the photos had been read, or picked
+   * for another kind of day.
+   */
+  aside?: string[];
+  /** What was picked for the other kinds of day, so going back to one shows its outfit again. */
+  others?: Record<string, Omit<TodayState, 'others'>>;
 }
+
+interface RunOptions {
+  who?: 'app' | 'ai';
+  aside?: string[];
+  others?: TodayState['others'];
+  repicked?: boolean;
+}
+
+/** This many newly read photos are worth picking again for. One new piece isn't. */
+const WORTH_REPICKING = PHOTOS_PER_ASK;
 
 const keyOf = (pick: OutfitPick) => outfitKey(pick.itemIds.map((id) => ({ id })));
 
@@ -52,6 +74,8 @@ interface UseTodayPick {
   items: WardrobeItem[];
   /** True once she wore the pick: it then stays until she asks for something else. */
   isWorn: (pick: OutfitPick) => boolean;
+  /** True while the photos are still being read. */
+  reading: boolean;
   /** StylerBox's own pick, made on the device. */
   ask: Ask;
   /** The AI's, only when she asks for it. */
@@ -60,10 +84,11 @@ interface UseTodayPick {
 
 /**
  * Today's outfit. It's picked once and kept for the day, so opening the app again shows the same
- * one. It's picked again when the plan or the city changes, when the weather turns up after a pick
- * made without it, or when a piece is gone.
+ * one. Each kind of day has its own. It's picked again when the city changes, when the weather turns up after a pick
+ * made without it, when a piece is gone, or once the photos have been read: the outfits lined up
+ * before that didn't know what's in them.
  */
-export function useTodayPick({ ready, date, plan, place, items, isWorn, ask, askAI }: UseTodayPick) {
+export function useTodayPick({ ready, date, plan, place, items, isWorn, reading, ask, askAI }: UseTodayPick) {
   const [saved, setSaved] = useState<TodayState | null>(load);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
@@ -95,8 +120,12 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, ask, ask
       ((saved.place === place || !place) &&
         (whole || (saved.picks.length === 0 && saved.pieces === items.length))));
 
+  const read = items.filter((i) => i.details).length;
+  const outdated =
+    settled && !worn && !reading && pick?.by === 'app' && read - (saved?.read ?? 0) >= Math.min(WORTH_REPICKING, items.length);
+
   const run = useCallback(
-    async (shown: string[], who: 'app' | 'ai' = 'app') => {
+    async (shown: string[], { who = 'app', aside = [], others = {}, repicked = false }: RunOptions = {}) => {
       setBusy(true);
       try {
         asking ??= (who === 'ai' ? askAI : ask)(shown).then((r) => {
@@ -107,6 +136,7 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, ask, ask
           return {
             date, plan, place, pieces: items.length, picks: r.picks, at: 0,
             shown: [...seen, ...r.picks.slice(0, 1).map(keyOf)], problem: r.problem,
+            read, aside, others, repicked,
           };
         });
         store(await asking);
@@ -115,26 +145,43 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, ask, ask
         if (mounted.current) setBusy(false);
       }
     },
-    [ask, askAI, date, plan, place, items.length, store]
+    [ask, askAI, date, plan, place, items.length, read, store]
   );
 
   useEffect(() => {
-    if (ready && !settled && !busy) void run([]);
-  }, [ready, settled, busy, run]);
+    if (!ready || busy) return;
+    if (!settled) {
+      if (saved?.date !== date || saved.plan === plan) return void run([]);
+      // Another kind of day: the outfit she already saw for it, or one she hasn't seen today.
+      const { others: before = {}, ...left } = saved;
+      const { [plan]: back, ...rest } = before;
+      const others = { ...rest, [left.plan]: left };
+      if (back?.date === date && back.place === place && back.picks[back.at]?.itemIds.every((id) => items.some((i) => i.id === id))) {
+        store({ ...back, others });
+        return;
+      }
+      const seen = [...new Set(Object.values(others).filter((o) => o.date === date).flatMap((o) => o.shown))];
+      void run(seen, { aside: seen, others });
+    }
+    // A different outfit, so she can see it was picked again.
+    else if (outdated && pick && saved) void run(saved.shown, { aside: [...(saved.aside ?? []), keyOf(pick)], repicked: true });
+  }, [ready, settled, outdated, pick, saved, busy, run, store, date, plan, place, items]);
 
   /** The next outfit: one already picked, or a new ask when they've all been shown. */
   const another = () => {
     if (!saved || busy) return;
     const at = saved.picks.findIndex((p, n) => n > saved.at && !saved.shown.includes(keyOf(p)) && p.itemIds.every((id) => owned.has(id)));
-    if (at < 0) void run(saved.shown);
+    if (at < 0) void run(saved.shown, { aside: saved.aside, others: saved.others });
     else store({ ...saved, at, problem: undefined, shown: [...saved.shown, keyOf(saved.picks[at])] });
   };
 
   return { pick: whole ? pick : undefined, worn, busy: busy || (ready && !settled), problem: saved?.problem, another,
     again: () => void run([]),
     /** A second opinion from the AI, on top of what was already shown. */
-    second: () => void run(saved?.date === date ? saved.shown : [], 'ai'),
-    /** What she saw today before the outfit on screen, by key. */
-    passed: pick && saved ? saved.shown.filter((key) => key !== keyOf(pick)) : [],
+    second: () => void run(saved?.date === date ? saved.shown : [], saved?.date === date ? { who: 'ai', aside: saved.aside, others: saved.others } : { who: 'ai' }),
+    /** What she passed over today before the outfit on screen, by key. */
+    passed: pick && saved ? saved.shown.filter((key) => key !== keyOf(pick) && !saved.aside?.includes(key)) : [],
+    /** True when it was picked again with what the photos showed. */
+    repicked: Boolean(pick && saved?.repicked),
   };
 }

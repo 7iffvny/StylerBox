@@ -49,6 +49,24 @@ describe('ownPicks', () => {
     for (const p of picks([...closet, shirt, jacket], { day: cold })) expect(p.itemIds).toContain('hoodie');
   });
 
+  it('dresses for the kind of day: a shirt for work, all black for going out, a hoodie and sweats for a weekend', () => {
+    const wardrobe = [
+      ...closet,
+      top('Navy', { id: 'shirt', name: 'Navy Button-Up Shirt', subcategory: 'Button-Down', details: details({ dressy: 3 }) }),
+      top('Beige', { id: 'pullover', name: 'Beige Pullover Hoodie', subcategory: 'Hoodie', details: details({ dressy: 1, warmth: 3 }) }),
+      pants('Cream', { id: 'chinos', name: 'Cream Chinos', subcategory: 'Chinos', details: details({ dressy: 3, warmth: 3 }) }),
+      pants('Black', { id: 'jeans', name: 'Black Jeans', subcategory: 'Jeans', details: details({ warmth: 3 }) }),
+      pants('Black', { id: 'sweats', name: 'Black Sweatpants', subcategory: 'Sweatpants', details: details({ dressy: 1, warmth: 3 }) }),
+    ];
+    const first = (plan: StylistContext['plan']) => picks(wardrobe, { plan })[0];
+    expect(first('work').itemIds.slice(0, 2)).toEqual(['shirt', 'chinos']);
+    expect(first('work').why).toContain('neat for work');
+    expect(first('evening').itemIds.slice(0, 2)).not.toContain('sweats');
+    expect(first('weekend').itemIds.slice(0, 2)).toEqual(['pullover', 'sweats']);
+    const pairs = (['casual', 'work', 'evening', 'weekend'] as const).map((plan) => first(plan).itemIds.slice(0, 2).join('+'));
+    expect(new Set(pairs).size).toBe(4);
+  });
+
   it('goes for lighter bottoms in the heat', () => {
     const shorts = pants('Navy', { id: 'shorts', name: 'Navy Shorts', subcategory: 'Shorts', details: details({ warmth: 1 }) });
     expect(picks([...closet, shorts], { day: hot })[0].itemIds).toContain('shorts');

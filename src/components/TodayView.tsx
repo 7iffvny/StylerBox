@@ -43,8 +43,6 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
   const rules = loadStyleRules();
   const [draft, setDraft] = useState<string | null>(null);
   const [logging, setLogging] = useState(false);
-  // Offered once Gemini has looked at her photos: today's pick was made without them.
-  const [repicked, setRepicked] = useState(false);
   const aiOn = isAIConfigured(settings);
   const aiName = settings.aiProvider === 'openai' ? 'OpenAI' : 'Gemini';
   const [asking, setAsking] = useState(false);
@@ -55,13 +53,14 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
     () => new Set(diary.filter((d) => d.date === date).map((d) => outfitKey(d.itemIds.map((id) => ({ id }))))),
     [diary, date]
   );
-  const { pick, worn, busy, problem, another, again, second, passed } = useTodayPick({
+  const { pick, worn, busy, problem, another, again, second, passed, repicked } = useTodayPick({
     ready: weatherKnown && items.length > 0,
     date,
     plan,
     place,
     items,
     isWorn: (p) => wornToday.has(outfitKey(p.itemIds.map((id) => ({ id })))),
+    reading: Boolean(pieceDetails.progress),
     // The rules are read when it asks, so saving them and picking again uses the new ones.
     ask: async (shown) => ({ picks: appPicks({ ...context, date, plan, rules: loadStyleRules() }, shown) }),
     askAI: async (shown) => {
@@ -213,7 +212,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
           </div>
         </section>
       )}
-      {(pieceDetails.progress || pieceDetails.paused || (pieceDetails.finished > 0 && !repicked)) && (
+      {(pieceDetails.progress || pieceDetails.paused || pieceDetails.finished > 0) && (
         <div className="alert-banner info text-sm" role="status">
           {pieceDetails.progress ? <Loader2 size={16} className="spin" style={{ flexShrink: 0, marginTop: 1 }} /> : <Eye size={16} style={{ flexShrink: 0, marginTop: 1 }} />}
           <div>
@@ -221,23 +220,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
               ? `Your stylist is looking at your clothes: ${pieceDetails.progress.done} of ${pieceDetails.progress.total}.`
               : pieceDetails.paused
                 ? `Your stylist stopped looking at your clothes for now: ${pieceDetails.paused === 'limit' ? 'the free limit is used up' : "Gemini didn't answer"}. It goes on the next time you open StylerBox.`
-                : `Your stylist has looked at ${pieceDetails.finished} ${pieceDetails.finished === 1 ? 'piece' : 'pieces'}.`}
-            {!pieceDetails.progress && !pieceDetails.paused && !worn && pick && (
-              <>
-                {' '}
-                <button
-                  type="button"
-                  className="text-sm today-retry"
-                  disabled={busy}
-                  onClick={() => {
-                    setRepicked(true);
-                    again();
-                  }}
-                >
-                  Pick today&apos;s outfit again
-                </button>
-              </>
-            )}
+                : `Your stylist has looked at ${pieceDetails.finished} ${pieceDetails.finished === 1 ? 'piece' : 'pieces'}${repicked && !worn ? ', and today was picked again with what it noticed' : ''}.`}
           </div>
         </div>
       )}

@@ -20,6 +20,9 @@ let stylistMayLook: boolean | null = null;
 /** An AI key, for the tests about asking it. */
 let key: Partial<AppSettings> = {};
 let worn: DiaryEntry[] = [];
+/** The closet, and whether Gemini is still reading its photos. */
+let closet = items;
+let reading = false;
 
 /** Keeps saves, skips and worn outfits the way App does. */
 function Screen() {
@@ -29,7 +32,7 @@ function Screen() {
   const [answered, setAnswered] = useState<boolean | null>(null);
   const nothing = async () => {};
   return createElement(OutfitsView, {
-    items,
+    items: closet,
     outfits,
     styleFeedback,
     settings: { ...loadSettings(), ...key },
@@ -49,7 +52,7 @@ function Screen() {
     onDeleteOutfit: () => {},
     onWearOutfit: () => {},
     onSelectItem: () => {},
-    pieceDetails: { shouldAsk: answered === null, progress: null, paused: null, finished: 0 },
+    pieceDetails: { shouldAsk: answered === null, progress: reading ? { done: 0, total: closet.length } : null, paused: null, finished: closet.filter((i) => i.details).length },
     onStylistPhotos: (allowed: boolean) => {
       stylistMayLook = allowed;
       setAnswered(allowed);
@@ -69,6 +72,8 @@ const wearing = () => [...host.querySelectorAll('.today-piece strong')].map((s) 
 beforeEach(async () => {
   key = {};
   worn = [];
+  closet = items;
+  reading = false;
   localStorage.clear();
   vi.stubGlobal('fetch', async () => Promise.reject(new Error('offline')));
   host = document.createElement('div');
@@ -119,6 +124,41 @@ describe('Today', () => {
     expect(host.textContent).toContain('Wearing today');
     expect(button('Wear this')).toBeUndefined();
     expect(wearing()).toEqual(before);
+  });
+
+  it('picks again once the photos are read, not while they are, and only that once', async () => {
+    const before = wearing();
+    const details = { fit: 'relaxed', length: 'regular' as const, fabric: 'cotton', warmth: 2, dressy: 2, looks: '', photo: '' };
+    closet = items.map((i, n) => (n < 12 ? { ...i, details } : i));
+    reading = true;
+    await open();
+    expect(wearing()).toEqual(before);
+    closet = items.map((i) => ({ ...i, details }));
+    reading = false;
+    await open();
+    const after = wearing();
+    expect(after[0]).not.toBe(before[0]);
+    expect(host.textContent).toContain('today was picked again');
+    await open();
+    expect(wearing()).toEqual(after);
+    // She didn't turn the first one down: it was swapped out for her.
+    await tap(button('Wear this'));
+    expect(worn[0].passedOver).toBeUndefined();
+  });
+
+  it('has a different outfit for each kind of day, and the same one when she goes back', async () => {
+    const tops = new Map([['casual', wearing()[0]]]);
+    for (const plan of ['work', 'evening', 'weekend']) {
+      await planFor(plan);
+      tops.set(plan, wearing()[0]);
+    }
+    expect(new Set(tops.values()).size).toBe(4);
+    await planFor('casual');
+    expect(wearing()[0]).toBe(tops.get('casual'));
+    await planFor('work');
+    expect(wearing()[0]).toBe(tops.get('work'));
+    await tap(button('Wear this'));
+    expect(worn[0].passedOver).toBeUndefined();
   });
 
   it('remembers what she passed over before the one she wore', async () => {
