@@ -93,6 +93,42 @@ export async function readDetails(pieces: WardrobeItem[], settings: AppSettings,
   return saved;
 }
 
+const nameOf = (i: WardrobeItem) => `${i.name} ${i.subcategory}`;
+
+/** How roomy a piece is: 0 fitted, 1 regular, 2 relaxed, 3 wide or oversized. From its photo, or its name. */
+export function volumeOf(item: WardrobeItem): 0 | 1 | 2 | 3 {
+  const fit = item.details?.fit || nameOf(item);
+  if (/\b(wide|baggy|oversized)/i.test(fit)) return 3;
+  if (/\b(relaxed|loose|boxy)/i.test(fit)) return 2;
+  if (/\b(slim|fitted|skinny|tight|shrunken|legging|bra|ribbed)/i.test(fit)) return 0;
+  return 1;
+}
+
+/** Whether a top is cut short. */
+export function isCropped(item: WardrobeItem): boolean {
+  return item.details?.length ? item.details.length === 'cropped' : /\b(crop(ped)?|boxy)\b/i.test(nameOf(item));
+}
+
+/** How warm a piece is, 1 to 5, from its photo or its kind. */
+export function warmthOf(item: WardrobeItem): number {
+  if (item.details?.warmth) return item.details.warmth;
+  const name = nameOf(item);
+  if (/\b(puffer|parka|shearling|insulated)\b/i.test(name)) return 5;
+  if (/\b(hoodie|sweater|sweatshirt|fleece|wool|coat|pullover)\b/i.test(name)) return 4;
+  if (/\b(shorts?|tank|linen|sleeveless|bra|skirt)\b/i.test(name)) return 1;
+  return item.category === 'bottoms' || item.category === 'outerwear' ? 3 : 2;
+}
+
+/** How dressy a piece is, 1 to 5, from its photo or its kind. */
+export function dressyOf(item: WardrobeItem): number {
+  if (item.details?.dressy) return item.details.dressy;
+  const name = nameOf(item);
+  if (/\b(sweatpants|joggers?|leggings?|sports bra|hoodie|sweat)\b/i.test(name)) return 1;
+  if (/\b(blazer|heels|loafers|gown|suit)\b/i.test(name)) return 4;
+  if (/\b(button-down|blouse|chinos|trousers|polo|dress)\b/i.test(name)) return 3;
+  return 2;
+}
+
 const DRESSY_WORDS = ['', 'gym or lounge', 'casual', 'smart casual', 'dressy', 'formal'];
 const WARMTH_WORDS = ['', 'for hot days', 'light', 'midweight', 'warm', 'for freezing days'];
 

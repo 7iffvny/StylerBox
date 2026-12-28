@@ -11,9 +11,10 @@
 // by principal components) and learns a weight for where her tops and bottoms sit on each. A new
 // piece is then judged by its look before she has ever saved an outfit with it. It retrains whenever she gives it something new, in a few
 // milliseconds. Nothing leaves the device.
-import type { Category, DiaryEntry, InspirationPhoto, Outfit, Pattern, StyleFeedback, WardrobeItem } from '../types';
+import type { Category, DiaryEntry, InspirationPhoto, Outfit, Pattern, PieceDetails, StyleFeedback, WardrobeItem } from '../types';
 import type { FoundPiece } from './lookAlike';
 import { colorFamily, NAMED_COLORS } from './constants';
+import { isCropped, volumeOf } from './pieceDetails';
 import { hexToHsl } from './vision';
 
 /** What the model needs to know about a piece; photo pieces have no id. */
@@ -26,6 +27,9 @@ export interface TastePiece {
   pattern?: Pattern;
   /** Its look from photo matching, for photo pieces (closet pieces are looked up by id). */
   look?: ArrayLike<number>;
+  /** What its photo showed (fit, fabric, how dressy), for closet pieces that have been looked at. */
+  details?: PieceDetails;
+  name?: string;
 }
 
 /** The directions her closet's looks vary along most, to describe a piece's look in a few numbers. */
@@ -114,13 +118,22 @@ export function lookAxes(looks: ArrayLike<number>[], count = LOOK_AXES): LookAxe
   return axes.length ? { mean, axes, spread } : null;
 }
 
+const positions = new WeakMap<LookAxes, WeakMap<object, number[]>>();
+
 /** Where a look sits on each axis, in spreads, kept within ±2.5. */
 export function lookPosition(look: ArrayLike<number>, axes: LookAxes): number[] {
-  return axes.axes.map((a, k) => {
+  // Scoring a whole closet asks for the same few pieces thousands of times.
+  const known = positions.get(axes) ?? new WeakMap<object, number[]>();
+  positions.set(axes, known);
+  const before = known.get(look);
+  if (before) return before;
+  const found = axes.axes.map((a, k) => {
     let t = 0;
     for (let i = 0; i < a.length; i++) t += (look[i] - axes.mean[i]) * a[i];
     return Math.max(-2.5, Math.min(2.5, t / axes.spread[k]));
   });
+  known.set(look, found);
+  return found;
 }
 
 const PLAIN: Pattern[] = ['solid', 'denim', 'knit', 'textured'];
@@ -139,6 +152,9 @@ function lightness(p: TastePiece): 'light' | 'mid' | 'dark' | null {
   const [, , l] = hexToHsl(p.primaryHex);
   return l >= 0.68 ? 'light' : l <= 0.32 ? 'dark' : 'mid';
 }
+
+const SHAPE_WORDS = ['fitted', 'regular', 'relaxed', 'wide'];
+const FABRICS = ['denim', 'fleece', 'linen', 'twill', 'jersey', 'ribbed', 'nylon', 'knit', 'leather', 'wool', 'satin', 'corduroy'];
 
 /** The features of an outfit, each with its value (mostly 1). */
 export function outfitFeatures(pieces: TastePiece[], likeness?: number | null, look?: LookContext | null): Map<string, number> {
@@ -167,6 +183,16 @@ export function outfitFeatures(pieces: TastePiece[], likeness?: number | null, l
       add(`kind:${upper.subcategory.toLowerCase()}+${lower.subcategory.toLowerCase()}`);
     }
   }
+  // The shapes together, what they're made of and how dressy they are, so what she likes about
+  // one pair of wide pants counts for the next one too.
+  const shaped = (p?: TastePiece) => (p?.details?.fit ? (p as WardrobeItem) : undefined);
+  const [top, bottoms] = [shaped(pieces.find((p) => p.category === 'tops')), shaped(lower)];
+  if (top && bottoms) add(`shape:${isCropped(top) ? 'cropped' : SHAPE_WORDS[volumeOf(top)]}>${SHAPE_WORDS[volumeOf(bottoms)]}`);
+  for (const p of [top, bottoms]) {
+    const fabric = p && FABRICS.find((x) => p.details!.fabric.includes(x));
+    if (p && fabric) add(`fab:${slot(p.category)}:${fabric}`, 0.6);
+  }
+  if (top && bottoms) add('dressy', Math.max(-1, Math.min(1, (top.details!.dressy + bottoms.details!.dressy) / 2 - 2)));
   if (look) {
     // How the top and the bottoms (or the dress) look, as their place on each look axis.
     for (const where of ['upper', 'lower', 'dress']) {
@@ -309,8 +335,13 @@ function buildTasteExamples(src: TasteSources): { examples: TasteExample[]; coun
     } else if (addOutfit(f.id.split('|'), 0, 1)) counts.skipped++;
   }
   // Days she wore something: what she actually puts on.
+  const skippedKeys = new Set(src.feedback.filter((f) => f.verdict === 'skipped').map((f) => f.id));
   for (const d of src.diary) {
     if (d.itemIds.length && addOutfit(d.itemIds, 1, 0.6)) counts.worn++;
+    // The ones she passed over that morning before wearing this: she liked them less, no more than that.
+    for (const key of d.passedOver ?? []) {
+      if (!skippedKeys.has(key) && !savedKeys.has(key)) addOutfit(key.split('|'), 0, 0.25);
+    }
   }
   // Hearted pieces, on their own.
   for (const item of src.items) {
@@ -384,12 +415,19 @@ function describe(key: string, items: ReadonlyMap<string, WardrobeItem>): string
     }
     case 'kind':
       return rest.split('+').map(title).join(' with ');
+    case 'shape': {
+      const [a, b] = rest.split('>');
+      return `${title(a)} top, ${b} bottoms`;
+    }
+    case 'fab':
+      return rest.startsWith('upper') ? `${title(rest.slice(6))} tops` : `${title(rest.slice(6))} bottoms`;
     case 'piece':
       return items.get(rest)?.name ?? null;
     case 'pat':
       return `${title(rest)} pattern`;
     default:
       // Look axes have no words; lookFavorites shows them as pieces instead.
+      if (key === 'dressy') return null;
       return key === 'photo' ? 'Looks like your photos' : null;
   }
 }

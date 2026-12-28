@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeItem } from '../test/factories';
 import { explainTaste, learnTaste, lookAxes, lookFavorites, lookPosition, outfitFeatures, predictTaste, type TasteSources } from './tasteModel';
 import { generateOutfitSuggestions } from './outfits';
+import { feedbackFromOutfit } from './styleProfile';
 import type { DiaryEntry, Outfit, StyleFeedback } from '../types';
 import type { FoundPiece } from './lookAlike';
 
@@ -147,3 +148,22 @@ describe('learning from looks', () => {
   });
 });
 
+describe('what the photos showed', () => {
+  const details = (fit: string, fabric: string) => ({ fit, length: 'regular' as const, fabric, warmth: 2, dressy: 2, looks: '', photo: '' });
+  it('carries a liked shape over to pieces she has never saved', () => {
+    const tops = ['a', 'b', 'c', 'd'].map((id) => makeItem({ id, details: details('fitted', 'jersey') }));
+    const roomy = ['e', 'f', 'g', 'h'].map((id) => makeItem({ id, details: details('oversized', 'jersey') }));
+    const wide = makeItem({ id: 'w', category: 'bottoms', subcategory: 'Trousers', details: details('wide-leg', 'twill') });
+    const items = [...tops, ...roomy, wide];
+    const say = (list: typeof tops, verdict: 'saved' | 'skipped') => list.slice(0, 3).map((t) => feedbackFromOutfit([t, wide], verdict));
+    const model = learnTaste({ items, feedback: [...say(tops, 'saved'), ...say(roomy, 'skipped')], outfits: [], diary: [], photos: [] })!;
+    expect(predictTaste(model, [tops[3], wide])).toBeGreaterThan(predictTaste(model, [roomy[3], wide]) + 0.1);
+  });
+
+  it('counts an outfit passed over before the one she wore as a small no', () => {
+    const [a, b] = ['a', 'b'].map((id) => makeItem({ id }));
+    const pants = makeItem({ id: 'p', category: 'bottoms' });
+    const day = (passedOver?: string[]) => learnTaste({ items: [a, b, pants], feedback: [], outfits: [], photos: [], diary: [{ id: 'd', date: '2026-12-27', itemIds: ['a', 'p'], createdAt: '', passedOver }] })!;
+    expect(predictTaste(day(['b|p']), [b, pants])).toBeLessThan(predictTaste(day(), [b, pants]));
+  });
+});

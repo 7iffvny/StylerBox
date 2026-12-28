@@ -4,7 +4,7 @@ import { makeDay, makeItem } from '../test/factories';
 import { loadSettings } from './db';
 import { buildStyleProfile, outfitKey } from './styleProfile';
 import { generateWeatherOutfits } from './weatherStyle';
-import { appPicks, applyCheck, checkPrompt, pickToday, readPicks, stylistPrompt, todaysPool, type StylistContext } from './stylist';
+import { appPicks, applyCheck, askStylist, checkPrompt, readPicks, stylistPrompt, todaysPool, type StylistContext } from './stylist';
 
 const tee = makeItem({ id: 'tee', name: 'Black Tee', colors: ['Black'] });
 const tank = makeItem({ id: 'tank', name: 'White Tank', subcategory: 'Tank Top', colors: ['White'] });
@@ -140,16 +140,10 @@ describe('a sports bra', () => {
   });
 });
 
-describe('pickToday', () => {
-  it('uses the app when there is no AI key', async () => {
-    const { picks, problem } = await pickToday(context(), loadSettings());
-    expect(picks[0].by).toBe('app');
-    expect(problem).toBeUndefined();
-  });
-
+describe('askStylist', () => {
   it('uses the AI answer when there is one', async () => {
     vi.stubGlobal('fetch', async () => gemini(answer([[1, 'Tuck it'], [4], [6]])));
-    const { picks, problem } = await pickToday(context(), withKey());
+    const { picks, problem } = await askStylist(context(), withKey());
     expect(picks[0]).toMatchObject({ by: 'ai', title: 'Look 1', itemIds: ['tee', 'jeans', 'shoes'] });
     expect(problem).toBeUndefined();
   });
@@ -158,17 +152,15 @@ describe('pickToday', () => {
     ['the free limit is used up', async () => ({ ok: false, status: 429, text: async () => '' }), 'limit'],
     ['the answer is no use', async () => gemini('sorry!'), 'failed'],
     ['she is offline', async () => Promise.reject(new Error('offline')), 'failed'],
-  ])('falls back to the app when %s', async (_, fetch, expected) => {
+  ])('says why there is no answer when %s', async (_, fetch, expected) => {
     vi.stubGlobal('fetch', fetch);
-    const { picks, problem } = await pickToday(context(), withKey());
-    expect(picks[0].by).toBe('app');
-    expect(problem).toBe(expected);
+    expect(await askStylist(context(), withKey())).toEqual({ picks: [], problem: expected });
   });
 
   it('stops waiting for an AI that hangs', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', () => new Promise(() => {}));
-    const result = pickToday(context(), withKey());
+    const result = askStylist(context(), withKey());
     await vi.advanceTimersByTimeAsync(46_000);
     expect((await result).problem).toBe('failed');
   });
@@ -211,23 +203,23 @@ describe('the second check', () => {
 
   it('shows only what passed', async () => {
     inTurn([answer(looks, other)], [verdicts(false, true)]);
-    const { picks, problem } = await pickToday(context(), withKey());
+    const { picks, problem } = await askStylist(context(), withKey());
     expect(picks.map((p) => p.itemIds[0])).toEqual(['tank']);
     expect(problem).toBeUndefined();
   });
 
-  it('asks once more with the reasons when nothing passed, then lets the app pick', async () => {
+  it('asks once more with the reasons when nothing passed, then gives up', async () => {
     const prompts = inTurn([answer(looks), answer(other)], [verdicts(false), verdicts(false)]);
-    const { picks, problem } = await pickToday(context(), withKey());
+    const { picks, problem } = await askStylist(context(), withKey());
     expect(prompts).toHaveLength(4);
     expect(prompts[2]).toContain('Breaks a rule');
-    expect(picks[0].by).toBe('app');
+    expect(picks).toEqual([]);
     expect(problem).toBe('rejected');
   });
 
   it('shows the outfits as they are when the check gets no answer', async () => {
     inTurn([answer(looks)], ['sorry!']);
-    expect((await pickToday(context(), withKey())).picks[0]).toMatchObject({ by: 'ai', notes: { tee: 'Tuck it' } });
+    expect((await askStylist(context(), withKey())).picks[0]).toMatchObject({ by: 'ai', notes: { tee: 'Tuck it' } });
   });
 });
 

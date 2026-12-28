@@ -97,6 +97,7 @@ export function suitsDay(item: WardrobeItem, day: DayWeather, plan?: Occasion | 
   // What its photo showed catches what its name doesn't say, like a linen pair called "Easy Pant".
   const band = tempBand(day);
   const clothes = item.category !== 'shoes' && item.category !== 'accessories';
+  if (item.category === 'shoes' && isRainy(day) && /\b(suede|canvas|satin)\b/.test(item.details?.fabric ?? '')) return false;
   if (clothes && item.details?.warmth === 5 && (band === 'warm' || band === 'hot')) return false;
   if ((item.category === 'bottoms' || item.category === 'dresses') && item.details?.warmth === 1 && (band === 'cold' || band === 'freezing')) return false;
   const bra = item.subcategory === 'Sports Bra' || /\b(sports? bra|bralette)\b/i.test(item.name);

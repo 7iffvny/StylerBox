@@ -7,6 +7,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- StylerBox's own stylist. Today now picks on the device: instant, free, offline and with no daily limit.
+  It scores the whole closet on color, shape, dressiness, weather and a taste model that learns from what
+  you save, wear, skip and pass over, rests tops for two weeks, and follows common typed rules itself.
+  Gemini is now a second opinion, asked only when you tap "Ask Gemini instead".
 - A smarter stylist on Today. With a yes from whoever owns the closet, Gemini looks at each clothing
   photo once and notes its fit, length, fabric, warmth and how dressy it is; the notes are saved on
   the piece, sync with it and show on its page. Today asks the smartest free Gemini models first and

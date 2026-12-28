@@ -5,7 +5,7 @@ import { OutfitsView } from './OutfitsView';
 import { loadSettings } from '../lib/db';
 import { loadStyleRules } from '../lib/styleRules';
 import { makeItem } from '../test/factories';
-import type { DiaryEntry, Outfit, StyleFeedback } from '../types';
+import type { AppSettings, DiaryEntry, Outfit, StyleFeedback } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,6 +17,9 @@ const items = [
 ];
 
 let stylistMayLook: boolean | null = null;
+/** An AI key, for the tests about asking it. */
+let key: Partial<AppSettings> = {};
+let worn: DiaryEntry[] = [];
 
 /** Keeps saves, skips and worn outfits the way App does. */
 function Screen() {
@@ -29,10 +32,13 @@ function Screen() {
     items,
     outfits,
     styleFeedback,
-    settings: loadSettings(),
+    settings: { ...loadSettings(), ...key },
     inspiration: [],
     diary,
-    onLogWear: async (e: DiaryEntry) => setDiary((prev) => [...prev, e]),
+    onLogWear: async (e: DiaryEntry) => {
+      worn.push(e);
+      setDiary((prev) => [...prev, e]);
+    },
     onSaveInspiration: nothing,
     onDeleteInspiration: nothing,
     onResetLearning: nothing,
@@ -61,6 +67,8 @@ const open = () => act(async () => root.render(createElement(Screen)));
 const wearing = () => [...host.querySelectorAll('.today-piece strong')].map((s) => s.textContent);
 
 beforeEach(async () => {
+  key = {};
+  worn = [];
   localStorage.clear();
   vi.stubGlobal('fetch', async () => Promise.reject(new Error('offline')));
   host = document.createElement('div');
@@ -110,6 +118,31 @@ describe('Today', () => {
     await tap(button('Wear this'));
     expect(host.textContent).toContain('Wearing today');
     expect(button('Wear this')).toBeUndefined();
+    expect(wearing()).toEqual(before);
+  });
+
+  it('remembers what she passed over before the one she wore', async () => {
+    const first = JSON.parse(localStorage.getItem('stylerbox_today_v1')!).picks[0].itemIds as string[];
+    await tap(button('Something else'));
+    await tap(button('Wear this'));
+    expect(worn[0].passedOver).toEqual([[...first].sort().join('|')]);
+  });
+
+  it('only asks the AI when she taps, and keeps its own outfit when the AI has none', async () => {
+    const asked = vi.fn(async () => Promise.reject(new Error('offline')));
+    vi.stubGlobal('fetch', asked);
+    key = { aiProvider: 'gemini', geminiApiKey: 'test-key-not-real' };
+    localStorage.clear();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open();
+    const before = wearing();
+    expect(before.length).toBeGreaterThan(2);
+    expect(asked).not.toHaveBeenCalled();
+    await tap(button('Ask Gemini instead'));
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(asked).toHaveBeenCalled();
+    expect(host.textContent).toContain("Gemini didn't answer");
     expect(wearing()).toEqual(before);
   });
 
