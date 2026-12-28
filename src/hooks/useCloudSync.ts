@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onDataChange } from '../lib/dataEvents';
+import type { SyncKind } from '../lib/syncPlan';
 import { MassDeleteError, runSync, type CloudDeletes, type SyncResult } from '../lib/cloudSync';
 import { currentAccount, leaveAccount } from '../lib/account';
 import {
@@ -48,6 +49,16 @@ export interface CloudSync {
   signInPassword(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
   syncNow(): Promise<SyncResult | null>;
+}
+
+/** What each kind added later is called, for when a cloud project's table is too old to take it. */
+const REFUSED_NAMES: Partial<Record<SyncKind, string>> = { trips: 'trips', importFixes: 'import fixes', styleRules: 'your style rules' };
+
+function refusedMessage(kinds: SyncKind[]): string {
+  const names = kinds.map((k) => REFUSED_NAMES[k] ?? k).join(' and ');
+  return accountsRequired()
+    ? `Everything synced except ${names}, which are only on this device for now.`
+    : `Everything synced except ${names}. To sync them too, run supabase/schema.sql again in the Supabase SQL Editor (it's safe to run again).`;
 }
 
 /**
@@ -140,11 +151,7 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
         setMassDelete(undefined);
         patchState({
           lastSyncAt: new Date().toISOString(),
-          lastError: result.refusedKinds?.includes('trips')
-            ? accountsRequired()
-              ? 'Everything synced except trips, which are only on this device for now.'
-              : "Everything synced except trips. To sync trips too, run supabase/schema.sql again in the Supabase SQL Editor (it's safe to run again)."
-            : undefined,
+          lastError: result.refusedKinds?.length ? refusedMessage(result.refusedKinds) : undefined,
         });
         if (result.pulled > 0 || result.deletedHere > 0) await showArrived();
         return result;

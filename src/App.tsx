@@ -562,6 +562,7 @@ export default function App() {
             onSaveOutfit={handleSaveOutfit}
             onDeleteOutfit={handleDeleteOutfit}
             onWearOutfit={handleWearOutfit}
+            onLogWear={handleLogDiaryEntry}
             onSelectItem={setSelectedItem}
           />
         ) : tab === 'diary' ? (

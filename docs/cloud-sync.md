@@ -27,8 +27,8 @@ To have everyone who uses the site sign in and sync to one project, see
 
 1. In the project, open **SQL Editor → New query**.
 2. Paste everything from [`supabase/schema.sql`](../supabase/schema.sql) and press **Run**.
-   It's safe to run again later. If you set sync up before trips or import fixes synced
-   (December 2026), run it once more so the table accepts them; until then everything else
+   It's safe to run again later. If you set sync up before trips, import fixes or style rules
+   synced (December 2026), run it once more so the table accepts them; until then everything else
    still syncs.
 
 ## 3. Add yourself, and lock the door

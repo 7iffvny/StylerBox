@@ -138,3 +138,10 @@ describe('planSync', () => {
     expect(actions.map((a) => `${a.type} ${a.kind}`).sort()).toEqual(['pull diary', 'push outfits']);
   });
 });
+
+describe('modifiedAt', () => {
+  it('reads a date kept as a number, so the newest import fix wins', () => {
+    const at = Date.UTC(2026, 11, 27);
+    expect(modifiedAt({ id: 'f', updatedAt: at })).toBe('2026-12-27T00:00:00.000Z');
+  });
+});

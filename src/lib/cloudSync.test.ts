@@ -22,9 +22,10 @@ import {
   type SyncRemote,
 } from './cloudSync';
 import { onDataChange } from './dataEvents';
-import { recordKey, type Ledger } from './syncPlan';
+import { recordKey, type Ledger, type SyncKind } from './syncPlan';
 import { makeDay, makeItem } from '../test/factories';
 import { loadTrips, removeTrip, upsertTrip } from './trips';
+import { loadStyleRules, saveStyleRules } from './styleRules';
 import type { Outfit, Trip } from '../types';
 
 /** An in-memory cloud that behaves like the Supabase table plus bucket. */
@@ -341,6 +342,24 @@ describe('runSync', () => {
       expect(second.pushed).toBe(1);
       expect(second.refusedKinds).toBeUndefined();
       expect(cloud.rows.has('trips:trip_tokyo')).toBe(true);
+    });
+
+    it('carries her style rules to another device, and an edit there back', async () => {
+      const cloud = fakeCloud();
+      saveStyleRules('No shorts in winter');
+      expect((await runSync(cloud.remote, USER)).pushed).toBe(1);
+      localStorage.clear(); // another device
+      await runSync(cloud.remote, USER);
+      expect(loadStyleRules()).toBe('No shorts in winter');
+    });
+
+    it('leaves alone kinds saved by a newer version of the app', async () => {
+      const cloud = fakeCloud();
+      const row = { kind: 'moods' as SyncKind, id: 'm1', hash: 'h', deleted: false, modifiedAt: '2026-12-01T00:00:00.000Z', photos: {}, data: { id: 'm1' } };
+      cloud.rows.set('moods:m1', row);
+      await saveItem(makeItem());
+      expect((await runSync(cloud.remote, USER)).pushed).toBe(1);
+      expect(cloud.rows.get('moods:m1')).toEqual(row);
     });
 
     it('still fails loudly on other errors', async () => {

@@ -240,6 +240,18 @@ function distinctTitles(list: SuggestedOutfit[]): SuggestedOutfit[] {
   });
 }
 
+/** Every top and bottom she turned down together, as "top id|bottom id", from skipped outfits' keys. */
+export function skippedPairings(skippedKeys: Iterable<string>, items: WardrobeItem[]): Set<string> {
+  const kinds = new Map(items.map((i) => [i.id, i.category]));
+  return new Set(
+    [...skippedKeys].flatMap((key) => {
+      const ids = key.split('|');
+      const of = (category: string) => ids.filter((id) => kinds.get(id) === category);
+      return of('tops').flatMap((t) => of('bottoms').map((b) => `${t}|${b}`));
+    })
+  );
+}
+
 export function generateOutfitSuggestions(
   items: WardrobeItem[],
   options: {
@@ -269,13 +281,11 @@ export function generateOutfitSuggestions(
   const influence = Math.max(profile ? tasteInfluence(profile) : 0, tasteModel ? 0.2 + 0.35 * tasteModel.confidence : 0);
   const skipped = new Set(profile?.skippedKeys ?? []);
 
-  const filterItem = (item: WardrobeItem) => {
-    if (occasion !== 'all' && !item.occasions.includes(occasion)) return false;
-    if (season !== 'all' && !item.seasons.includes(season)) return false;
-    return true;
-  };
-
-  let pool = items.filter(filterItem);
+  const inSeason = items.filter((item) => season === 'all' || item.seasons.includes(season));
+  let pool = inSeason.filter((item) => occasion === 'all' || item.occasions.includes(occasion));
+  // Three tees tagged for weekends and no bottoms make no outfit: then any occasion will do.
+  const dressable = pool.some((i) => i.category === 'dresses') || (pool.some((i) => i.category === 'tops') && pool.some((i) => i.category === 'bottoms'));
+  if (!dressable) pool = inSeason;
   if (pool.length < 3) pool = [...items];
 
   const anchor = anchorItemId ? items.find((i) => i.id === anchorItemId) : undefined;
@@ -385,14 +395,7 @@ export function generateOutfitSuggestions(
   const wearable = withAnchor.filter((p) => [...p, ...fixed].every((a, i, all) => all.slice(i + 1).every((b) => !clashes(a, b))));
 
   // A skip is about the pairing, so it doesn't come back in other shoes while there are others.
-  const kinds = new Map(items.map((i) => [i.id, i.category]));
-  const skippedPairs = new Set(
-    [...skipped].flatMap((key) => {
-      const ids = key.split('|');
-      const of = (category: string) => ids.filter((id) => kinds.get(id) === category);
-      return of('tops').flatMap((t) => of('bottoms').map((b) => `${t}|${b}`));
-    })
-  );
+  const skippedPairs = skippedPairings(skipped, items);
   const evaluated = (wearable.length ? wearable : withAnchor).map(evaluate);
   const unskipped = evaluated.filter((c) => !skippedPairs.has(c.items.map((i) => i.id).join('|')));
   const candidates = unskipped.length >= 6 ? unskipped : [...unskipped, ...evaluated.filter((c) => !unskipped.includes(c))];

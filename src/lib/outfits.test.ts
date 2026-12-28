@@ -422,3 +422,11 @@ describe('keepIdeas', () => {
     expect(keepIdeas(next, () => shown, [shown[2].key], ids)).toBe(next);
   });
 });
+
+describe('an occasion with no whole outfit', () => {
+  it('uses the rest of the closet instead of giving no ideas', () => {
+    const tees = ['Black', 'White', 'Gray'].map((c) => makeItem({ colors: [c], occasions: ['work'] }));
+    const jeans = makeItem({ category: 'bottoms', subcategory: 'Jeans', colors: ['Blue'], occasions: ['casual'] });
+    expect(generateOutfitSuggestions([...tees, jeans], { occasion: 'work' }).length).toBeGreaterThan(0);
+  });
+});

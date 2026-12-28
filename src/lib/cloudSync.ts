@@ -20,6 +20,7 @@ import {
 import { withDataChangesMuted } from './dataEvents';
 import { loadTrips, removeTrip, upsertTrip } from './trips';
 import { loadImportFixes, removeImportFix, upsertImportFix, type ImportFix } from './importFixes';
+import { loadRuleRecords, putRuleRecord, removeStyleRules } from './styleRules';
 import {
   SYNC_KINDS,
   hashPhotos,
@@ -118,6 +119,12 @@ export const LOCAL_STORES: Record<SyncKind, LocalStore> = {
     remove: async (id) => {
       removeImportFix(id);
     },
+  },
+  // Her rules for the stylist: one localStorage record.
+  styleRules: {
+    getAll: async () => loadRuleRecords() as unknown as SyncRecord[],
+    save: async (r) => putRuleRecord(r),
+    remove: async () => removeStyleRules(),
   },
 };
 
@@ -258,7 +265,9 @@ export async function runSync(
   deletes: CloudDeletes = 'ask'
 ): Promise<SyncResult> {
   const ledger = loadLedger(userId);
-  const [local, remoteMeta] = await Promise.all([readLocal(), remote.listMeta()]);
+  const [local, everything] = await Promise.all([readLocal(), remote.listMeta()]);
+  // A newer version of the app on another device can save kinds this one doesn't know: leave those be.
+  const remoteMeta = everything.filter((m) => SYNC_KINDS.includes(m.kind));
   const remoteMap = new Map(remoteMeta.map((m) => [recordKey(m.kind, m.id), m]));
   let actions = planSync(
     [...local.values()].map((e) => e.meta),

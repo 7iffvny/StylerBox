@@ -157,7 +157,8 @@ function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } {
   return { mimeType: match[1], base64: match[2] };
 }
 
-function extractJsonObject<T>(text: string): T {
+/** The JSON object in a model's answer, with or without text or a code fence around it. */
+export function readJson<T>(text: string): T {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1] : text;
   const start = candidate.indexOf('{');
@@ -176,7 +177,8 @@ export const OPENAI_TIMEOUT_MS = 60_000;
 async function callGemini(
   settings: AppSettings,
   prompt: string,
-  images: string[]
+  images: string[],
+  temperature: number
 ): Promise<string> {
   const parts: Array<Record<string, unknown>> = [{ text: prompt }];
   for (const dataUrl of images) {
@@ -186,7 +188,7 @@ async function callGemini(
   return geminiGenerate(settings, {
     contents: [{ parts }],
     generationConfig: {
-      temperature: 0.2,
+      temperature,
       responseMimeType: 'application/json',
     },
   });
@@ -250,7 +252,8 @@ export async function geminiGenerate(
 async function callOpenAI(
   settings: AppSettings,
   prompt: string,
-  images: string[]
+  images: string[],
+  temperature: number
 ): Promise<string> {
   const content: Array<Record<string, unknown>> = [{ type: 'text', text: prompt }];
   for (const dataUrl of images) {
@@ -270,7 +273,7 @@ async function callOpenAI(
     },
     body: JSON.stringify({
       model: settings.openaiModel || 'gpt-4o-mini',
-      temperature: 0.2,
+      temperature,
       response_format: { type: 'json_object' },
         messages: [{ role: 'user', content }],
       }),
@@ -298,15 +301,22 @@ async function callOpenAI(
 async function callVisionAI(
   settings: AppSettings,
   prompt: string,
-  images: string[]
+  images: string[],
+  /** Low for reading what's there; higher when the answer should vary. */
+  temperature = 0.2
 ): Promise<string> {
   if (settings.aiProvider === 'gemini') {
-    return callGemini(settings, prompt, images);
+    return callGemini(settings, prompt, images, temperature);
   }
   if (settings.aiProvider === 'openai') {
-    return callOpenAI(settings, prompt, images);
+    return callOpenAI(settings, prompt, images, temperature);
   }
   throw new Error('No AI provider configured.');
+}
+
+/** A question in words only, with no photos sent. */
+export function askAI(settings: AppSettings, prompt: string, temperature?: number): Promise<string> {
+  return callVisionAI(settings, prompt, [], temperature);
 }
 
 export async function analyzeGarmentWithAI(
@@ -335,7 +345,7 @@ Return ONLY a JSON object with these fields:
 }`;
 
   const raw = await callVisionAI(settings, prompt, [imageDataUrl]);
-  const parsed = extractJsonObject<Record<string, unknown>>(raw);
+  const parsed = readJson<Record<string, unknown>>(raw);
 
   const category = VALID_CATEGORIES.includes(parsed.category as Category)
     ? (parsed.category as Category)
@@ -423,7 +433,7 @@ Return ONLY a JSON object:
 }`;
 
   const raw = await callVisionAI(settings, prompt, images);
-  const parsed = extractJsonObject<{
+  const parsed = readJson<{
     verdict?: string;
     confidence?: number;
     headline?: string;
@@ -519,7 +529,7 @@ Return ONLY a JSON object:
   "keyPieces": ["2 to 5 garment types in the look, like blazer, baggy jeans, loafers, mini skirt"]
 }`;
   const raw = await callVisionAI(settings, prompt, [imageDataUrl]);
-  const parsed = extractJsonObject<Record<string, unknown>>(raw);
+  const parsed = readJson<Record<string, unknown>>(raw);
   return {
     colors: appColors(parsed.colors, 4),
     patterns: Array.isArray(parsed.patterns)
@@ -551,7 +561,7 @@ Only talk about the pieces listed. Do not suggest adding, swapping or buying any
 Each tip under 14 words, plain and casual, no emojis.
 Return ONLY a JSON object: { "tips": ["tip 1", "tip 2"] }`;
   const raw = await callVisionAI(settings, prompt, []);
-  const parsed = extractJsonObject<{ tips?: unknown }>(raw);
+  const parsed = readJson<{ tips?: unknown }>(raw);
   const tips = Array.isArray(parsed.tips)
     ? parsed.tips
         .map((t) => String(t).trim())
@@ -587,7 +597,7 @@ Text:
 ${orderText.slice(0, 6000)}
 """`;
   const raw = await callVisionAI(settings, prompt, []);
-  const parsed = extractJsonObject<{ pieces?: unknown }>(raw);
+  const parsed = readJson<{ pieces?: unknown }>(raw);
   return Array.isArray(parsed.pieces) ? parsed.pieces : [];
 }
 
@@ -618,5 +628,5 @@ Lines:
 """
 ${pieceText.slice(0, 2000)}
 """`;
-  return extractJsonObject<unknown>(await callVisionAI(settings, prompt, []));
+  return readJson<unknown>(await callVisionAI(settings, prompt, []));
 }

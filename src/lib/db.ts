@@ -10,6 +10,7 @@ import type {
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { importTrips, loadTrips } from './trips';
 import { importImportFixes, loadImportFixes, type ImportFix } from './importFixes';
+import { loadRuleRecords, putRuleRecord, type StyleRules } from './styleRules';
 import { emitDataChange } from './dataEvents';
 import { closetDbName } from './account';
 
@@ -249,6 +250,8 @@ export interface BackupPayload {
   trips?: Trip[];
   /** Fixes made on the import screen, remembered per store. */
   importFixes?: ImportFix[];
+  /** Her rules for the stylist (one record at most). */
+  styleRules?: StyleRules[];
 }
 
 export async function exportBackup(): Promise<BackupPayload> {
@@ -269,6 +272,7 @@ export async function exportBackup(): Promise<BackupPayload> {
     styleFeedback,
     trips: loadTrips(),
     importFixes: loadImportFixes(),
+    styleRules: loadRuleRecords(),
   };
 }
 
@@ -317,6 +321,7 @@ export async function importBackup(payload: BackupPayload): Promise<{
   }
   if (Array.isArray(payload.trips)) importTrips(payload.trips);
   if (Array.isArray(payload.importFixes)) importImportFixes(payload.importFixes);
+  if (Array.isArray(payload.styleRules)) payload.styleRules.forEach(putRuleRecord);
   return {
     itemsCount: payload.items.length,
     outfitsCount: outfits.length,

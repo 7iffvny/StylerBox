@@ -3,8 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OutfitsView } from './OutfitsView';
 import { loadSettings } from '../lib/db';
+import { loadStyleRules } from '../lib/styleRules';
 import { makeItem } from '../test/factories';
-import type { Outfit, StyleFeedback } from '../types';
+import type { DiaryEntry, Outfit, StyleFeedback } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,10 +16,11 @@ const items = [
   ...['White', 'Black', 'Blue'].map((c) => makeItem({ name: `${c} Sneakers`, category: 'shoes', subcategory: 'Sneakers', colors: [c] })),
 ];
 
-/** Keeps saves and skips the way App does. */
+/** Keeps saves, skips and worn outfits the way App does. */
 function Screen() {
   const [outfits, setOutfits] = useState<Outfit[]>([]);
   const [styleFeedback, setFeedback] = useState<StyleFeedback[]>([]);
+  const [diary, setDiary] = useState<DiaryEntry[]>([]);
   const nothing = async () => {};
   return createElement(OutfitsView, {
     items,
@@ -26,7 +28,8 @@ function Screen() {
     styleFeedback,
     settings: loadSettings(),
     inspiration: [],
-    diary: [],
+    diary,
+    onLogWear: async (e: DiaryEntry) => setDiary((prev) => [...prev, e]),
     onSaveInspiration: nothing,
     onDeleteInspiration: nothing,
     onResetLearning: nothing,
@@ -45,6 +48,9 @@ let host: HTMLDivElement;
 const cards = () => [...host.querySelectorAll<HTMLElement>('.outfit-card')];
 const names = () => cards().map((c) => c.querySelector('h3')!.textContent);
 const tap = (el: Element) => act(async () => (el as HTMLElement).click());
+const button = (text: string | RegExp) => [...host.querySelectorAll('button')].find((b) => b.textContent!.trim().match(text))!;
+const open = () => act(async () => root.render(createElement(Screen)));
+const wearing = () => [...host.querySelectorAll('.today-piece strong')].map((s) => s.textContent);
 
 beforeEach(async () => {
   localStorage.clear();
@@ -52,7 +58,7 @@ beforeEach(async () => {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root.render(createElement(Screen)));
+  await open();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -60,7 +66,72 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const planFor = (id: string) =>
+  act(async () => {
+    const plan = host.querySelector<HTMLSelectElement>('[aria-label="What\'s today?"]')!;
+    plan.value = id;
+    plan.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+describe('Today', () => {
+  it('opens first, with one whole outfit', () => {
+    expect(button('Today').className).toBe('active');
+    expect(cards()).toHaveLength(0);
+    expect(wearing().slice(0, 3)).toEqual([expect.stringMatching(/Tee$/), expect.stringMatching(/Pants$/), expect.stringMatching(/Sneakers$/)]);
+  });
+
+  it('shows the same outfit, and what kind of day it is, when she comes back', async () => {
+    await planFor('work');
+    const before = wearing();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open();
+    expect(wearing()).toEqual(before);
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="What\'s today?"]')!.value).toBe('work');
+  });
+
+  it('gives a different top and bottoms for Something else', async () => {
+    const before = wearing();
+    await tap(button('Something else'));
+    expect(wearing()[0]).not.toBe(before[0]);
+    expect(wearing()[1]).not.toBe(before[1]);
+  });
+
+  it('logs the outfit once she wears it, and keeps showing it', async () => {
+    const before = wearing();
+    await tap(button('Wear this'));
+    expect(host.textContent).toContain('Wearing today');
+    expect(button('Wear this')).toBeUndefined();
+    expect(wearing()).toEqual(before);
+  });
+
+  it('picks again when she has dressed for the day and is now going out', async () => {
+    await tap(button('Wear this'));
+    await planFor('evening');
+    expect(JSON.parse(localStorage.getItem('stylerbox_today_v1')!).plan).toBe('evening');
+  });
+
+  it('keeps the rules she writes', async () => {
+    await tap(button('Add rules'));
+    const box = host.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'No shorts in winter');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tap(button(/^Save($| and)/));
+    expect(host.querySelector('.today-rules')!.textContent).toBe('No shorts in winter');
+    expect(loadStyleRules()).toBe('No shorts in winter');
+  });
+
+  it('has the six ideas one tap away', async () => {
+    await tap(button('See six more ideas'));
+    expect(cards()).toHaveLength(6);
+  });
+});
+
 describe('Ideas', () => {
+  beforeEach(() => tap(button('Ideas')));
+
   it('stay where they are when one is saved, which then says Saved', async () => {
     const before = names();
     expect(before).toHaveLength(6);
