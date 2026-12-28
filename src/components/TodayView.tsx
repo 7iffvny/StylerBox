@@ -4,8 +4,9 @@ import type { AppSettings, DiaryEntry, Occasion, StyleFeedback, WardrobeItem } f
 import { isAIConfigured } from '../lib/ai';
 import { generateId, toLocalDateKey } from '../lib/db';
 import { feedbackFromOutfit, outfitKey } from '../lib/styleProfile';
+import { unreadRules } from '../lib/ruleReader';
 import { loadStyleRules, MAX_RULES, saveStyleRules } from '../lib/styleRules';
-import { DAY_PLANS, pickToday, type OutfitPick, type StylistContext } from '../lib/stylist';
+import { appPicks, askStylist, DAY_PLANS, type OutfitPick, type StylistContext } from '../lib/stylist';
 import type { PieceDetailsState } from '../hooks/usePieceDetails';
 import { todaysPlan, useTodayPick } from '../hooks/useTodayPick';
 
@@ -28,9 +29,9 @@ interface TodayViewProps {
 }
 
 const PROBLEMS = {
-  limit: "The AI's free limit is used up for now, so StylerBox picked this one itself.",
-  failed: "The AI stylist didn't answer, so StylerBox picked this one itself.",
-  rejected: "None of the AI's outfits passed its second check, so StylerBox picked this one itself.",
+  limit: "'s free limit is used up for now, so this is still StylerBox's own pick.",
+  failed: " didn't answer, so this is still StylerBox's own pick.",
+  rejected: " had nothing that passed its second check, so this is still StylerBox's own pick.",
 };
 
 /** One full outfit for today, with how to wear each piece. */
@@ -42,31 +43,42 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
   const rules = loadStyleRules();
   const [draft, setDraft] = useState<string | null>(null);
   const [logging, setLogging] = useState(false);
-  // Offered once it has looked at her photos: today's pick was made without them.
+  // Offered once Gemini has looked at her photos: today's pick was made without them.
   const [repicked, setRepicked] = useState(false);
   const aiOn = isAIConfigured(settings);
+  const aiName = settings.aiProvider === 'openai' ? 'OpenAI' : 'Gemini';
+  const [asking, setAsking] = useState(false);
+  const unread = unreadRules(rules);
+  const taught = context.tasteModel ? context.tasteModel.counts.saved + context.tasteModel.counts.skipped + context.tasteModel.counts.worn : 0;
 
   const wornToday = useMemo(
     () => new Set(diary.filter((d) => d.date === date).map((d) => outfitKey(d.itemIds.map((id) => ({ id }))))),
     [diary, date]
   );
-  const { pick, worn, busy, problem, another, again } = useTodayPick({
+  const { pick, worn, busy, problem, another, again, second, passed } = useTodayPick({
     ready: weatherKnown && items.length > 0,
     date,
     plan,
     place,
-    withAI: aiOn,
     items,
     isWorn: (p) => wornToday.has(outfitKey(p.itemIds.map((id) => ({ id })))),
     // The rules are read when it asks, so saving them and picking again uses the new ones.
-    ask: (shown) => pickToday({ ...context, date, plan, rules: loadStyleRules() }, settings, shown),
+    ask: async (shown) => ({ picks: appPicks({ ...context, date, plan, rules: loadStyleRules() }, shown) }),
+    askAI: async (shown) => {
+      setAsking(true);
+      try {
+        return await askStylist({ ...context, date, plan, rules: loadStyleRules() }, settings, shown);
+      } finally {
+        setAsking(false);
+      }
+    },
   });
 
   const pieces = pick ? pick.itemIds.map((id) => items.find((i) => i.id === id)).filter((i): i is WardrobeItem => Boolean(i)) : [];
   const wear = async (p: OutfitPick) => {
     setLogging(true);
     try {
-      await onLogWear({ id: generateId('diary'), date, itemIds: p.itemIds, outfitName: p.title, occasion: plan, createdAt: new Date().toISOString() }, true);
+      await onLogWear({ id: generateId('diary'), date, itemIds: p.itemIds, outfitName: p.title, occasion: plan, ...(passed.length && { passedOver: passed.slice(-8) }), createdAt: new Date().toISOString() }, true);
     } finally {
       setLogging(false);
     }
@@ -74,7 +86,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
   const saveRules = () => {
     saveStyleRules(draft ?? '');
     setDraft(null);
-    if (aiOn && !worn) again();
+    if (!worn) again();
   };
 
   return (
@@ -144,7 +156,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
           </>
         ) : busy || !weatherKnown ? (
           <div className="today-empty muted text-sm">
-            <Loader2 size={20} className="spin" /> Picking your outfit…{aiOn && ' This can take up to a minute.'}
+            <Loader2 size={20} className="spin" /> Picking your outfit…
           </div>
         ) : (
           <div className="today-empty muted text-sm">
@@ -158,17 +170,19 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
             <span>
               {pick.by === 'ai'
                 ? pick.sawDetails
-                  ? "Picked by your AI stylist from your pieces' names, colors and what it noted from their photos."
-                  : "Picked by your AI stylist from your pieces' names and colors. No photos are sent."
+                  ? `Picked by ${aiName} from your pieces' names, colors and what it noted from their photos.`
+                  : `Picked by ${aiName} from your pieces' names and colors. No photos are sent.`
                 : problem
-                  ? PROBLEMS[problem]
-                  : 'Picked by StylerBox. Add a free Gemini key in Settings and an AI stylist picks, with notes on how to wear each piece.'}
-              {pick.by === 'app' && problem && rules && " It can't follow your rules."}
-              {pick.by === 'app' && problem && !worn && (
+                  ? `${aiName}${PROBLEMS[problem]}`
+                  : taught
+                    ? `Picked by StylerBox on this device. It has learned from ${taught} of your saves, skips and wears.`
+                    : 'Picked by StylerBox on this device. It learns your taste from what you save, wear and skip.'}
+              {asking && ` Asking ${aiName}. This can take up to a minute.`}
+              {aiOn && !worn && !asking && (
                 <>
                   {' '}
-                  <button type="button" className="text-xs today-retry" disabled={busy} onClick={again}>
-                    Ask the AI again
+                  <button type="button" className="text-xs today-retry" disabled={busy} onClick={second}>
+                    {pick.by === 'ai' || problem ? `Ask ${aiName} again` : `Ask ${aiName} instead`}
                   </button>
                 </>
               )}
@@ -254,7 +268,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
             />
             <div className="row">
               <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={saveRules}>
-                Save{aiOn && !worn ? ' and pick again' : ''}
+                Save{worn ? '' : ' and pick again'}
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDraft(null)}>
                 Cancel
@@ -262,7 +276,12 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
             </div>
           </>
         )}
-        {!aiOn && (draft !== null || rules) && <p className="text-xs muted" style={{ margin: 0 }}>Rules are followed by the AI stylist, which needs a free Gemini key in Settings.</p>}
+        {draft === null && unread.length > 0 && (
+          <p className="text-xs muted" style={{ margin: 0 }}>
+            StylerBox can&apos;t follow {unread.length === 1 ? 'this one' : 'these'} by itself: {unread.map((r) => `"${r}"`).join(', ')}.{' '}
+            {aiOn ? `${aiName} can, when you ask it.` : 'Try short ones, like "no shorts in winter".'}
+          </p>
+        )}
       </section>
 
       <button type="button" className="btn btn-secondary" style={{ alignSelf: 'center' }} onClick={onSeeIdeas}>

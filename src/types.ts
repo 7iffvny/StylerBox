@@ -194,6 +194,8 @@ export interface DiaryEntry {
   outfitName?: string;
   occasion?: Occasion;
   notes?: string;
+  /** Outfits Today showed that day before this one was worn, by key. The taste model learns from them. */
+  passedOver?: string[];
   createdAt: string;
 }
 

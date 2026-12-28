@@ -38,6 +38,9 @@ export const COMPLEMENTARY_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['teal', 'rust'],
 ];
 
+/** A colour that isn't a neutral. */
+export const isBold = (colorName: string): boolean => !isNeutral(colorName);
+
 export function colorHarmonyScore(a: WardrobeItem, b: WardrobeItem): number {
   const aColors = a.colors.map((c) => c.trim().toLowerCase());
   const bColors = b.colors.map((c) => c.trim().toLowerCase());
@@ -191,6 +194,9 @@ export function isOpenLayer(item: WardrobeItem): boolean {
   );
 }
 
+/** A shirt with a collar, which bunches up under a hoodie. */
+export const isCollared = (item: WardrobeItem): boolean => COLLARED.test(`${item.subcategory} ${item.name}`);
+
 /** Whether a layer makes sense over these pieces. */
 function layerSuits(layer: WardrobeItem, combo: WardrobeItem[]): boolean {
   const base = combo.find((i) => i.category === 'tops' || i.category === 'dresses');
@@ -198,7 +204,7 @@ function layerSuits(layer: WardrobeItem, combo: WardrobeItem[]): boolean {
   // The same colour twice reads as one shapeless piece.
   if (colorFamily(layer.colors[0] ?? '') === colorFamily(base.colors[0] ?? '')) return false;
   if (isOpenLayer(layer)) {
-    return !['Hoodie', 'Sweater'].includes(base.subcategory) && !COLLARED.test(`${base.subcategory} ${base.name}`);
+    return !['Hoodie', 'Sweater'].includes(base.subcategory) && !isCollared(base);
   }
   return base.subcategory !== 'Sports Bra' && !combo.some((i) => i.subcategory === 'Shorts');
 }

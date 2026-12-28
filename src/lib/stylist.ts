@@ -1,31 +1,32 @@
-// The stylist behind Today: one full outfit for the day, picked from her closet. With an AI key
-// it asks the model for three at once, so "Something else" is instant and spends no extra free
-// calls. It sends only the pieces' names, types, colors and saved details (pieceDetails.ts), never
+// The stylist behind Today: one full outfit for the day, picked from her closet. StylerBox picks
+// it itself, on the device (ownStylist.ts). The rest of this file is the second opinion she can
+// ask Gemini or OpenAI for: it asks for a few outfits at once, so "Something else" is instant and
+// spends no extra free calls. It sends only the pieces' names, types, colors and saved details (pieceDetails.ts), never
 // photos. With Gemini the smartest free models are asked first, and a second question checks the
-// outfits before she sees them. The code checks them too: her own pieces, whole, warm enough. With
-// no key, or when the free limit is used up, the on-device outfit maker picks instead.
+// outfits before she sees them. The code checks them too: her own pieces, whole, warm enough.
 import type { AppSettings, Category, DayWeather, DiaryEntry, Occasion, Outfit, Season, StyleFeedback, WardrobeItem } from '../types';
 import { AILimitError, askAI, geminiFirstAnswer, isAIConfigured, readJson } from './ai';
 import { STYLIST_MODELS } from './constants';
-import { describeDetails } from './pieceDetails';
-import { buildTitle, describeOutfit, generateOutfitSuggestions, isOpenLayer, pieceLabel, skippedPairings } from './outfits';
+import { ownPicks } from './ownStylist';
+import { describeDetails, isCropped } from './pieceDetails';
+import { buildTitle, describeOutfit, isOpenLayer, pieceLabel, skippedPairings } from './outfits';
 import { outfitKey, type StyleProfile } from './styleProfile';
 import type { TasteModel } from './tasteModel';
 import { addDays, formatTemp, weatherLabel, type TempUnit } from './weather';
-import { generateWeatherOutfits, isLightJacket, isRainy, isSnowy, isWarmTop, needsLayer, suitsDay, tempBand, warmEnough } from './weatherStyle';
+import { isLightJacket, isRainy, isSnowy, isWarmTop, needsLayer, suitsDay, tempBand, warmEnough } from './weatherStyle';
 
 export interface OutfitPick {
   itemIds: string[];
   title: string;
   why: string;
-  /** How to wear each piece, by item id. The on-device picks have few of these. */
+  /** How to wear each piece, by item id. Only where there's something real to say. */
   notes: Record<string, string>;
   by: 'ai' | 'app';
   /** Whether the stylist had details from the photos to go on when it picked this. */
   sawDetails?: boolean;
 }
 
-/** Why the on-device outfit maker picked although an AI key is set. */
+/** Why asking the AI brought nothing. */
 export type StylistProblem = 'limit' | 'failed' | 'rejected';
 
 export interface StylistContext {
@@ -152,10 +153,9 @@ const clean = (value: unknown, max: number): string => {
 function badNote(item: WardrobeItem, note: string, day: DayWeather | null): boolean {
   const raw = day && (isRainy(day) || ['cold', 'freezing'].includes(tempBand(day)));
   if (raw && (item.category === 'outerwear' || isOpenLayer(item)) && /\b(open|unzip(ped)?|unbutton(ed)?)\b/i.test(note) && !/\b(don'?t|no|not|never)\b/i.test(note)) return true;
-  const short = item.details?.length ? item.details.length === 'cropped' : /\b(crop(ped)?|boxy)\b/i.test(`${item.name} ${item.subcategory}`);
   const looks = `${item.name} ${item.details?.looks ?? ''}`;
   if (/\bzip/i.test(note) && /\bbutton/i.test(looks) && !/\bzip/i.test(looks)) return true;
-  const odd = item.category === 'bottoms' ? !/\b(hems?|cuffs?|ankles?|socks?|boots?|shoes?|sneakers?|high[- ]tops?)\b/i.test(note) : item.category === 'tops' && short;
+  const odd = item.category === 'bottoms' ? !/\b(hems?|cuffs?|ankles?|socks?|boots?|shoes?|sneakers?|high[- ]tops?)\b/i.test(note) : item.category === 'tops' && isCropped(item);
   return odd && /\btuck/i.test(note) && !/\b(don'?t|no|not|never|without)\b/i.test(note);
 }
 
@@ -222,27 +222,11 @@ export function readPicks(
   return out;
 }
 
-/** The on-device outfit maker's picks, for when there's no AI key or it can't answer. */
+/** StylerBox's own picks, made on the device. Goes round again when a small closet has nothing new. */
 export function appPicks(ctx: StylistContext, shown: readonly string[] = []): OutfitPick[] {
   const pool = todaysPool(ctx);
-  for (const seedOffset of [shown.length, shown.length + 1, shown.length + 2]) {
-    const options = { occasion: ctx.plan, seedOffset, profile: ctx.profile, tasteModel: ctx.tasteModel, likeness: ctx.likeness };
-    const ideas: Array<{ items: WardrobeItem[]; title: string; note: string; weatherNote?: string }> = ctx.day
-      ? generateWeatherOutfits(pool, ctx.day, options)
-      : generateOutfitSuggestions(pool, options);
-    const picks = ideas
-      .filter((s) => !shown.includes(outfitKey(s.items)))
-      .map((s) => ({
-        itemIds: s.items.map((i) => i.id),
-        title: s.title,
-        why: [s.note, s.weatherNote].filter(Boolean).join(' · '),
-        notes: Object.fromEntries(s.items.slice(1).filter(isOpenLayer).map((i) => [i.id, 'Wear it open as a layer'])),
-        by: 'app' as const,
-      }));
-    if (picks.length) return picks;
-  }
-  // A small closet runs out of new ones: go round again.
-  return shown.length ? appPicks(ctx) : [];
+  const picks = ownPicks(ctx, pool, shown);
+  return picks.length || !shown.length ? picks : ownPicks(ctx, pool);
 }
 
 function withinWait<T>(answer: Promise<T>, ms: number): Promise<T> {
@@ -313,13 +297,13 @@ async function secondCheck(ctx: StylistContext, settings: AppSettings, picks: Ou
   }
 }
 
-/** Outfits for today, best first: the AI stylist's when it can answer, else the app's own. */
-export async function pickToday(
+/** Asks the AI for a second opinion. `picks` is empty when it had none, with the reason in `problem`. */
+export async function askStylist(
   ctx: StylistContext,
   settings: AppSettings,
   shown: readonly string[] = []
 ): Promise<{ picks: OutfitPick[]; problem?: StylistProblem }> {
-  if (!isAIConfigured(settings) || !dressable(ctx.items)) return { picks: appPicks(ctx, shown) };
+  if (!isAIConfigured(settings) || !dressable(ctx.items)) return { picks: [], problem: 'failed' };
   const pool = todaysPool(ctx);
   const ask = async (problems: string[]) => {
     const answer = await askSmart(settings, stylistPrompt(ctx, pool, shown, problems), 0.8, PICK_WAIT);
@@ -329,9 +313,8 @@ export async function pickToday(
     let { picks, problems } = await ask([]);
     // Every outfit was sent back: one more try, told what was wrong.
     if (!picks.length && problems.length) ({ picks, problems } = await ask(problems));
-    if (picks.length) return { picks };
-    return { picks: appPicks(ctx, shown), problem: problems.length ? 'rejected' : 'failed' };
+    return picks.length ? { picks } : { picks, problem: problems.length ? 'rejected' : 'failed' };
   } catch (err) {
-    return { picks: appPicks(ctx, shown), problem: err instanceof AILimitError ? 'limit' : 'failed' };
+    return { picks: [], problem: err instanceof AILimitError ? 'limit' : 'failed' };
   }
 }
