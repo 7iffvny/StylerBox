@@ -242,6 +242,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Swapping a piece on Today no longer moves the buttons under it, and "zip it up" tips are gone.
 - Today gives each kind of day its own outfit (neat for work, sharper for going out, easy for a weekend),
   and going back to one shows the same outfit again. Before, most of them got the same one.
 - Today picks again by itself once Gemini has read the photos. Before, it kept outfits lined up without them.

@@ -7,7 +7,7 @@ import { feedbackFromOutfit, outfitKey } from '../lib/styleProfile';
 import { unreadRules } from '../lib/ruleReader';
 import { loadStyleRules, MAX_RULES, saveStyleRules } from '../lib/styleRules';
 import { canLeaveOut, swapsFor } from '../lib/ownStylist';
-import { appPicks, askStylist, DAY_PLANS, leaveOut, leaveOutLike, swapPiece, todaysPool, type OutfitPick, type StylistContext } from '../lib/stylist';
+import { appPicks, askStylist, DAY_PLANS, isLayerTip, leaveOut, leaveOutLike, swapPiece, todaysPool, type OutfitPick, type StylistContext } from '../lib/stylist';
 import type { PieceDetailsState } from '../hooks/usePieceDetails';
 import { todaysPlan, useTodayPick } from '../hooks/useTodayPick';
 
@@ -123,8 +123,8 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
                   <button type="button" className="today-piece-open" onClick={() => onSelectItem(it)}>
                     <img src={it.thumbnailDataUrl || it.imageDataUrl} alt="" />
                     <span className="today-piece-words">
-                      <strong className="text-sm">{it.name}</strong>
-                      {pick.notes[it.id] && <span className="text-sm secondary">{pick.notes[it.id]}</span>}
+                      <strong className="text-sm" title={it.name}>{it.name}</strong>
+                      {pick.notes[it.id] && !isLayerTip(it, pick.notes[it.id]) && <span className="text-sm secondary">{pick.notes[it.id]}</span>}
                     </span>
                   </button>
                   {!worn && swapsFor(dayContext(), pool, pieces, it).length > 0 && (

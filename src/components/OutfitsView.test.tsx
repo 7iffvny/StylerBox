@@ -174,6 +174,7 @@ describe('Today', () => {
     root = createRoot(host);
     await open();
     expect(wearing()).toHaveLength(4);
+    expect(host.textContent).not.toContain('Zip it up');
     expect(host.querySelectorAll('[aria-label^="Leave out"]')).toHaveLength(1);
     await tap(host.querySelector('[aria-label="Leave out First Full-Zip Hoodie"]')!);
     expect(wearing()).toHaveLength(3);

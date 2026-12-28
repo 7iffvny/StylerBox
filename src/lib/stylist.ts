@@ -179,7 +179,7 @@ A piece that can be worn open as a layer (a zip hoodie, a cardigan) always goes 
 Balance the shapes: wide or baggy bottoms want a fitted, cropped or tucked top. A cropped or boxy top is already short, so it stays untucked. Keep to two or three colors that clearly belong together, and let the shoes echo a color in the outfit or stay neutral.
 Return ONLY a JSON object:
 { "outfits": [ { "title": "2 to 5 plain words", "why": "one sentence under 20 words on why these pieces work together and suit today's weather", "pieces": [ { "n": closet number, "note": "how to wear this piece in this outfit, or an empty string" } ] } ] }
-A note is something to do with that piece that changes how the outfit looks or feels: half-tuck, cuff the hem over the shoes, roll the sleeves, zip it up against the rain. It must be true for that kind of piece and make sense in this weather, so no rolled sleeves or open jackets in the cold or rain. Never call a piece waterproof or warm unless its name says so. Under 12 words, casual, with no emojis and no closet numbers.
+A note is something to do with that piece that changes how the outfit looks or feels: half-tuck, cuff the hem over the shoes, roll the sleeves. Never say to zip, button, close or open a hoodie or jacket. It must be true for that kind of piece and make sense in this weather, so no rolled sleeves or open jackets in the cold or rain. Never call a piece waterproof or warm unless its name says so. Under 12 words, casual, with no emojis and no closet numbers.
 Most outfits need only two or three notes. Leave the note empty when there is nothing real to say, and never write filler like "keep clean", "pair with sneakers", "wear facing forward" or "wear crossbody".`;
 }
 
@@ -188,12 +188,14 @@ const clean = (value: unknown, max: number): string => {
   return text.length <= max ? text : `${text.slice(0, max).replace(/\s+\S*$/, '')}…`;
 };
 
-/** Advice that can't be right: an open jacket in the cold or rain, zipping up buttons, tucking in pants or a top that's cut short. */
-function badNote(item: WardrobeItem, note: string, day: DayWeather | null): boolean {
-  const raw = day && (isRainy(day) || ['cold', 'freezing'].includes(tempBand(day)));
-  if (raw && (item.category === 'outerwear' || isOpenLayer(item)) && /\b(open|unzip(ped)?|unbutton(ed)?)\b/i.test(note) && !/\b(don'?t|no|not|never)\b/i.test(note)) return true;
-  const looks = `${item.name} ${item.details?.looks ?? ''}`;
-  if (/\bzip/i.test(note) && /\bbutton/i.test(looks) && !/\bzip/i.test(looks)) return true;
+/** A tip to zip up, button up or open a layer. Everyone knows how a hoodie works, so these are never shown. */
+export function isLayerTip(item: WardrobeItem, note: string): boolean {
+  return (item.category === 'outerwear' || isOpenLayer(item)) && /\b(un)?(zip|button|snap)|\b(open|closed?|layer)\b/i.test(note);
+}
+
+/** Advice that says nothing or can't be right: zipping up a hoodie, tucking in pants or a top that's cut short. */
+function badNote(item: WardrobeItem, note: string): boolean {
+  if (isLayerTip(item, note)) return true;
   const odd = item.category === 'bottoms' ? !/\b(hems?|cuffs?|ankles?|socks?|boots?|shoes?|sneakers?|high[- ]tops?)\b/i.test(note) : item.category === 'tops' && isCropped(item);
   return odd && /\btuck/i.test(note) && !/\b(don'?t|no|not|never|without)\b/i.test(note);
 }
@@ -253,7 +255,7 @@ export function readPicks(
       itemIds: items.map((i) => i.id),
       title: clean(o.title, 48) || buildTitle(items),
       why: clean(o.why, 170) || describeOutfit(items),
-      notes: Object.fromEntries(found.filter((f) => f.note && !badNote(f.item, f.note, day)).map((f) => [f.item.id, f.note])),
+      notes: Object.fromEntries(found.filter((f) => f.note && !badNote(f.item, f.note)).map((f) => [f.item.id, f.note])),
       by: 'ai',
       sawDetails: items.some((i) => i.details),
     });

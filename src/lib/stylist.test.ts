@@ -80,10 +80,10 @@ describe('readPicks', () => {
     expect(note('Leave it untucked')).toBe('Leave it untucked');
   });
 
-  it('leaves out a tip to wear the layer open in the cold', () => {
-    const note = (day: ReturnType<typeof makeDay>) => readPicks(answer([[1], [3, 'Wear open as an outer layer'], [4], [6]]), closet, [], [], day)[0].notes.hoodie;
-    expect(note(makeDay({ feelsMax: 3, feelsMin: 0 }))).toBeUndefined();
-    expect(note(makeDay({ feelsMax: 18, feelsMin: 14 }))).toBe('Wear open as an outer layer');
+  it('leaves out tips to zip up or open a layer, whatever the weather', () => {
+    const note = (words: string) => readPicks(answer([[1], [3, words], [4], [6]]), closet, [])[0].notes.hoodie;
+    for (const words of ['Wear open as an outer layer', 'Zip it up against the cold', 'Keep it unzipped']) expect(note(words)).toBeUndefined();
+    expect(note('Push the sleeves up')).toBe('Push the sleeves up');
   });
 
   // Her real closet: "half-tuck" came back on the chinos under a cropped tee.
@@ -233,13 +233,6 @@ describe('details read from the photos', () => {
   it('stop a tucked-in tip for a cropped top whose name does not say so', () => {
     const plain = { ...tee, details: details({ length: 'cropped' }) };
     expect(readPicks(answer([[1, 'Tuck it in'], [2], [3]]), [plain, jeans, shoes], [])[0].notes).toEqual({});
-  });
-
-  it('stop a zip-it-up tip for a jacket with buttons', () => {
-    const note = (looks: string) =>
-      readPicks(answer([[1], [2], [3], [4, 'Zip it up against the rain']]), [tee, jeans, shoes, { ...jacket, details: details({ looks }) }], [])[0].notes[jacket.id];
-    expect(note('button-up, chest pockets')).toBeUndefined();
-    expect(note('full zip')).toBe('Zip it up against the rain');
   });
 
   it('leave thick pants out on a hot day when there are enough lighter ones', () => {

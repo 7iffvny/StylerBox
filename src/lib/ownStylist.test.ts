@@ -36,10 +36,10 @@ describe('ownPicks', () => {
     for (const p of got) expect(p.itemIds[2]).toMatch(/shoes$/);
   });
 
-  it('puts a layer on in the cold, zipped up in the rain, and none in the heat', () => {
+  it('puts a layer on in the cold, with no tip to zip it up, and none in the heat', () => {
     const [wet] = picks(closet, { day: { ...cold, rainChance: 95, precipMm: 9, code: 63 } });
     expect(wet.itemIds).toContain('hoodie');
-    expect(wet.notes.hoodie).toBe('Zip it up against the rain');
+    expect(wet.notes).toEqual({});
     for (const p of picks(closet, { day: hot })) expect(p.itemIds).not.toContain('hoodie');
   });
 

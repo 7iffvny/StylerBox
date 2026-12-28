@@ -2043,6 +2043,10 @@ img {
 }
 .today-head .select-pill { flex-shrink: 0; height: 36px; }
 .today-why { display: flex; flex-direction: column; gap: 4px; padding: 0 18px 14px; }
+/* Phones: the title and the words under it wrap, so they keep their room too. */
+@media (max-width: 679px) {
+  .today-why { min-height: 121px; }
+}
 .today-title { font-size: 28px; line-height: 1.15; margin: 0; }
 .today-pieces {
   display: grid;
@@ -2061,7 +2065,14 @@ img {
   text-align: left;
   line-height: 1.35;
 }
-.today-piece-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+/* Room for two lines of name either way, so swapping in a longer one doesn't move the buttons. */
+.today-piece-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: calc(13px * 1.35 * 2); }
+.today-piece-words strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .today-piece img {
   width: 100%;
   aspect-ratio: 3 / 4;

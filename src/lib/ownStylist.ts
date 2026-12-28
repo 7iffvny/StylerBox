@@ -368,13 +368,8 @@ const lower = (i: WardrobeItem) => pieceLabel(i).toLowerCase();
 function tips(pieces: WardrobeItem[], cold: boolean, rainy: boolean): Record<string, string> {
   const notes: Record<string, string> = {};
   const [base, bottoms] = [baseOf(pieces), byKind(pieces, 'bottoms')[0]];
-  const hoodie = pieces.find((i) => isOpenLayer(i) && i !== base);
-  const jacket = byKind(pieces, 'outerwear')[0];
-  const against = rainy ? 'against the rain' : 'against the cold';
-  const buttons = (i: WardrobeItem) => /\bbutton/i.test(i.details?.looks ?? '');
-  if (jacket && (hoodie || base?.subcategory === 'Hoodie')) notes[jacket.id] = cold || rainy ? `${buttons(jacket) ? 'Button it up' : 'Close it'} over the hoodie` : 'Wear it open over the hoodie';
-  if (hoodie && !jacket) notes[hoodie.id] = cold || rainy ? `${buttons(hoodie) ? 'Button' : 'Zip'} it up ${against}` : 'Wear it open as a layer';
-  const covered = Boolean(hoodie || jacket) && (cold || rainy);
+  const layered = pieces.some((i) => i !== base && (isOpenLayer(i) || i.category === 'outerwear'));
+  const covered = layered && (cold || rainy);
   if (base?.category === 'tops' && bottoms && !covered && !isCropped(base) && ['T-Shirt', 'Tank Top', 'Button-Down', 'Blouse'].includes(base.subcategory) && volumeOf(bottoms) >= 2 && bottoms.subcategory !== 'Shorts' && bottoms.subcategory !== 'Sweatpants') {
     notes[base.id] = volumeOf(base) === 0 ? 'Tuck it in' : 'Half-tuck it to show the waist';
   }
