@@ -81,6 +81,9 @@ function bandOf(ctx: StylistContext): TempBand {
   return month === 12 || month <= 2 ? 'cold' : month >= 6 && month <= 8 ? 'warm' : 'mild';
 }
 
+/** Whether the day needs something over the top. */
+const isLayered = (ctx: StylistContext, band: TempBand) => (ctx.day ? needsLayer(ctx.day) : band === 'cold' || band === 'freezing');
+
 function colorScore(pieces: WardrobeItem[]): number {
   const main = pieces.filter((i) => i.category !== 'accessories');
   let total = 0;
@@ -206,7 +209,7 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
   const score = makeScorer(ctx, rules);
   const band = bandOf(ctx);
   const bitter = band === 'cold' || band === 'freezing';
-  const layered = ctx.day ? needsLayer(ctx.day) : bitter;
+  const layered = isLayered(ctx, band);
 
   // Every top with every pair of bottoms. A zip hoodie is a layer, unless it's all she has.
   const tops = byKind(allowed, 'tops');
@@ -294,7 +297,7 @@ export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: re
       uses.set(repeatKey(i), used(i) + 1);
     });
     const [top, bottoms] = left[found.at].pieces;
-    picks.push(describe(ctx, found.pieces, band, layered));
+    picks.push(describe(ctx, found.pieces));
     // Each outfit has its own top and its own bottoms, while there are enough.
     const others = left.filter((l) => !l.pieces.includes(top) && !(bottoms && l.pieces.includes(bottoms)));
     const rest = others.length ? others : left.filter((_, i) => i !== found.at);
@@ -324,7 +327,15 @@ function tips(pieces: WardrobeItem[], cold: boolean, rainy: boolean): Record<str
 
 const FOR_THE_DAY: Partial<Record<Occasion, string>> = { work: 'neat for work', evening: 'sharp for going out', weekend: 'easy for the weekend' };
 
-function describe(ctx: StylistContext, pieces: WardrobeItem[], band: TempBand, layered: boolean): OutfitPick {
+/** Layers, hats and bags can stay home. The top, bottoms (or dress) and shoes can't. */
+export function canLeaveOut(piece: WardrobeItem, pieces: WardrobeItem[]): boolean {
+  return piece.category === 'accessories' || piece.category === 'outerwear' || (isOpenLayer(piece) && baseOf(pieces) !== piece);
+}
+
+/** The outfit in words: its name, why it works today and how to wear the pieces. */
+export function describe(ctx: StylistContext, pieces: WardrobeItem[]): OutfitPick {
+  const band = bandOf(ctx);
+  const layered = isLayered(ctx, band);
   const [base, bottoms] = [baseOf(pieces), byKind(pieces, 'bottoms')[0]];
   const shoes = byKind(pieces, 'shoes')[0];
   const layers = upperOf(pieces).filter((i) => i !== base);

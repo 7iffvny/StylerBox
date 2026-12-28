@@ -7,7 +7,7 @@
 import type { AppSettings, Category, DayWeather, DiaryEntry, Occasion, Outfit, Season, StyleFeedback, WardrobeItem } from '../types';
 import { AILimitError, askAI, geminiFirstAnswer, isAIConfigured, readJson } from './ai';
 import { STYLIST_MODELS } from './constants';
-import { ownPicks } from './ownStylist';
+import { canLeaveOut, describe, ownPicks } from './ownStylist';
 import { describeDetails, isCropped } from './pieceDetails';
 import { buildTitle, describeOutfit, isOpenLayer, pieceLabel, skippedPairings } from './outfits';
 import { outfitKey, type StyleProfile } from './styleProfile';
@@ -24,6 +24,30 @@ export interface OutfitPick {
   by: 'ai' | 'app';
   /** Whether the stylist had details from the photos to go on when it picked this. */
   sawDetails?: boolean;
+  /** Pieces she took off it for today, so she can put them back. */
+  leftOut?: string[];
+}
+
+/** What a piece she can leave out is for: a layer, a hat or a bag. */
+const extraKind = (i: WardrobeItem) => (i.category === 'accessories' ? i.subcategory : 'layer');
+
+/** The outfit without these pieces, or whole again with none, with its words to match. */
+export function leaveOut(pick: OutfitPick, ids: readonly string[], ctx: StylistContext): OutfitPick {
+  const byId = new Map(ctx.items.map((i) => [i.id, i]));
+  const all = [...pick.itemIds, ...(pick.leftOut ?? [])];
+  const pieces = all.filter((id) => !ids.includes(id)).map((id) => byId.get(id)).filter((i): i is WardrobeItem => Boolean(i));
+  const { itemIds, why, notes } = describe(ctx, pieces);
+  return { ...pick, itemIds, why, notes, leftOut: ids.length ? [...ids] : undefined };
+}
+
+/** The next outfit, without the kinds of piece she left out of the last one: no hoodie today means none on the next idea either. */
+export function leaveOutLike(next: OutfitPick, last: OutfitPick | undefined, ctx: StylistContext): OutfitPick {
+  if (!last?.leftOut?.length) return next;
+  const byId = new Map(ctx.items.map((i) => [i.id, i]));
+  const pieces = next.itemIds.map((id) => byId.get(id)).filter((i): i is WardrobeItem => Boolean(i));
+  const kinds = new Set(last.leftOut.map((id) => byId.get(id)).filter((i): i is WardrobeItem => Boolean(i)).map(extraKind));
+  const ids = pieces.filter((i) => canLeaveOut(i, pieces) && kinds.has(extraKind(i))).map((i) => i.id);
+  return ids.length ? leaveOut(next, ids, ctx) : next;
 }
 
 /** Why asking the AI brought nothing. */

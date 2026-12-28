@@ -161,6 +161,35 @@ describe('Today', () => {
     expect(worn[0].passedOver).toBeUndefined();
   });
 
+  it('lets her leave a layer out for today, and put it back', async () => {
+    const zip = (id: string) => makeItem({ id, name: `${id} Full-Zip Hoodie`, subcategory: 'Hoodie', colors: ['Gray'] });
+    closet = [...items, zip('First'), zip('Second')];
+    const ids = (n: number, hoodie: string) => [items[n].id, items[n + 9].id, items[18].id, hoodie];
+    const pickOf = (itemIds: string[]) => ({ itemIds, title: 'An outfit', why: 'The gray hoodie keeps you warm.', notes: { [itemIds[3]]: 'Zip it up against the cold' }, by: 'app' });
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const [one, two] = [ids(0, 'First'), ids(1, 'Second')];
+    localStorage.setItem('stylerbox_today_v1', JSON.stringify({ date, plan: 'casual', place: '', pieces: closet.length, at: 0, shown: [[...one].sort().join('|')], picks: [pickOf(one), pickOf(two)] }));
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open();
+    expect(wearing()).toHaveLength(4);
+    expect(host.querySelectorAll('.today-leave')).toHaveLength(1);
+    await tap(host.querySelector('[aria-label="Leave out First Full-Zip Hoodie"]')!);
+    expect(wearing()).toHaveLength(3);
+    expect(host.querySelector('.today-why')!.textContent).not.toContain('keeps you warm');
+    await tap(button('Put it back'));
+    expect(wearing()).toContain('First Full-Zip Hoodie');
+    await tap(host.querySelector('[aria-label="Leave out First Full-Zip Hoodie"]')!);
+    // No hoodie today means none on the next idea either.
+    await tap(button('Something else'));
+    expect(wearing()).toEqual([items[1].name, items[10].name, items[18].name]);
+    await tap(button('Wear this'));
+    expect(worn[0].itemIds).toEqual(two.slice(0, 3));
+    expect(worn[0].passedOver).toEqual([[...one].sort().join('|')]);
+    expect(host.textContent).toContain('Wearing today');
+  });
+
   it('remembers what she passed over before the one she wore', async () => {
     const first = JSON.parse(localStorage.getItem('stylerbox_today_v1')!).picks[0].itemIds as string[];
     await tap(button('Something else'));

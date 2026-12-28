@@ -1,12 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Check, Eye, Loader2, PenLine, Shuffle, Sparkles, Sun, ThumbsDown } from 'lucide-react';
+import { Check, Eye, Loader2, PenLine, Shuffle, Sparkles, Sun, ThumbsDown, X } from 'lucide-react';
 import type { AppSettings, DiaryEntry, Occasion, StyleFeedback, WardrobeItem } from '../types';
 import { isAIConfigured } from '../lib/ai';
 import { generateId, toLocalDateKey } from '../lib/db';
 import { feedbackFromOutfit, outfitKey } from '../lib/styleProfile';
 import { unreadRules } from '../lib/ruleReader';
 import { loadStyleRules, MAX_RULES, saveStyleRules } from '../lib/styleRules';
-import { appPicks, askStylist, DAY_PLANS, type OutfitPick, type StylistContext } from '../lib/stylist';
+import { canLeaveOut } from '../lib/ownStylist';
+import { appPicks, askStylist, DAY_PLANS, leaveOut, leaveOutLike, type OutfitPick, type StylistContext } from '../lib/stylist';
 import type { PieceDetailsState } from '../hooks/usePieceDetails';
 import { todaysPlan, useTodayPick } from '../hooks/useTodayPick';
 
@@ -53,7 +54,9 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
     () => new Set(diary.filter((d) => d.date === date).map((d) => outfitKey(d.itemIds.map((id) => ({ id }))))),
     [diary, date]
   );
-  const { pick, worn, busy, problem, another, again, second, passed, repicked } = useTodayPick({
+  // The rules are read when it's asked, so saving them and picking again uses the new ones.
+  const dayContext = (): StylistContext => ({ ...context, date, plan, rules: loadStyleRules() });
+  const { pick, worn, busy, problem, another, again, second, passed, repicked, change } = useTodayPick({
     ready: weatherKnown && items.length > 0,
     date,
     plan,
@@ -61,19 +64,20 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
     items,
     isWorn: (p) => wornToday.has(outfitKey(p.itemIds.map((id) => ({ id })))),
     reading: Boolean(pieceDetails.progress),
-    // The rules are read when it asks, so saving them and picking again uses the new ones.
-    ask: async (shown) => ({ picks: appPicks({ ...context, date, plan, rules: loadStyleRules() }, shown) }),
+    ask: async (shown) => ({ picks: appPicks(dayContext(), shown) }),
     askAI: async (shown) => {
       setAsking(true);
       try {
-        return await askStylist({ ...context, date, plan, rules: loadStyleRules() }, settings, shown);
+        return await askStylist(dayContext(), settings, shown);
       } finally {
         setAsking(false);
       }
     },
+    leaveOutLike: (next, last) => leaveOutLike(next, last, dayContext()),
   });
 
   const pieces = pick ? pick.itemIds.map((id) => items.find((i) => i.id === id)).filter((i): i is WardrobeItem => Boolean(i)) : [];
+  const left = (pick?.leftOut ?? []).map((id) => items.find((i) => i.id === id)).filter((i): i is WardrobeItem => Boolean(i));
   const wear = async (p: OutfitPick) => {
     setLogging(true);
     try {
@@ -114,15 +118,37 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
           <>
             <div className={`today-pieces ${busy ? 'is-busy' : ''}`}>
               {pieces.map((it) => (
-                <button key={it.id} type="button" className="today-piece" onClick={() => onSelectItem(it)}>
-                  <img src={it.thumbnailDataUrl || it.imageDataUrl} alt="" />
-                  <span className="today-piece-words">
-                    <strong className="text-sm">{it.name}</strong>
-                    {pick.notes[it.id] && <span className="text-sm secondary">{pick.notes[it.id]}</span>}
-                  </span>
-                </button>
+                <div key={it.id} className="today-piece">
+                  <button type="button" className="today-piece-open" onClick={() => onSelectItem(it)}>
+                    <img src={it.thumbnailDataUrl || it.imageDataUrl} alt="" />
+                    <span className="today-piece-words">
+                      <strong className="text-sm">{it.name}</strong>
+                      {pick.notes[it.id] && <span className="text-sm secondary">{pick.notes[it.id]}</span>}
+                    </span>
+                  </button>
+                  {!worn && canLeaveOut(it, pieces) && (
+                    <button
+                      type="button"
+                      className="today-leave"
+                      aria-label={`Leave out ${it.name}`}
+                      title="Leave it out today"
+                      disabled={busy}
+                      onClick={() => change(leaveOut(pick, [...(pick.leftOut ?? []), it.id], dayContext()))}
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
+            {left.length > 0 && !worn && (
+              <p className="text-sm secondary today-left">
+                Left out: {left.map((i) => i.name).join(', ')}.{' '}
+                <button type="button" className="text-sm today-retry" disabled={busy} onClick={() => change(leaveOut(pick, [], dayContext()))}>
+                  Put {left.length > 1 ? 'them' : 'it'} back
+                </button>
+              </p>
+            )}
             <div className="today-actions">
               {worn ? (
                 <span className="today-worn text-sm">

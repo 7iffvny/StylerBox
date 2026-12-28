@@ -38,12 +38,15 @@ interface RunOptions {
   aside?: string[];
   others?: TodayState['others'];
   repicked?: boolean;
+  /** The outfit before it, when she asked for another. */
+  last?: OutfitPick;
 }
 
 /** This many newly read photos are worth picking again for. One new piece isn't. */
 const WORTH_REPICKING = PHOTOS_PER_ASK;
 
-const keyOf = (pick: OutfitPick) => outfitKey(pick.itemIds.map((id) => ({ id })));
+/** An outfit is the same one with or without the pieces she left out of it. */
+const keyOf = (pick: OutfitPick) => outfitKey([...pick.itemIds, ...(pick.leftOut ?? [])].map((id) => ({ id })));
 
 function load(): TodayState | null {
   try {
@@ -80,6 +83,8 @@ interface UseTodayPick {
   ask: Ask;
   /** The AI's, only when she asks for it. */
   askAI: Ask;
+  /** The next outfit, without what she left out of the last one. */
+  leaveOutLike: (next: OutfitPick, last?: OutfitPick) => OutfitPick;
 }
 
 /**
@@ -88,7 +93,7 @@ interface UseTodayPick {
  * made without it, when a piece is gone, or once the photos have been read: the outfits lined up
  * before that didn't know what's in them.
  */
-export function useTodayPick({ ready, date, plan, place, items, isWorn, reading, ask, askAI }: UseTodayPick) {
+export function useTodayPick({ ready, date, plan, place, items, isWorn, reading, ask, askAI, leaveOutLike }: UseTodayPick) {
   const [saved, setSaved] = useState<TodayState | null>(load);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
@@ -125,7 +130,7 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, reading,
     settled && !worn && !reading && pick?.by === 'app' && read - (saved?.read ?? 0) >= Math.min(WORTH_REPICKING, items.length);
 
   const run = useCallback(
-    async (shown: string[], { who = 'app', aside = [], others = {}, repicked = false }: RunOptions = {}) => {
+    async (shown: string[], { who = 'app', aside = [], others = {}, repicked = false, last }: RunOptions = {}) => {
       setBusy(true);
       try {
         asking ??= (who === 'ai' ? askAI : ask)(shown).then((r) => {
@@ -134,7 +139,7 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, reading,
           // Every outfit has been round once: start over.
           const seen = r.picks.some((p) => shown.includes(keyOf(p))) ? [] : shown;
           return {
-            date, plan, place, pieces: items.length, picks: r.picks, at: 0,
+            date, plan, place, pieces: items.length, picks: r.picks.map((p, n) => (n ? p : leaveOutLike(p, last))), at: 0,
             shown: [...seen, ...r.picks.slice(0, 1).map(keyOf)], problem: r.problem,
             read, aside, others, repicked,
           };
@@ -145,7 +150,7 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, reading,
         if (mounted.current) setBusy(false);
       }
     },
-    [ask, askAI, date, plan, place, items.length, read, store]
+    [ask, askAI, leaveOutLike, date, plan, place, items.length, read, store]
   );
 
   useEffect(() => {
@@ -164,21 +169,25 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, reading,
       void run(seen, { aside: seen, others });
     }
     // A different outfit, so she can see it was picked again.
-    else if (outdated && pick && saved) void run(saved.shown, { aside: [...(saved.aside ?? []), keyOf(pick)], repicked: true });
+    else if (outdated && pick && saved) void run(saved.shown, { aside: [...(saved.aside ?? []), keyOf(pick)], repicked: true, last: pick });
   }, [ready, settled, outdated, pick, saved, busy, run, store, date, plan, place, items]);
 
   /** The next outfit: one already picked, or a new ask when they've all been shown. */
   const another = () => {
     if (!saved || busy) return;
     const at = saved.picks.findIndex((p, n) => n > saved.at && !saved.shown.includes(keyOf(p)) && p.itemIds.every((id) => owned.has(id)));
-    if (at < 0) void run(saved.shown, { aside: saved.aside, others: saved.others });
-    else store({ ...saved, at, problem: undefined, shown: [...saved.shown, keyOf(saved.picks[at])] });
+    if (at < 0) void run(saved.shown, { aside: saved.aside, others: saved.others, last: pick });
+    else store({ ...saved, at, picks: saved.picks.map((p, n) => (n === at ? leaveOutLike(p, pick) : p)), problem: undefined, shown: [...saved.shown, keyOf(saved.picks[at])] });
   };
 
   return { pick: whole ? pick : undefined, worn, busy: busy || (ready && !settled), problem: saved?.problem, another,
+    /** Swaps the outfit on screen for the same one, changed. */
+    change: (next: OutfitPick) => {
+      if (saved && !busy) store({ ...saved, picks: saved.picks.map((p, n) => (n === saved.at ? next : p)) });
+    },
     again: () => void run([]),
     /** A second opinion from the AI, on top of what was already shown. */
-    second: () => void run(saved?.date === date ? saved.shown : [], saved?.date === date ? { who: 'ai', aside: saved.aside, others: saved.others } : { who: 'ai' }),
+    second: () => void run(saved?.date === date ? saved.shown : [], saved?.date === date ? { who: 'ai', aside: saved.aside, others: saved.others, last: pick } : { who: 'ai' }),
     /** What she passed over today before the outfit on screen, by key. */
     passed: pick && saved ? saved.shown.filter((key) => key !== keyOf(pick) && !saved.aside?.includes(key)) : [],
     /** True when it was picked again with what the photos showed. */

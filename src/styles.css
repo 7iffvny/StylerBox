@@ -2052,7 +2052,9 @@ img {
   transition: opacity 0.2s ease;
 }
 .today-pieces.is-busy { opacity: 0.45; }
-.today-piece {
+.today-piece { position: relative; }
+.today-piece-open {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2069,9 +2071,29 @@ img {
   background: var(--surface-muted);
   margin-bottom: 4px;
 }
+/* Leaves a layer, hat or bag out. The tap area reaches past the circle. */
+.today-leave {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+}
+.today-leave::after { content: ''; position: absolute; inset: -7px; }
+.today-leave:hover { color: var(--ink); }
+.today-left { margin: 0; padding: 14px 18px 0; }
 /* An odd last piece sits beside its note instead of leaving a hole in the grid. */
 @media (max-width: 679px) {
-  .today-piece:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; }
+  .today-piece:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .today-piece:last-child:nth-child(odd) .today-piece-open { flex-direction: row; align-items: center; gap: 12px; }
+  .today-piece:last-child:nth-child(odd) .today-leave { right: calc(50% + 12px); }
   .today-piece:last-child:nth-child(odd) img { width: calc(50% - 6px); margin: 0; }
 }
 .today-actions { display: flex; align-items: center; gap: 8px; padding: 18px 18px 0; }
