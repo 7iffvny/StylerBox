@@ -91,6 +91,13 @@ export function itemFitsWeather(item: WardrobeItem, day: DayWeather): boolean {
   return item.seasons.some((s) => ok.includes(s));
 }
 
+/** Whether a piece suits the day and the plan: on a chilly day a sports bra is only for a workout. */
+export function suitsDay(item: WardrobeItem, day: DayWeather, plan?: Occasion | 'all'): boolean {
+  if (!itemFitsWeather(item, day)) return false;
+  const bra = item.subcategory === 'Sports Bra' || /\b(sports? bra|bralette)\b/i.test(item.name);
+  return !bra || plan === 'athletic' || !['freezing', 'cold', 'cool'].includes(tempBand(day));
+}
+
 /** Small nudges toward pieces that suit the day especially well. 0 is neutral. */
 function weatherBonus(item: WardrobeItem, day: DayWeather): number {
   const text = itemText(item);
@@ -105,6 +112,13 @@ function weatherBonus(item: WardrobeItem, day: DayWeather): number {
     bonus += 1;
   }
   return bonus;
+}
+
+/** Whether an outfit has the layer the day calls for. On a cool or mild day a warm top is enough. */
+export function warmEnough(pieces: WardrobeItem[], day: DayWeather): boolean {
+  if (!needsLayer(day) || pieces.some((i) => i.category === 'outerwear' || isOpenLayer(i))) return true;
+  const band = tempBand(day);
+  return band !== 'freezing' && band !== 'cold' && !isRainy(day) && pieces.some((i) => i.category === 'tops' && WARM_LAYER.test(itemText(i)));
 }
 
 /** A short line that says why the outfit suits the weather. */
@@ -146,7 +160,7 @@ export function generateWeatherOutfits(
   day: DayWeather,
   options: WeatherOutfitOptions = {}
 ): WeatherOutfit[] {
-  const pool = items.filter((i) => itemFitsWeather(i, day));
+  const pool = items.filter((i) => suitsDay(i, day, options.occasion));
   const anchor = options.anchorItemId ? items.find((i) => i.id === options.anchorItemId) : undefined;
   if (anchor && !pool.includes(anchor)) pool.unshift(anchor);
   const hasBase = pool.some((i) => i.category === 'dresses') ||

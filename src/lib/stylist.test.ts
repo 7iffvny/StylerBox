@@ -3,6 +3,7 @@ import type { AppSettings } from '../types';
 import { makeDay, makeItem } from '../test/factories';
 import { loadSettings } from './db';
 import { buildStyleProfile, outfitKey } from './styleProfile';
+import { generateWeatherOutfits } from './weatherStyle';
 import { appPicks, pickToday, readPicks, stylistPrompt, todaysPool, type StylistContext } from './stylist';
 
 const tee = makeItem({ id: 'tee', name: 'Black Tee', colors: ['Black'] });
@@ -59,6 +60,24 @@ describe('readPicks', () => {
     const skipped = [outfitKey([tee, jeans, shoes])];
     expect(readPicks(answer([[1], [4], [6], [7]], [[2], [4], [6]]), closet, skipped).map((p) => p.itemIds[0])).toEqual(['tank']);
   });
+
+  // Her first real AI pick was a T-shirt and no jacket on a 37°F day of rain.
+  it('drops an outfit with no jacket on a cold day, unless she has none', () => {
+    const cold = makeDay({ tempMax: 6, tempMin: 2, feelsMax: 4, feelsMin: 0, rainChance: 99 });
+    const raw = answer([[1], [4], [6]], [[2], [5], [6], [7]], [[1], [5], [6], [3]]);
+    expect(readPicks(raw, closet, [], [], cold).map((p) => p.itemIds)).toEqual([['tank', 'cargos', 'shoes', 'jacket'], ['tee', 'cargos', 'shoes', 'hoodie']]);
+    expect(readPicks(raw, closet, [], [], makeDay({ feelsMax: 26, feelsMin: 20 }))).toHaveLength(3);
+    expect(readPicks(answer([[1], [2], [3]]), [tee, jeans, shoes], [], [], cold)).toHaveLength(1);
+  });
+
+  // The same pick told her to tuck in a cropped tee.
+  it('leaves out a tip to tuck in a cropped top', () => {
+    const cropped = makeItem({ id: 'crop', name: 'Boxy Cropped T-Shirt' });
+    const note = (words: string) => readPicks(answer([[1, words], [2], [3]]), [cropped, jeans, shoes], [])[0].notes.crop;
+    expect(note('Tuck neatly into jeans')).toBeUndefined();
+    expect(note("Don't tuck it, the hem is short")).toBe("Don't tuck it, the hem is short");
+    expect(note('Leave it untucked')).toBe('Leave it untucked');
+  });
 });
 
 describe('stylistPrompt', () => {
@@ -73,6 +92,13 @@ describe('stylistPrompt', () => {
   });
 });
 
+describe('stylistPrompt on a cold day', () => {
+  it('asks for a jacket in every outfit, and only then', () => {
+    expect(stylistPrompt(context({ day: makeDay({ feelsMax: 3, feelsMin: 0 }) }), closet)).toContain('a jacket or open layer in every outfit');
+    expect(stylistPrompt(context({ day: makeDay({ feelsMax: 28, feelsMin: 22 }) }), closet)).not.toContain('in every outfit');
+  });
+});
+
 describe('todaysPool', () => {
   it('rests a top worn yesterday, but not the only one', () => {
     const diary = [{ id: 'd', date: '2026-12-26', itemIds: ['tee', 'jeans'], createdAt: '' }];
@@ -80,6 +106,23 @@ describe('todaysPool', () => {
     expect(ids(closet)).not.toContain('tee');
     expect(ids(closet)).toContain('jeans');
     expect(ids([tee, jeans, shoes])).toContain('tee');
+  });
+});
+
+describe('a sports bra', () => {
+  const bra = makeItem({ id: 'bra', name: 'Nike Swoosh Medium-Support', subcategory: 'Sports Bra', colors: ['Black'] });
+  const inPool = (day: ReturnType<typeof makeDay>, plan: StylistContext['plan']) =>
+    todaysPool(context({ items: [bra, ...closet], day, plan })).includes(bra);
+
+  // Ideas made one her "Outfit of the day" on a 37°F day of rain.
+  it('is only for a workout when it is cold', () => {
+    const cold = makeDay({ tempMax: 6, tempMin: 2, feelsMax: 4, feelsMin: 0, rainChance: 99 });
+    expect(inPool(cold, 'casual')).toBe(false);
+    expect(inPool(cold, 'athletic')).toBe(true);
+    expect(inPool(makeDay({ feelsMax: 30, feelsMin: 24 }), 'casual')).toBe(true);
+    const ideas = generateWeatherOutfits([bra, ...closet], cold, { occasion: 'all' });
+    expect(ideas.length).toBeGreaterThan(0);
+    expect(ideas.some((o) => o.items.includes(bra))).toBe(false);
   });
 });
 

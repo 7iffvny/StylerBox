@@ -9,7 +9,7 @@ import { buildTitle, describeOutfit, generateOutfitSuggestions, isOpenLayer, pie
 import { outfitKey, type StyleProfile } from './styleProfile';
 import type { TasteModel } from './tasteModel';
 import { addDays, formatTemp, weatherLabel, type TempUnit } from './weather';
-import { generateWeatherOutfits, isRainy, isSnowy, itemFitsWeather, needsLayer } from './weatherStyle';
+import { generateWeatherOutfits, isRainy, isSnowy, needsLayer, suitsDay, warmEnough } from './weatherStyle';
 
 export interface OutfitPick {
   itemIds: string[];
@@ -70,9 +70,9 @@ function wornLately(diary: DiaryEntry[], date: string, days: number): Set<string
 }
 
 /** The pieces that suit today: right for the weather or the season, tops worn lately left out. */
-export function todaysPool({ items, date, day, diary }: Pick<StylistContext, 'items' | 'date' | 'day' | 'diary'>): WardrobeItem[] {
+export function todaysPool({ items, date, day, diary, plan }: Pick<StylistContext, 'items' | 'date' | 'day' | 'diary'> & { plan?: Occasion }): WardrobeItem[] {
   const season = seasonOf(date);
-  const suits = items.filter((i) => (day ? itemFitsWeather(i, day) : !i.seasons.length || i.seasons.includes(season)));
+  const suits = items.filter((i) => (day ? suitsDay(i, day, plan) : !i.seasons.length || i.seasons.includes(season)));
   const pool = dressable(suits) ? suits : items;
   const lately = wornLately(diary, date, 3);
   const rested = pool.filter((i) => (i.category !== 'tops' && i.category !== 'dresses') || !lately.has(i.id));
@@ -104,6 +104,9 @@ export function stylistPrompt(ctx: StylistContext, pool: WardrobeItem[], shown: 
     const extra = [i.pattern !== 'solid' && i.pattern, i.favorite && 'a favorite', isOpenLayer(i) && 'can be worn open as a layer'].filter(Boolean);
     return `${n + 1}. ${i.name} (${[i.subcategory || i.category, i.colors.join('/'), ...extra].join(', ')})`;
   });
+  const layer = ctx.day && needsLayer(ctx.day)
+    ? 'a jacket or open layer in every outfit, because of the weather (use the same one again rather than leave it out)'
+    : 'a jacket or open layer only when the weather or the look calls for it';
   return `You are a sharp, practical personal stylist. Pick what this person should wear on ${weekday}, using only pieces from their own closet.
 The day: ${DAY_PLANS.find((p) => p.id === ctx.plan)?.label ?? 'Regular day'}.
 Weather: ${ctx.day ? weatherWords(ctx.day, ctx.unit) : `unknown, but it is ${seasonOf(ctx.date)}`}.
@@ -111,18 +114,24 @@ ${ctx.rules.trim() ? `Their own rules, which always come first:\n${ctx.rules.tri
 Their closet:
 ${closet.join('\n')}
 
-Pick ${OUTFITS_PER_ASK} complete outfits, best first, each with a different top and different bottoms. Never use the same jacket twice, and vary the shoes when you can.
-Each outfit has exactly one top and one bottom (or one dress), one pair of shoes, a jacket or open layer only when the weather or the look calls for it, and at most one bag or hat, only if it adds something.
-Balance the shapes: wide or baggy bottoms want a fitted, cropped or tucked top. Keep to two or three colors that clearly belong together, and let the shoes echo a color in the outfit or stay neutral.
+Pick ${OUTFITS_PER_ASK} complete outfits, best first, each with a different top and different bottoms. Vary the jackets and shoes when you can.
+Each outfit has exactly one top and one bottom (or one dress), one pair of shoes, ${layer}, and at most one bag or hat, only if it adds something.
+Balance the shapes: wide or baggy bottoms want a fitted, cropped or tucked top. A cropped or boxy top is already short, so it stays untucked. Keep to two or three colors that clearly belong together, and let the shoes echo a color in the outfit or stay neutral.
 Return ONLY a JSON object:
-{ "outfits": [ { "title": "2 to 5 plain words", "why": "one sentence under 20 words on why it works today", "pieces": [ { "n": closet number, "note": "how to wear this piece in this outfit" } ] } ] }
-Each note is under 12 words, specific (tuck, half-tuck, cuff, roll the sleeves, leave open), casual, with no emojis and no closet numbers.`;
+{ "outfits": [ { "title": "2 to 5 plain words", "why": "one sentence under 20 words on why these pieces work together and suit today's weather", "pieces": [ { "n": closet number, "note": "how to wear this piece in this outfit, or an empty string" } ] } ] }
+A note is something to do with that piece that changes how the outfit looks or feels: half-tuck, cuff the hem over the shoes, roll the sleeves, zip it up against the rain. It must be true for that kind of piece and make sense in this weather, so no rolled sleeves or open jackets in the cold or rain. Never call a piece waterproof or warm unless its name says so. Under 12 words, casual, with no emojis and no closet numbers.
+Most outfits need only two or three notes. Leave the note empty when there is nothing real to say, and never write filler like "keep clean", "pair with sneakers", "wear facing forward" or "wear crossbody".`;
 }
 
 const clean = (value: unknown, max: number): string => {
   const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
   return text.length <= max ? text : `${text.slice(0, max).replace(/\s+\S*$/, '')}…`;
 };
+
+/** Advice that can't be right: tucking in a top that's cut short. */
+function badNote(item: WardrobeItem, note: string): boolean {
+  return item.category === 'tops' && /\b(crop(ped)?|boxy)\b/i.test(`${item.name} ${item.subcategory}`) && /\btuck/i.test(note) && !/\b(don'?t|no|not|never|without)\b/i.test(note);
+}
 
 /** Top or dress first, then bottoms, shoes, layers and extras: the order the screen shows. */
 function inOrder(pieces: WardrobeItem[]): WardrobeItem[] {
@@ -145,16 +154,24 @@ function isWhole(pieces: WardrobeItem[], pool: WardrobeItem[]): boolean {
   return base && shoes && of('outerwear').length <= 1 && of('accessories').length <= 2;
 }
 
-/** Reads the model's answer, keeping only outfits that are whole, hers, and not turned down before. */
-export function readPicks(raw: string, pool: WardrobeItem[], skippedKeys: readonly string[], shown: readonly string[] = []): OutfitPick[] {
+/** Reads the model's answer, keeping only outfits that are whole, hers, warm enough, and not turned down before. */
+export function readPicks(
+  raw: string,
+  pool: WardrobeItem[],
+  skippedKeys: readonly string[],
+  shown: readonly string[] = [],
+  day: DayWeather | null = null
+): OutfitPick[] {
   const { outfits } = readJson<{ outfits?: unknown }>(raw);
   const pairs = skippedPairings(skippedKeys, pool);
+  const hasLayer = pool.some((i) => i.category === 'outerwear' || isOpenLayer(i));
   const out: OutfitPick[] = [];
   for (const o of Array.isArray(outfits) ? outfits : []) {
     const rows = Array.isArray(o?.pieces) ? (o.pieces as Array<{ n?: unknown; note?: unknown }>) : [];
     const found = rows.map((r) => ({ item: pool[Number(r?.n) - 1], note: clean(r?.note, 90) }));
     const pieces = found.map((f) => f.item);
     if (!pieces.length || pieces.some((i) => !i) || new Set(pieces).size !== pieces.length || !isWhole(pieces, pool)) continue;
+    if (day && hasLayer && !warmEnough(pieces, day)) continue;
     const items = inOrder(pieces);
     const key = outfitKey(items);
     const pair = items.map((i) => i.id).slice(0, 2).join('|');
@@ -163,7 +180,7 @@ export function readPicks(raw: string, pool: WardrobeItem[], skippedKeys: readon
       itemIds: items.map((i) => i.id),
       title: clean(o.title, 48) || buildTitle(items),
       why: clean(o.why, 170) || describeOutfit(items),
-      notes: Object.fromEntries(found.filter((f) => f.note).map((f) => [f.item.id, f.note])),
+      notes: Object.fromEntries(found.filter((f) => f.note && !badNote(f.item, f.note)).map((f) => [f.item.id, f.note])),
       by: 'ai',
     });
   }
@@ -211,7 +228,7 @@ export async function pickToday(
   try {
     const pool = todaysPool(ctx);
     const answer = await withinWait(askAI(settings, stylistPrompt(ctx, pool, shown), 0.8));
-    const picks = readPicks(answer, pool, ctx.profile.skippedKeys, shown);
+    const picks = readPicks(answer, pool, ctx.profile.skippedKeys, shown, ctx.day);
     if (picks.length) return { picks };
     return { picks: appPicks(ctx, shown), problem: 'failed' };
   } catch (err) {
