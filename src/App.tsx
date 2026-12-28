@@ -1,6 +1,7 @@
 import { repairCloset } from './lib/closetCheck';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Bug,
   CalendarDays,
   Camera,
   Check,
@@ -68,6 +69,7 @@ import { AddFromLinkModal } from './components/AddFromLinkModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { BackupReminderBanner } from './components/BackupReminderBanner';
 import { useCloudSync } from './hooks/useCloudSync';
+import { ReportBugModal } from './components/ReportBugModal';
 import { closetArrival } from './lib/closetArrival';
 import { requestPersistentStorage } from './lib/dataSafety';
 
@@ -83,6 +85,7 @@ export default function App() {
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showLinkModal, setShowLinkModal] = useState(false);
+  const [showReportBug, setShowReportBug] = useState(false);
   const [showImportOrder, setShowImportOrder] = useState(false);
   const [editItem, setEditItem] = useState<WardrobeItem | null>(null);
   const [prefillImage, setPrefillImage] = useState<string | null>(null);
@@ -495,6 +498,11 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
+          {cloud.builtIn && cloud.user && (
+            <button className="icon-btn" onClick={() => setShowReportBug(true)} aria-label="Report a bug" title="Report a bug">
+              <Bug size={19} />
+            </button>
+          )}
           <button
             className="btn btn-primary btn-sm"
             onClick={() => openAddNew()}
@@ -595,6 +603,13 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {showReportBug && (
+        <ReportBugModal
+          screen={navItems.find((n) => n.id === tab)?.label ?? tab}
+          onClose={() => setShowReportBug(false)}
+        />
+      )}
 
       {showLinkModal && (
         <AddFromLinkModal

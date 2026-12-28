@@ -7,6 +7,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Report a bug: a button next to Add, and on the crash screen, for anyone signed in. Reports are
+  filed as issues on GitHub, without the sender's email (`docs/bug-reports.md`).
 - Accounts: when the site has its own Supabase project, everyone signs in before using it, with
   a code sent to their email (no password). Each person's closet syncs to their own account, and
   the closet already on a device goes into the first account signed in there. Off until the

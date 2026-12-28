@@ -1,5 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Bug, RefreshCw } from 'lucide-react';
+import { canReportBugs } from '../lib/bugReport';
+import { ReportBugModal } from './ReportBugModal';
 
 interface Props {
   children: ReactNode;
@@ -8,12 +10,13 @@ interface Props {
 interface State {
   hasError: boolean;
   message: string;
+  reporting: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false, message: '' };
+  state: State = { hasError: false, message: '', reporting: false };
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return {
       hasError: true,
       message: error?.message || 'Something went wrong while rendering StylerBox.',
@@ -57,7 +60,23 @@ export class ErrorBoundary extends Component<Props, State> {
           >
             <RefreshCw size={15} /> Reload App
           </button>
+          {canReportBugs() && (
+            <button
+              className="btn btn-ghost btn-sm"
+              style={{ alignSelf: 'center' }}
+              onClick={() => this.setState({ reporting: true })}
+            >
+              <Bug size={15} /> Report this
+            </button>
+          )}
         </div>
+        {this.state.reporting && (
+          <ReportBugModal
+            screen="Crash screen"
+            error={this.state.message}
+            onClose={() => this.setState({ reporting: false })}
+          />
+        )}
       </div>
     );
   }

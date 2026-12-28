@@ -16,7 +16,7 @@ A personal wardrobe and outfit studio: photograph what you own, build outfits, l
 - **Outfits:** get suggested outfits by occasion and season, shuffle them, build your own, and save favourites.
 - **Diary:** a calendar of what you wore each day.
 - **Install it:** add it to your Home Screen and it works offline.
-- **Your data stays with you:** everything is stored in your browser on this device. Use **Settings → Export backup** regularly (StylerBox reminds you), or turn on optional free cloud sync with your own Supabase project ([setup guide](docs/cloud-sync.md)). A site can also have everyone sign in and sync to one project ([accounts setup](docs/accounts.md)).
+- **Your data stays with you:** everything is stored in your browser on this device. Use **Settings → Export backup** regularly (StylerBox reminds you), or turn on optional free cloud sync with your own Supabase project ([setup guide](docs/cloud-sync.md)). A site can also have everyone sign in and sync to one project ([accounts setup](docs/accounts.md)), with a [Report a bug](docs/bug-reports.md) form.
 
 ## Run it locally
 

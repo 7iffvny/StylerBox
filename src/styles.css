@@ -2018,6 +2018,7 @@ img {
   max-width: 420px;
 }
 .account-text { margin: 6px 0 0; }
+.report-panel { max-width: 520px; }
 .account-code { letter-spacing: 0.2em; font-size: 18px; }
 .account-links { justify-content: center; }
 
