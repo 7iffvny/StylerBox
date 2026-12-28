@@ -12,6 +12,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
   the piece, sync with it and show on its page. Today asks the smartest free Gemini models first and
   keeps the one from Settings as backup. A second check drops outfits that break a rule, don't suit
   the weather or don't go together, before they show. The yes can be changed in Settings.
+- Today's picks, tested on a real 134-piece closet: a spring and fall jacket can now go over a hoodie in
+  the cold, thick jeans stay out on hot days, jackets, shoes and hats vary more, and tips that can't be
+  right (zip up a buttoned jacket, wear it open in the rain, tuck in the pants) are dropped.
 - Today, the first screen in Outfits: one full outfit for the day with a note on how to wear each
   piece. With a free Gemini key an AI stylist picks it from the closet, using the weather, what
   she saved and skipped, what she wore lately and her own rules; only names and colours are sent,

@@ -12,7 +12,7 @@ import { buildTitle, describeOutfit, generateOutfitSuggestions, isOpenLayer, pie
 import { outfitKey, type StyleProfile } from './styleProfile';
 import type { TasteModel } from './tasteModel';
 import { addDays, formatTemp, weatherLabel, type TempUnit } from './weather';
-import { generateWeatherOutfits, isRainy, isSnowy, needsLayer, suitsDay, warmEnough } from './weatherStyle';
+import { generateWeatherOutfits, isLightJacket, isRainy, isSnowy, isWarmTop, needsLayer, suitsDay, tempBand, warmEnough } from './weatherStyle';
 
 export interface OutfitPick {
   itemIds: string[];
@@ -81,7 +81,14 @@ function wornLately(diary: DiaryEntry[], date: string, days: number): Set<string
 /** The pieces that suit today: right for the weather or the season, tops worn lately left out. */
 export function todaysPool({ items, date, day, diary, plan }: Pick<StylistContext, 'items' | 'date' | 'day' | 'diary'> & { plan?: Occasion }): WardrobeItem[] {
   const season = seasonOf(date);
-  const suits = items.filter((i) => (day ? suitsDay(i, day, plan) : !i.seasons.length || i.seasons.includes(season)));
+  const band = day && tempBand(day);
+  // A fall jacket still beats no jacket in the cold: it goes over a hoodie (see `underdressed`).
+  const layered = band === 'cold' || band === 'freezing';
+  const fits = items.filter((i) => (day ? suitsDay(i, day, plan) || (layered && isLightJacket(i)) : !i.seasons.length || i.seasons.includes(season)));
+  // Thick jeans on a 90 degree day only when there's little else to wear.
+  const heavy = (i: WardrobeItem) => i.category === 'bottoms' && (i.details?.warmth ?? 0) >= 3;
+  const lighter = fits.filter((i) => i.category === 'bottoms' && !heavy(i)).length;
+  const suits = band === 'hot' && lighter >= OUTFITS_PER_ASK ? fits.filter((i) => !heavy(i)) : fits;
   const pool = dressable(suits) ? suits : items;
   const lately = wornLately(diary, date, 3);
   const rested = pool.filter((i) => (i.category !== 'tops' && i.category !== 'dresses') || !lately.has(i.id));
@@ -116,6 +123,9 @@ export function stylistPrompt(ctx: StylistContext, pool: WardrobeItem[], shown: 
   const layer = ctx.day && needsLayer(ctx.day)
     ? 'a jacket or open layer in every outfit, because of the weather (use the same one again rather than leave it out)'
     : 'a jacket or open layer only when the weather or the look calls for it';
+  const lightJackets = ctx.day && ['cold', 'freezing'].includes(tempBand(ctx.day)) && pool.some(isLightJacket) && pool.some(isWarmTop)
+    ? '\nIt is too cold for a light jacket alone, so wear it over a hoodie or sweater. A hoodie under a jacket is a good look for one or two of the outfits. In the others, a zip hoodie over a tee is the layer, with no jacket.'
+    : '';
   return `You are a sharp, practical personal stylist. Pick what this person should wear on ${weekday}, using only pieces from their own closet.
 The day: ${DAY_PLANS.find((p) => p.id === ctx.plan)?.label ?? 'Regular day'}.
 Weather: ${ctx.day ? weatherWords(ctx.day, ctx.unit) : `unknown, but it is ${seasonOf(ctx.date)}`}.
@@ -123,9 +133,9 @@ ${ctx.rules.trim() ? `Their own rules, which always come first:\n${ctx.rules.tri
 Their closet:
 ${closet.join('\n')}
 
-Pick ${OUTFITS_PER_ASK} complete outfits, best first, each with a different top and different bottoms. Vary the jackets and shoes when you can.
+Pick ${OUTFITS_PER_ASK} complete outfits, best first, each with a different top and different bottoms. Vary the layers and shoes: use the same jacket, shoes, bag or hat in no more than two outfits when there are others to choose from.
 Each outfit has exactly one top and one bottom (or one dress), one pair of shoes, ${layer}, and at most one bag or hat, only if it adds something.
-A piece that can be worn open as a layer (a zip hoodie, a cardigan) always goes over a top or dress, never on its own.
+A piece that can be worn open as a layer (a zip hoodie, a cardigan) always goes over a top or dress, never on its own.${lightJackets}
 Balance the shapes: wide or baggy bottoms want a fitted, cropped or tucked top. A cropped or boxy top is already short, so it stays untucked. Keep to two or three colors that clearly belong together, and let the shoes echo a color in the outfit or stay neutral.
 Return ONLY a JSON object:
 { "outfits": [ { "title": "2 to 5 plain words", "why": "one sentence under 20 words on why these pieces work together and suit today's weather", "pieces": [ { "n": closet number, "note": "how to wear this piece in this outfit, or an empty string" } ] } ] }
@@ -138,10 +148,15 @@ const clean = (value: unknown, max: number): string => {
   return text.length <= max ? text : `${text.slice(0, max).replace(/\s+\S*$/, '')}…`;
 };
 
-/** Advice that can't be right: tucking in a top that's cut short. */
-function badNote(item: WardrobeItem, note: string): boolean {
+/** Advice that can't be right: an open jacket in the cold or rain, zipping up buttons, tucking in pants or a top that's cut short. */
+function badNote(item: WardrobeItem, note: string, day: DayWeather | null): boolean {
+  const raw = day && (isRainy(day) || ['cold', 'freezing'].includes(tempBand(day)));
+  if (raw && (item.category === 'outerwear' || isOpenLayer(item)) && /\b(open|unzip(ped)?|unbutton(ed)?)\b/i.test(note) && !/\b(don'?t|no|not|never)\b/i.test(note)) return true;
   const short = item.details?.length ? item.details.length === 'cropped' : /\b(crop(ped)?|boxy)\b/i.test(`${item.name} ${item.subcategory}`);
-  return item.category === 'tops' && short && /\btuck/i.test(note) && !/\b(don'?t|no|not|never|without)\b/i.test(note);
+  const looks = `${item.name} ${item.details?.looks ?? ''}`;
+  if (/\bzip/i.test(note) && /\bbutton/i.test(looks) && !/\bzip/i.test(looks)) return true;
+  const odd = item.category === 'bottoms' ? !/\b(hems?|cuffs?|ankles?|socks?|boots?|shoes?|sneakers?|high[- ]tops?)\b/i.test(note) : item.category === 'tops' && short;
+  return odd && /\btuck/i.test(note) && !/\b(don'?t|no|not|never|without)\b/i.test(note);
 }
 
 /** Top or dress first, then bottoms, shoes, layers and extras: the order the screen shows. */
@@ -167,6 +182,12 @@ function isWhole(pieces: WardrobeItem[], pool: WardrobeItem[]): boolean {
   return base && !bare && shoes && of('outerwear').length <= 1 && of('accessories').length <= 2;
 }
 
+/** A light jacket straight over a tee in real cold, when there's a hoodie or sweater to put under it. */
+function underdressed(pieces: WardrobeItem[], pool: WardrobeItem[], day: DayWeather): boolean {
+  const band = tempBand(day);
+  return (band === 'cold' || band === 'freezing') && pieces.some(isLightJacket) && !pieces.some(isWarmTop) && pool.some(isWarmTop);
+}
+
 /** Reads the model's answer, keeping only outfits that are whole, hers, warm enough, and not turned down before. */
 export function readPicks(
   raw: string,
@@ -184,7 +205,7 @@ export function readPicks(
     const found = rows.map((r) => ({ item: pool[Number(r?.n) - 1], note: clean(r?.note, 90) }));
     const pieces = found.map((f) => f.item);
     if (!pieces.length || pieces.some((i) => !i) || new Set(pieces).size !== pieces.length || !isWhole(pieces, pool)) continue;
-    if (day && hasLayer && !warmEnough(pieces, day)) continue;
+    if (day && ((hasLayer && !warmEnough(pieces, day)) || underdressed(pieces, pool, day))) continue;
     const items = inOrder(pieces);
     const key = outfitKey(items);
     const pair = items.map((i) => i.id).slice(0, 2).join('|');
@@ -193,7 +214,7 @@ export function readPicks(
       itemIds: items.map((i) => i.id),
       title: clean(o.title, 48) || buildTitle(items),
       why: clean(o.why, 170) || describeOutfit(items),
-      notes: Object.fromEntries(found.filter((f) => f.note && !badNote(f.item, f.note)).map((f) => [f.item.id, f.note])),
+      notes: Object.fromEntries(found.filter((f) => f.note && !badNote(f.item, f.note, day)).map((f) => [f.item.id, f.note])),
       by: 'ai',
       sawDetails: items.some((i) => i.details),
     });

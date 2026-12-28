@@ -79,6 +79,19 @@ describe('readPicks', () => {
     expect(note("Don't tuck it, the hem is short")).toBe("Don't tuck it, the hem is short");
     expect(note('Leave it untucked')).toBe('Leave it untucked');
   });
+
+  it('leaves out a tip to wear the layer open in the cold', () => {
+    const note = (day: ReturnType<typeof makeDay>) => readPicks(answer([[1], [3, 'Wear open as an outer layer'], [4], [6]]), closet, [], [], day)[0].notes.hoodie;
+    expect(note(makeDay({ feelsMax: 3, feelsMin: 0 }))).toBeUndefined();
+    expect(note(makeDay({ feelsMax: 18, feelsMin: 14 }))).toBe('Wear open as an outer layer');
+  });
+
+  // Her real closet: "half-tuck" came back on the chinos under a cropped tee.
+  it('leaves out a tip to tuck in the pants, but not their hems', () => {
+    const note = (words: string) => readPicks(answer([[1], [2, words], [3]]), [tee, jeans, shoes], [])[0].notes.jeans;
+    expect(note('half-tuck')).toBeUndefined();
+    expect(note('Tuck the hem into the high-tops')).toBe('Tuck the hem into the high-tops');
+  });
 });
 
 describe('stylistPrompt', () => {
@@ -230,11 +243,50 @@ describe('details read from the photos', () => {
     expect(readPicks(answer([[1, 'Tuck it in'], [2], [3]]), [plain, jeans, shoes], [])[0].notes).toEqual({});
   });
 
+  it('stop a zip-it-up tip for a jacket with buttons', () => {
+    const note = (looks: string) =>
+      readPicks(answer([[1], [2], [3], [4, 'Zip it up against the rain']]), [tee, jeans, shoes, { ...jacket, details: details({ looks }) }], [])[0].notes[jacket.id];
+    expect(note('button-up, chest pockets')).toBeUndefined();
+    expect(note('full zip')).toBe('Zip it up against the rain');
+  });
+
+  it('leave thick pants out on a hot day when there are enough lighter ones', () => {
+    const light = [1, 2, 3, 4].map((n) => ({ ...cargos, id: `light${n}`, details: details({ warmth: 2 }) }));
+    const thick = { ...jeans, details: details({ warmth: 3 }) };
+    const hot = makeDay({ feelsMax: 34, feelsMin: 24, tempMax: 33, tempMin: 23 });
+    expect(todaysPool(context({ items: [tee, thick, shoes, ...light], day: hot }))).not.toContain(thick);
+    expect(todaysPool(context({ items: [tee, thick, shoes, ...light.slice(1)], day: hot }))).toContain(thick);
+  });
+
   it('keep hot-day pants out of the cold', () => {
     const linen = { ...cargos, details: details() };
     const pool = (day: ReturnType<typeof makeDay>) => todaysPool(context({ items: [tee, jeans, linen, shoes, jacket], day }));
     expect(pool(makeDay({ feelsMax: 3, feelsMin: 0 }))).not.toContain(linen);
     expect(pool(makeDay({ feelsMax: 30, feelsMin: 24 }))).toContain(linen);
+  });
+});
+
+// Her only jacket is for spring and fall, so it never came up all winter.
+describe('a fall jacket in the cold', () => {
+  const cold = makeDay({ feelsMax: 3, feelsMin: 0, tempMax: 5, tempMin: 2 });
+  const utility = makeItem({ id: 'utility', name: 'Utility Jacket', category: 'outerwear', seasons: ['spring', 'fall'] });
+  const zip = makeItem({ id: 'zip', name: 'Fleece Full-Zip Hoodie', subcategory: 'Hoodie' });
+  const items = [tee, zip, jeans, shoes, utility];
+
+  it('can be picked over a hoodie, and the stylist is told how', () => {
+    const pool = todaysPool(context({ items, day: cold }));
+    expect(pool).toContain(utility);
+    expect(stylistPrompt(context({ items, day: cold }), pool)).toContain('wear it over a hoodie or sweater');
+    expect(readPicks(answer([[1], [2], [3], [4], [5]]), items, [], [], cold)).toHaveLength(1);
+  });
+
+  it("isn't picked straight over a tee, unless there is no hoodie", () => {
+    expect(readPicks(answer([[1], [3], [4], [5]]), items, [], [], cold)).toHaveLength(0);
+    expect(readPicks(answer([[1], [2], [3], [4]]), [tee, jeans, shoes, utility], [], [], cold)).toHaveLength(1);
+  });
+
+  it('stays out on a hot day', () => {
+    expect(todaysPool(context({ items, day: makeDay({ feelsMax: 33, feelsMin: 24, tempMax: 33, tempMin: 24 }) }))).not.toContain(utility);
   });
 });
 

@@ -103,6 +103,16 @@ export function suitsDay(item: WardrobeItem, day: DayWeather, plan?: Occasion | 
   return !bra || plan === 'athletic' || !['freezing', 'cold', 'cool'].includes(band);
 }
 
+/** A jacket kept for spring and fall. In real cold it only works over a hoodie or sweater. */
+export function isLightJacket(item: WardrobeItem): boolean {
+  return item.category === 'outerwear' && item.seasons.includes('fall') && !item.seasons.includes('winter') && item.details?.warmth !== 1;
+}
+
+/** A hoodie, sweater or anything else that keeps you warm under a light jacket. */
+export function isWarmTop(item: WardrobeItem): boolean {
+  return item.category === 'tops' && (WARM_LAYER.test(itemText(item)) || (item.details?.warmth ?? 0) >= 4);
+}
+
 /** Small nudges toward pieces that suit the day especially well. 0 is neutral. */
 function weatherBonus(item: WardrobeItem, day: DayWeather): number {
   const text = itemText(item);
