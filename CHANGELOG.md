@@ -7,6 +7,13 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Today, the first screen in Outfits: one full outfit for the day with a note on how to wear each
+  piece. With a free Gemini key an AI stylist picks it from the closet, using the weather, what
+  she saved and skipped, what she wore lately and her own rules; only names and colours are sent,
+  never photos. Without a key, or once the free limit is used up, the app picks. "Wear this" logs
+  it in the Diary, "Something else" shows another, and the pick stays for the day.
+- Your rules: how she dresses, in her own words, for the AI stylist to follow. They go into
+  backups and sync (existing cloud projects need `supabase/schema.sql` run again for that).
 - Report a bug: a button next to Add, and on the crash screen, for anyone signed in. Reports are
   filed as issues on GitHub, without the sender's email (`docs/bug-reports.md`).
 - Accounts: when the site has its own Supabase project, everyone signs in before using it, with

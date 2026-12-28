@@ -51,6 +51,7 @@ so a new model needs a new file name.
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
 | `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |
 | `outfits.ts` / `styleProfile.ts` | Outfit suggestions: top and bottom pairings first (`pickVaried`), then shoes, layers and extras shared out between them (`shareOut`), so one piece can't be on every idea; `keepIdeas` holds the cards still while she saves and skips. Packing passes `reuse` for the opposite. My Style board profile |
+| `stylist.ts` / `styleRules.ts` | The Today screen's pick: what the AI is asked (names and colours only, never photos), the checks on its answer (`readPicks`), and the on-device pick when there's no key, a limit or no answer within 30 s. `useTodayPick` keeps the pick for the day, so reopening the app costs no AI call. Her rules are one record, synced as kind `styleRules` |
 | `tasteModel.ts` / `trainer.ts` | The taste model learned from saves, skips and hearts, and which outfit the Trainer asks about next |
 | `lookAlike.ts` / `lookMatch.ts` / `lookCache.ts` / `onnxModels.ts` | Photo matching with on-device models, what it's used for, and its own database (`stylerbox_looks`, left out of backups and sync) |
 | `seasons.ts` / `catalogSearch.ts` / `money.ts` | Season guesses, brand list and text helpers, dollar amounts |
@@ -73,6 +74,8 @@ so a new model needs a new file name.
 - **Import fixes:** `stylerbox_import_fixes_v1` (synced as kind `importFixes`; older cloud projects need
   `supabase/schema.sql` run again to accept it)
 - **Trips:** `stylerbox_trips_v1` (synced as kind `trips`; `onTripsChange` refreshes the Trips screen)
+- **Today:** `stylerbox_today_v1` (the day's picks and which were shown), `stylerbox_style_rules_v1` (her rules,
+  synced as kind `styleRules`; older cloud projects need `supabase/schema.sql` run again to accept it)
 - **UI:** `stylerbox_wardrobe_brand` (brand filter), `stylerbox_auto_clean_photos` (off by default),
   `stylerbox_photo_match_v1` (photo matching turned on)
 - **Store photos:** `stylerbox_store_photo_missed_v2` (lookups that found nothing, keyed `id|productCode|colorCode`;

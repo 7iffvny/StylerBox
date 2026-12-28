@@ -1,7 +1,7 @@
 // Pure helpers for cloud sync: fingerprints of records, splitting photos out, and
 // deciding what to push or pull. No network or database here, so it's easy to test.
 
-export const SYNC_KINDS = ['items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips', 'importFixes'] as const;
+export const SYNC_KINDS = ['items', 'outfits', 'diary', 'inspiration', 'styleFeedback', 'trips', 'importFixes', 'styleRules'] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
 
 /** Fields that hold photos. They go to cloud file storage, not the database row. */
@@ -13,6 +13,7 @@ export const PHOTO_FIELDS: Record<SyncKind, readonly string[]> = {
   styleFeedback: [],
   trips: [],
   importFixes: [],
+  styleRules: [],
 };
 
 export type SyncRecord = { id: string } & Record<string, unknown>;
@@ -51,6 +52,8 @@ export function modifiedAt(record: SyncRecord): string {
   const updated = record.updatedAt;
   const created = record.createdAt;
   if (typeof updated === 'string' && updated) return updated;
+  // Import fixes keep theirs as a number.
+  if (typeof updated === 'number') return new Date(updated).toISOString();
   if (typeof created === 'string' && created) return created;
   return new Date(0).toISOString();
 }

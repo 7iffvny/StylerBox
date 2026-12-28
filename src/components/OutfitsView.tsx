@@ -38,9 +38,11 @@ import { buildStyleProfile, describeTone, feedbackFromOutfit } from '../lib/styl
 import { isAIConfigured, styleTipsWithAI } from '../lib/ai';
 import { StyleBoard } from './StyleBoard';
 import { TodayWeather } from './TodayWeather';
+import { TodayView } from './TodayView';
 import { OutfitCollage } from './OutfitCollage';
 import { TripsView } from './TripsView';
 import { TrainerView } from './TrainerView';
+import { loadWeatherPrefs } from '../lib/weather';
 import { generateWeatherOutfits } from '../lib/weatherStyle';
 import { useLookAlike } from '../hooks/useLookAlike';
 import { learnTaste } from '../lib/tasteModel';
@@ -66,10 +68,11 @@ interface OutfitsViewProps {
   onSaveOutfit: (outfit: Outfit) => void;
   onDeleteOutfit: (id: string) => void;
   onWearOutfit: (outfit: Outfit) => void;
+  onLogWear: (entry: DiaryEntry, bumpWearCounts: boolean) => Promise<void>;
   onSelectItem: (item: WardrobeItem) => void;
 }
 
-type OutfitSubTab = 'suggest' | 'train' | 'saved' | 'build' | 'trips' | 'style';
+type OutfitSubTab = 'today' | 'suggest' | 'train' | 'saved' | 'build' | 'trips' | 'style';
 
 export function OutfitsView({
   items,
@@ -88,9 +91,10 @@ export function OutfitsView({
   onSaveOutfit,
   onDeleteOutfit,
   onWearOutfit,
+  onLogWear,
   onSelectItem,
 }: OutfitsViewProps) {
-  const [subTab, setSubTab] = useState<OutfitSubTab>('suggest');
+  const [subTab, setSubTab] = useState<OutfitSubTab>(initialAnchorItemId ? 'suggest' : 'today');
   const [occasion, setOccasion] = useState<Occasion | 'all'>('all');
   const [season, setSeason] = useState<Season | 'all'>('all');
   const [anchorId, setAnchorId] = useState<string>(initialAnchorItemId || '');
@@ -175,6 +179,18 @@ export function OutfitsView({
 
   // Outfit of the day: when today's weather is known and the switch is on, Ideas follow it.
   const [todayWeather, setTodayWeather] = useState<DayWeather | null>(null);
+  // The stylist waits for the forecast, but not for ever on a bad connection.
+  const [weatherKnown, setWeatherKnown] = useState(false);
+  const [weatherPlace, setWeatherPlace] = useState('');
+  const handleWeather = useCallback((day: DayWeather | null) => {
+    setTodayWeather(day);
+    setWeatherPlace(day ? (loadWeatherPrefs().place?.name ?? '') : '');
+    setWeatherKnown(true);
+  }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWeatherKnown(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [weatherOn, setWeatherOn] = useState(() => localStorage.getItem(WEATHER_ON_KEY) !== '0');
   const toggleWeather = (on: boolean) => {
     setWeatherOn(on);
@@ -295,16 +311,24 @@ export function OutfitsView({
       <div className="page-header">
         <div>
           <h1 className="page-title">Outfit Studio</h1>
-          <p className="page-subtitle">
-            Mix and match pieces you already own, or let color harmony spark a look.
-          </p>
+          {subTab !== 'today' && (
+            <p className="page-subtitle">
+              Mix and match pieces you already own, or let color harmony spark a look.
+            </p>
+          )}
         </div>
 
         <div className="segmented">
           <button
+            className={subTab === 'today' ? 'active' : ''}
+            onClick={() => setSubTab('today')}
+          >
+            Today
+          </button>
+          <button
             className={subTab === 'suggest' ? 'active' : ''}
             onClick={() => {
-              if (subTab === 'train' || subTab === 'style') setVisit((n) => n + 1);
+              if (subTab !== 'suggest' && subTab !== 'saved') setVisit((n) => n + 1);
               setSubTab('suggest');
             }}
           >
@@ -388,10 +412,35 @@ export function OutfitsView({
         />
       )}
 
+      {subTab === 'today' && (
+        <TodayView
+          context={{
+            items,
+            day: todayWeather,
+            unit: loadWeatherPrefs().unit,
+            profile,
+            tasteModel,
+            likeness,
+            diary,
+            feedback: styleFeedback,
+            outfits,
+            styleWords: [...profile.vibes, ...profile.silhouettes, ...describeTone(profile)],
+          }}
+          settings={settings}
+          weatherKnown={weatherKnown}
+          place={weatherPlace}
+          weather={<TodayWeather compact enabled={weatherOn} onToggle={toggleWeather} onWeather={handleWeather} />}
+          onStyleFeedback={onStyleFeedback}
+          onLogWear={onLogWear}
+          onSelectItem={onSelectItem}
+          onSeeIdeas={() => setSubTab('suggest')}
+        />
+      )}
+
       {/* SMART SUGGESTIONS */}
       {subTab === 'suggest' && (
         <div className="stack-md">
-          <TodayWeather enabled={weatherOn} onToggle={toggleWeather} onWeather={setTodayWeather} />
+          <TodayWeather enabled={weatherOn} onToggle={toggleWeather} onWeather={handleWeather} />
           <div className="controls-row">
             <select
               className="select-pill"

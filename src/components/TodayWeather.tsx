@@ -20,11 +20,14 @@ interface TodayWeatherProps {
   enabled: boolean;
   onToggle: (on: boolean) => void;
   /** Today's weather, or null while there's none. */
+  /** Called once the forecast is in, or can't be had. */
   onWeather: (day: DayWeather | null) => void;
+  /** For Today, which always follows the weather: just the forecast, or one line while there's no city yet. */
+  compact?: boolean;
 }
 
 /** The weather strip on top of Ideas: where she is, today's forecast, and the on/off switch. */
-export function TodayWeather({ enabled, onToggle, onWeather }: TodayWeatherProps) {
+export function TodayWeather({ enabled, onToggle, onWeather, compact = false }: TodayWeatherProps) {
   const [prefs, setPrefs] = useState<WeatherPrefs>(() => loadWeatherPrefs());
   const [day, setDay] = useState<DayWeather | null>(null);
   const [loading, setLoading] = useState(false);
@@ -71,6 +74,14 @@ export function TodayWeather({ enabled, onToggle, onWeather }: TodayWeatherProps
     onToggle(true);
   };
 
+  if (compact && !place && !picking) {
+    return (
+      <button type="button" className="weather-add text-sm" onClick={() => setPicking(true)}>
+        <CloudSun size={18} /> Add your city so outfits match the weather
+      </button>
+    );
+  }
+
   if (!place || picking) {
     return (
       <div className="card card-pad weather-card stack-sm">
@@ -86,7 +97,7 @@ export function TodayWeather({ enabled, onToggle, onWeather }: TodayWeatherProps
             </p>
           </div>
         </div>
-        <PlacePicker allowLocation onPick={pick} onCancel={place ? () => setPicking(false) : undefined} />
+        <PlacePicker allowLocation onPick={pick} onCancel={place || compact ? () => setPicking(false) : undefined} />
       </div>
     );
   }
@@ -125,19 +136,21 @@ export function TodayWeather({ enabled, onToggle, onWeather }: TodayWeatherProps
             )}
           </div>
         </div>
-        <div className="row" style={{ gap: 6 }}>
-          <div className="segmented segmented-sm" role="group" aria-label="Temperature unit">
-            {(['F', 'C'] as const).map((u) => (
-              <button key={u} type="button" className={prefs.unit === u ? 'active' : ''} onClick={() => updatePrefs({ ...prefs, unit: u })}>
-                °{u}
-              </button>
-            ))}
+        {!compact && (
+          <div className="row" style={{ gap: 6 }}>
+            <div className="segmented segmented-sm" role="group" aria-label="Temperature unit">
+              {(['F', 'C'] as const).map((u) => (
+                <button key={u} type="button" className={prefs.unit === u ? 'active' : ''} onClick={() => updatePrefs({ ...prefs, unit: u })}>
+                  °{u}
+                </button>
+              ))}
+            </div>
+            <label className="weather-toggle text-xs">
+              <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} disabled={!day} />
+              Match weather
+            </label>
           </div>
-          <label className="weather-toggle text-xs">
-            <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} disabled={!day} />
-            Match weather
-          </label>
-        </div>
+        )}
       </div>
     </div>
   );
