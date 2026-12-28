@@ -7,6 +7,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Swap one piece of today's outfit for another and keep the rest. What you swap away teaches it a little.
 - Leave a hoodie, jacket, hat or bag out of today's outfit with its X, and put it back. The next ideas
   leave that kind of piece out too.
 - Your rules can say "always wear a hat" (or a bag): every outfit then has one, taking turns.

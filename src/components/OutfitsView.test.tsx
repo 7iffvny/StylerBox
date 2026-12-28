@@ -174,7 +174,7 @@ describe('Today', () => {
     root = createRoot(host);
     await open();
     expect(wearing()).toHaveLength(4);
-    expect(host.querySelectorAll('.today-leave')).toHaveLength(1);
+    expect(host.querySelectorAll('[aria-label^="Leave out"]')).toHaveLength(1);
     await tap(host.querySelector('[aria-label="Leave out First Full-Zip Hoodie"]')!);
     expect(wearing()).toHaveLength(3);
     expect(host.querySelector('.today-why')!.textContent).not.toContain('keeps you warm');
@@ -188,6 +188,26 @@ describe('Today', () => {
     expect(worn[0].itemIds).toEqual(two.slice(0, 3));
     expect(worn[0].passedOver).toEqual([[...one].sort().join('|')]);
     expect(host.textContent).toContain('Wearing today');
+  });
+
+  it('swaps one piece and keeps the rest, and goes round them all', async () => {
+    const before = wearing();
+    const swapShoes = () => tap([...host.querySelectorAll('[aria-label^="Swap"]')][2]);
+    const seen = [before[2]];
+    for (let n = 0; n < 2; n++) {
+      await swapShoes();
+      expect(wearing().slice(0, 2)).toEqual(before.slice(0, 2));
+      seen.push(wearing()[2]);
+    }
+    expect(new Set(seen).size).toBe(3);
+    await swapShoes();
+    expect(seen.slice(0, 2)).toContain(wearing()[2]);
+    await tap(button('Wear this'));
+    expect(worn[0].itemIds).toHaveLength(3);
+    expect(host.querySelector('[aria-label^="Swap"]')).toBeNull();
+    const kept = [...worn[0].itemIds].sort().join('|');
+    expect(worn[0].passedOver).toHaveLength(2);
+    expect(worn[0].passedOver).not.toContain(kept);
   });
 
   it('remembers what she passed over before the one she wore', async () => {

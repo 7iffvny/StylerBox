@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiaryEntry, PieceDetails, WardrobeItem } from '../types';
 import { makeDay, makeItem } from '../test/factories';
-import { ownPicks } from './ownStylist';
+import { bestSwap, ownPicks, swapsFor } from './ownStylist';
 import { buildStyleProfile, feedbackFromOutfit, outfitKey } from './styleProfile';
 import { todaysPool, type StylistContext } from './stylist';
 import { learnTaste } from './tasteModel';
@@ -75,6 +75,21 @@ describe('ownPicks', () => {
       expect(new Set(hats(over).flat()).size).toBe(3);
     }
     expect(picks([...closet, ...caps], { plan: 'work' })[0].itemIds.some((id) => caps.some((c) => c.id === id))).toBe(false);
+  });
+
+  it('swaps a hoodie only for one that goes over the top, and never one her rules keep out', () => {
+    const zip = (id: string, color: string) => ({ ...hoodie, id, name: `${color} Full-Zip Hoodie`, colors: [color] });
+    const pullover = top('Navy', { id: 'pullover', name: 'Navy Pullover Hoodie', subcategory: 'Hoodie' });
+    const items = [...closet, zip('brown zip', 'Brown'), zip('red zip', 'Red'), pullover, jacket];
+    const ctx: StylistContext = {
+      items, date: '2026-12-28', day: cold, unit: 'F', plan: 'casual', rules: 'no red', profile: buildStyleProfile([], [], items),
+      diary: [], feedback: [], outfits: [], styleWords: [],
+    };
+    const outfit = [closet[1], closet[3], closet[6], hoodie];
+    expect(swapsFor(ctx, todaysPool(ctx), outfit, hoodie).map((i) => i.id)).toEqual(['brown zip']);
+    expect(bestSwap(ctx, todaysPool(ctx), outfit, hoodie, [])!.id).toBe('brown zip');
+    // A hoodie can't go under the zip hoodie, so it can't take the tee's place there.
+    expect(swapsFor(ctx, todaysPool(ctx), outfit, closet[1]).map((i) => i.id)).toEqual(['Black tee', 'Brown tee']);
   });
 
   it('goes for lighter bottoms in the heat', () => {

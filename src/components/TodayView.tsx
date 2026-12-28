@@ -1,13 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Check, Eye, Loader2, PenLine, Shuffle, Sparkles, Sun, ThumbsDown, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Eye, Loader2, PenLine, Shuffle, Sparkles, Sun, ThumbsDown, X } from 'lucide-react';
 import type { AppSettings, DiaryEntry, Occasion, StyleFeedback, WardrobeItem } from '../types';
 import { isAIConfigured } from '../lib/ai';
 import { generateId, toLocalDateKey } from '../lib/db';
 import { feedbackFromOutfit, outfitKey } from '../lib/styleProfile';
 import { unreadRules } from '../lib/ruleReader';
 import { loadStyleRules, MAX_RULES, saveStyleRules } from '../lib/styleRules';
-import { canLeaveOut } from '../lib/ownStylist';
-import { appPicks, askStylist, DAY_PLANS, leaveOut, leaveOutLike, type OutfitPick, type StylistContext } from '../lib/stylist';
+import { canLeaveOut, swapsFor } from '../lib/ownStylist';
+import { appPicks, askStylist, DAY_PLANS, leaveOut, leaveOutLike, swapPiece, todaysPool, type OutfitPick, type StylistContext } from '../lib/stylist';
 import type { PieceDetailsState } from '../hooks/usePieceDetails';
 import { todaysPlan, useTodayPick } from '../hooks/useTodayPick';
 
@@ -78,6 +78,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
 
   const pieces = pick ? pick.itemIds.map((id) => items.find((i) => i.id === id)).filter((i): i is WardrobeItem => Boolean(i)) : [];
   const left = (pick?.leftOut ?? []).map((id) => items.find((i) => i.id === id)).filter((i): i is WardrobeItem => Boolean(i));
+  const pool = pick && !worn ? todaysPool(dayContext()) : [];
   const wear = async (p: OutfitPick) => {
     setLogging(true);
     try {
@@ -126,6 +127,18 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
                       {pick.notes[it.id] && <span className="text-sm secondary">{pick.notes[it.id]}</span>}
                     </span>
                   </button>
+                  {!worn && swapsFor(dayContext(), pool, pieces, it).length > 0 && (
+                    <button
+                      type="button"
+                      className="today-leave today-swap"
+                      aria-label={`Swap ${it.name}`}
+                      title="Swap it for another"
+                      disabled={busy}
+                      onClick={() => change(swapPiece(pick, it.id, dayContext()))}
+                    >
+                      <ArrowLeftRight size={15} />
+                    </button>
+                  )}
                   {!worn && canLeaveOut(it, pieces) && (
                     <button
                       type="button"

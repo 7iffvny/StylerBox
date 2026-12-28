@@ -194,17 +194,59 @@ function goesOver(layer: WardrobeItem, pieces: WardrobeItem[]): boolean {
   return base.subcategory !== 'Sports Bra' && !pieces.some((i) => i.subcategory === 'Shorts');
 }
 
+const rulesFor = (ctx: StylistContext) => readRules(ctx.rules, { band: bandOf(ctx), date: ctx.date, plan: ctx.plan, rainy: Boolean(ctx.day && isRainy(ctx.day)) });
+const canDress = (list: WardrobeItem[]) => byKind(list, 'dresses').length > 0 || (byKind(list, 'tops').length > 0 && byKind(list, 'bottoms').length > 0);
+
+/** The pieces her rules and the kind of day allow. */
+function allowedToday(ctx: StylistContext, dayPool: WardrobeItem[], rules: RuleBook): WardrobeItem[] {
+  const fits = dayPool.filter((i) => !rules.bans(i));
+  // Jeans stay home for a workout, and a sports bra stays there the rest of the time.
+  const forPlan = fits.filter((i) => (ctx.plan === 'athletic' ? !NOT_FOR_GYM.has(i.subcategory) && i.category !== 'dresses' : i.subcategory !== 'Sports Bra'));
+  return canDress(forPlan) ? forPlan : fits;
+}
+
+/** What a piece does in an outfit. Only a piece that does the same can take its place. */
+const roleOf = (piece: WardrobeItem, pieces: WardrobeItem[]) =>
+  piece.category === 'accessories' ? piece.subcategory : piece.category === 'tops' ? (piece === baseOf(pieces) ? 'top' : 'open layer') : piece.category;
+
+/** The pieces that could take this one's place in the outfit, with everything else kept. */
+export function swapsFor(ctx: StylistContext, dayPool: WardrobeItem[], pieces: WardrobeItem[], piece: WardrobeItem): WardrobeItem[] {
+  const rules = rulesFor(ctx);
+  const role = roleOf(piece, pieces);
+  const rest = pieces.filter((i) => i !== piece);
+  const others = (list: WardrobeItem[], l: WardrobeItem) => list.filter((i) => i !== l);
+  const layersOf = (list: WardrobeItem[]) => list.filter((i) => i.category === 'outerwear' || (isOpenLayer(i) && i !== baseOf(list)));
+  const already = rest.some((l) => layersOf(pieces).includes(l) && !goesOver(l, others(pieces, l)));
+  return allowedToday(ctx, dayPool, rules).filter((i) => {
+    if (i.category !== piece.category || pieces.includes(i)) return false;
+    if (role === 'top' ? isOpenLayer(i) : role === 'open layer' ? !isOpenLayer(i) : roleOf(i, pieces) !== role) return false;
+    const next = [...rest, i];
+    return !rest.some((r) => clashes(r, i)) && !rules.breaks(next) && (already || layersOf(next).every((l) => goesOver(l, others(next, l))));
+  });
+}
+
+/** The best of those, leaving out the ones she already swapped away until they've all been round. */
+export function bestSwap(ctx: StylistContext, dayPool: WardrobeItem[], pieces: WardrobeItem[], piece: WardrobeItem, tried: readonly string[]): WardrobeItem | null {
+  const all = swapsFor(ctx, dayPool, pieces, piece);
+  const fresh = all.filter((i) => !tried.includes(i.id));
+  const score = makeScorer(ctx, rulesFor(ctx));
+  const rest = pieces.filter((i) => i !== piece);
+  let best: { item: WardrobeItem; value: number } | null = null;
+  for (const item of fresh.length ? fresh : all) {
+    // The same look again wouldn't feel like a swap, so another black tee waits for the rest.
+    const value = score([...rest, item]) - (lookKey(item) === lookKey(piece) ? 0.08 : 0);
+    if (!best || value > best.value) best = { item, value };
+  }
+  return best?.item ?? null;
+}
+
 /**
  * Today's outfits, best first, from the pieces that suit the day. Ones already shown today don't
  * come back while there are others.
  */
 export function ownPicks(ctx: StylistContext, dayPool: WardrobeItem[], shown: readonly string[] = []): OutfitPick[] {
-  const rules = readRules(ctx.rules, { band: bandOf(ctx), date: ctx.date, plan: ctx.plan, rainy: Boolean(ctx.day && isRainy(ctx.day)) });
-  const fits = dayPool.filter((i) => !rules.bans(i));
-  const canDress = (list: WardrobeItem[]) => byKind(list, 'dresses').length > 0 || (byKind(list, 'tops').length > 0 && byKind(list, 'bottoms').length > 0);
-  // Jeans stay home for a workout, and a sports bra stays there the rest of the time.
-  const forPlan = fits.filter((i) => (ctx.plan === 'athletic' ? !NOT_FOR_GYM.has(i.subcategory) && i.category !== 'dresses' : i.subcategory !== 'Sports Bra'));
-  const allowed = canDress(forPlan) ? forPlan : fits;
+  const rules = rulesFor(ctx);
+  const allowed = allowedToday(ctx, dayPool, rules);
   if (!canDress(allowed)) return [];
   const score = makeScorer(ctx, rules);
   const band = bandOf(ctx);

@@ -181,9 +181,11 @@ export function useTodayPick({ ready, date, plan, place, items, isWorn, reading,
   };
 
   return { pick: whole ? pick : undefined, worn, busy: busy || (ready && !settled), problem: saved?.problem, another,
-    /** Swaps the outfit on screen for the same one, changed. */
+    /** Puts her changed version of the outfit on screen. What she swapped away counts as passed over. */
     change: (next: OutfitPick) => {
-      if (saved && !busy) store({ ...saved, picks: saved.picks.map((p, n) => (n === saved.at ? next : p)) });
+      if (!saved || busy) return;
+      const shown = [...saved.shown.filter((key) => key !== keyOf(next)), keyOf(next)];
+      store({ ...saved, shown, picks: saved.picks.map((p, n) => (n === saved.at ? next : p)) });
     },
     again: () => void run([]),
     /** A second opinion from the AI, on top of what was already shown. */

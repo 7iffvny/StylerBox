@@ -7,7 +7,7 @@
 import type { AppSettings, Category, DayWeather, DiaryEntry, Occasion, Outfit, Season, StyleFeedback, WardrobeItem } from '../types';
 import { AILimitError, askAI, geminiFirstAnswer, isAIConfigured, readJson } from './ai';
 import { STYLIST_MODELS } from './constants';
-import { canLeaveOut, describe, ownPicks } from './ownStylist';
+import { bestSwap, canLeaveOut, describe, ownPicks } from './ownStylist';
 import { describeDetails, isCropped } from './pieceDetails';
 import { buildTitle, describeOutfit, isOpenLayer, pieceLabel, skippedPairings } from './outfits';
 import { outfitKey, type StyleProfile } from './styleProfile';
@@ -26,6 +26,8 @@ export interface OutfitPick {
   sawDetails?: boolean;
   /** Pieces she took off it for today, so she can put them back. */
   leftOut?: string[];
+  /** Pieces she swapped away, so the next swap brings one she hasn't seen. */
+  swappedOut?: string[];
 }
 
 /** What a piece she can leave out is for: a layer, a hat or a bag. */
@@ -38,6 +40,19 @@ export function leaveOut(pick: OutfitPick, ids: readonly string[], ctx: StylistC
   const pieces = all.filter((id) => !ids.includes(id)).map((id) => byId.get(id)).filter((i): i is WardrobeItem => Boolean(i));
   const { itemIds, why, notes } = describe(ctx, pieces);
   return { ...pick, itemIds, why, notes, leftOut: ids.length ? [...ids] : undefined };
+}
+
+/** The outfit with another piece in this one's place, or as it is when there's no other. */
+export function swapPiece(pick: OutfitPick, id: string, ctx: StylistContext): OutfitPick {
+  const byId = new Map(ctx.items.map((i) => [i.id, i]));
+  const pieces = pick.itemIds.map((p) => byId.get(p)).filter((i): i is WardrobeItem => Boolean(i));
+  const piece = byId.get(id);
+  const tried = [...(pick.swappedOut ?? []), id];
+  const other = piece && bestSwap(ctx, todaysPool(ctx), pieces, piece, tried);
+  if (!other) return pick;
+  const { itemIds, title, why, notes } = describe(ctx, pieces.map((i) => (i === piece ? other : i)));
+  // Once every one has been round, they all count as new again.
+  return { ...pick, itemIds, title, why, notes, swappedOut: tried.includes(other.id) ? [id] : tried };
 }
 
 /** The next outfit, without the kinds of piece she left out of the last one: no hoodie today means none on the next idea either. */
