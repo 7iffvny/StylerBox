@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AILimitError, OPENAI_TIMEOUT_MS, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured, toPattern } from './ai';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { geminiFirstAnswer, AILimitError, OPENAI_TIMEOUT_MS, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured, toPattern } from './ai';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { makeItem } from '../test/factories';
 
@@ -256,3 +256,63 @@ describe('OpenAI calls', () => {
   });
 });
 
+
+describe('geminiFirstAnswer', () => {
+  const settings = { ...DEFAULT_SETTINGS, aiProvider: 'gemini' as const, geminiApiKey: 'test-key-not-real' };
+  const waits = { stepMs: 5_000, backupAfterMs: 20_000, giveUpMs: 40_000 };
+  const good = (text: string) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
+  const down = (status: number) => ({ ok: false, status, text: async () => '' });
+  /** What each model does; a model that isn't listed hangs until it's called off. */
+  const stub = (models: Record<string, unknown>) => {
+    const asked: string[] = [];
+    const calledOff: string[] = [];
+    vi.stubGlobal('fetch', (url: string, init: { signal: AbortSignal }) => {
+      const model = /models\/([^:]+)/.exec(url)![1];
+      asked.push(model);
+      if (models[model]) return Promise.resolve(models[model]);
+      return new Promise((_, reject) =>
+        init.signal.addEventListener('abort', () => {
+          calledOff.push(model);
+          reject(new DOMException('off', 'AbortError'));
+        })
+      );
+    });
+    return { asked, calledOff };
+  };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks only the smartest model when it answers', async () => {
+    const { asked } = stub({ smart: good('A') });
+    expect(await geminiFirstAnswer(settings, {}, ['smart', 'second'], waits)).toBe('A');
+    expect(asked).toEqual(['smart']);
+  });
+
+  it('moves on at once from a busy model, and to the backup when all are', async () => {
+    const backup = GEMINI_FREE_MODELS[0].id;
+    const { asked } = stub({ smart: down(503), second: down(429), [backup]: good('B') });
+    expect(await geminiFirstAnswer(settings, {}, ['smart', 'second'], waits)).toBe('B');
+    expect(asked).toEqual(['smart', 'second', backup]);
+  });
+
+  it('does not wait out a model that hangs, and calls it off', async () => {
+    const { asked, calledOff } = stub({ second: good('C') });
+    const answer = geminiFirstAnswer(settings, {}, ['smart', 'second'], waits);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await answer).toBe('C');
+    expect(asked).toEqual(['smart', 'second']);
+    expect(calledOff).toEqual(['smart']);
+  });
+
+  it('gives up when everything hangs, and says so when the free limit is used up', async () => {
+    stub({});
+    const hung = expect(geminiFirstAnswer(settings, {}, ['smart'], waits)).rejects.toThrow('too long');
+    await vi.advanceTimersByTimeAsync(40_000);
+    await hung;
+    stub(Object.fromEntries(['smart', ...GEMINI_FREE_MODELS.map((m) => m.id)].map((m) => [m, down(429)])));
+    await expect(geminiFirstAnswer(settings, {}, ['smart'], waits)).rejects.toBeInstanceOf(AILimitError);
+  });
+});

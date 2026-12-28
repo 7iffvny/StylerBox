@@ -7,6 +7,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- A smarter stylist on Today. With a yes from whoever owns the closet, Gemini looks at each clothing
+  photo once and notes its fit, length, fabric, warmth and how dressy it is; the notes are saved on
+  the piece, sync with it and show on its page. Today asks the smartest free Gemini models first and
+  keeps the one from Settings as backup. A second check drops outfits that break a rule, don't suit
+  the weather or don't go together, before they show. The yes can be changed in Settings.
 - Today, the first screen in Outfits: one full outfit for the day with a note on how to wear each
   piece. With a free Gemini key an AI stylist picks it from the closet, using the weather, what
   she saved and skipped, what she wore lately and her own rules; only names and colours are sent,

@@ -1,10 +1,13 @@
 // The stylist behind Today: one full outfit for the day, picked from her closet. With an AI key
 // it asks the model for three at once, so "Something else" is instant and spends no extra free
-// calls. It sends only the pieces' names, types and colors, never photos. Whatever comes back is
-// checked against the closet before she sees it. With no key, or when the free limit is used up,
-// the on-device outfit maker picks instead.
+// calls. It sends only the pieces' names, types, colors and saved details (pieceDetails.ts), never
+// photos. With Gemini the smartest free models are asked first, and a second question checks the
+// outfits before she sees them. The code checks them too: her own pieces, whole, warm enough. With
+// no key, or when the free limit is used up, the on-device outfit maker picks instead.
 import type { AppSettings, Category, DayWeather, DiaryEntry, Occasion, Outfit, Season, StyleFeedback, WardrobeItem } from '../types';
-import { AILimitError, askAI, isAIConfigured, readJson } from './ai';
+import { AILimitError, askAI, geminiFirstAnswer, isAIConfigured, readJson } from './ai';
+import { STYLIST_MODELS } from './constants';
+import { describeDetails } from './pieceDetails';
 import { buildTitle, describeOutfit, generateOutfitSuggestions, isOpenLayer, pieceLabel, skippedPairings } from './outfits';
 import { outfitKey, type StyleProfile } from './styleProfile';
 import type { TasteModel } from './tasteModel';
@@ -18,10 +21,12 @@ export interface OutfitPick {
   /** How to wear each piece, by item id. The on-device picks have few of these. */
   notes: Record<string, string>;
   by: 'ai' | 'app';
+  /** Whether the stylist had details from the photos to go on when it picked this. */
+  sawDetails?: boolean;
 }
 
 /** Why the on-device outfit maker picked although an AI key is set. */
-export type StylistProblem = 'limit' | 'failed';
+export type StylistProblem = 'limit' | 'failed' | 'rejected';
 
 export interface StylistContext {
   items: WardrobeItem[];
@@ -48,9 +53,13 @@ export const DAY_PLANS: Array<{ id: Occasion; label: string }> = [
   { id: 'athletic', label: 'Workout' },
 ];
 
-const OUTFITS_PER_ASK = 3;
-/** A busy model can hang. After this long the on-device outfit maker picks, so she isn't left waiting. */
-const STYLIST_WAIT_MS = 30_000;
+const OUTFITS_PER_ASK = 4;
+/** How long each question may take. The smart models are often busy, so the backup joins in time. */
+const PICK_WAIT = { stepMs: 5_000, backupAfterMs: 22_000, giveUpMs: 45_000 };
+/** The second check is worth a short wait. Without an answer, the outfits show as they are. */
+const CHECK_WAIT = { stepMs: 4_000, backupAfterMs: 10_000, giveUpMs: 20_000 };
+/** An OpenAI model that hangs. After this long the on-device outfit maker picks. */
+const OPENAI_WAIT_MS = 30_000;
 
 function seasonOf(date: string): Season {
   const month = Number(date.slice(5, 7));
@@ -88,7 +97,7 @@ function weatherWords(day: DayWeather, unit: TempUnit): string {
   return parts.join(', ');
 }
 
-export function stylistPrompt(ctx: StylistContext, pool: WardrobeItem[], shown: readonly string[] = []): string {
+export function stylistPrompt(ctx: StylistContext, pool: WardrobeItem[], shown: readonly string[] = [], problems: readonly string[] = []): string {
   const byId = new Map(ctx.items.map((i) => [i.id, i]));
   const words = (ids: string[]) =>
     ids.map((id) => byId.get(id)).filter((i): i is WardrobeItem => Boolean(i)).map((i) => pieceLabel(i).toLowerCase()).join(' + ');
@@ -101,7 +110,7 @@ export function stylistPrompt(ctx: StylistContext, pool: WardrobeItem[], shown: 
   const worn = list([...wornLately(ctx.diary, ctx.date, 7)].map((id) => words([id])));
   const weekday = new Date(`${ctx.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const closet = pool.map((i, n) => {
-    const extra = [i.pattern !== 'solid' && i.pattern, i.favorite && 'a favorite', isOpenLayer(i) && 'can be worn open as a layer'].filter(Boolean);
+    const extra = [i.pattern !== 'solid' && i.pattern, i.details && describeDetails(i.details), i.favorite && 'a favorite', isOpenLayer(i) && 'can be worn open as a layer'].filter(Boolean);
     return `${n + 1}. ${i.name} (${[i.subcategory || i.category, i.colors.join('/'), ...extra].join(', ')})`;
   });
   const layer = ctx.day && needsLayer(ctx.day)
@@ -110,12 +119,13 @@ export function stylistPrompt(ctx: StylistContext, pool: WardrobeItem[], shown: 
   return `You are a sharp, practical personal stylist. Pick what this person should wear on ${weekday}, using only pieces from their own closet.
 The day: ${DAY_PLANS.find((p) => p.id === ctx.plan)?.label ?? 'Regular day'}.
 Weather: ${ctx.day ? weatherWords(ctx.day, ctx.unit) : `unknown, but it is ${seasonOf(ctx.date)}`}.
-${ctx.rules.trim() ? `Their own rules, which always come first:\n${ctx.rules.trim()}\n` : ''}${ctx.styleWords.length ? `Their style leans: ${ctx.styleWords.slice(0, 8).join(', ')}.\n` : ''}${liked ? `Outfits they liked:\n${liked}\n` : ''}${passed ? `Outfits they turned down, so avoid ones like these:\n${passed}\n` : ''}${seen ? `Already suggested today, so pick a different top and bottoms:\n${seen}\n` : ''}${worn ? `Worn in the last week, so prefer other pieces:\n${worn}\n` : ''}
+${ctx.rules.trim() ? `Their own rules, which always come first:\n${ctx.rules.trim()}\n` : ''}${ctx.styleWords.length ? `Their style leans: ${ctx.styleWords.slice(0, 8).join(', ')}.\n` : ''}${liked ? `Outfits they liked:\n${liked}\n` : ''}${passed ? `Outfits they turned down, so avoid ones like these:\n${passed}\n` : ''}${seen ? `Already suggested today, so pick a different top and bottoms:\n${seen}\n` : ''}${worn ? `Worn in the last week, so prefer other pieces:\n${worn}\n` : ''}${problems.length ? `Your last outfits were sent back, so don't repeat these mistakes:\n${list([...problems])}\n` : ''}
 Their closet:
 ${closet.join('\n')}
 
 Pick ${OUTFITS_PER_ASK} complete outfits, best first, each with a different top and different bottoms. Vary the jackets and shoes when you can.
 Each outfit has exactly one top and one bottom (or one dress), one pair of shoes, ${layer}, and at most one bag or hat, only if it adds something.
+A piece that can be worn open as a layer (a zip hoodie, a cardigan) always goes over a top or dress, never on its own.
 Balance the shapes: wide or baggy bottoms want a fitted, cropped or tucked top. A cropped or boxy top is already short, so it stays untucked. Keep to two or three colors that clearly belong together, and let the shoes echo a color in the outfit or stay neutral.
 Return ONLY a JSON object:
 { "outfits": [ { "title": "2 to 5 plain words", "why": "one sentence under 20 words on why these pieces work together and suit today's weather", "pieces": [ { "n": closet number, "note": "how to wear this piece in this outfit, or an empty string" } ] } ] }
@@ -130,7 +140,8 @@ const clean = (value: unknown, max: number): string => {
 
 /** Advice that can't be right: tucking in a top that's cut short. */
 function badNote(item: WardrobeItem, note: string): boolean {
-  return item.category === 'tops' && /\b(crop(ped)?|boxy)\b/i.test(`${item.name} ${item.subcategory}`) && /\btuck/i.test(note) && !/\b(don'?t|no|not|never|without)\b/i.test(note);
+  const short = item.details?.length ? item.details.length === 'cropped' : /\b(crop(ped)?|boxy)\b/i.test(`${item.name} ${item.subcategory}`);
+  return item.category === 'tops' && short && /\btuck/i.test(note) && !/\b(don'?t|no|not|never|without)\b/i.test(note);
 }
 
 /** Top or dress first, then bottoms, shoes, layers and extras: the order the screen shows. */
@@ -147,11 +158,13 @@ function isWhole(pieces: WardrobeItem[], pool: WardrobeItem[]): boolean {
   const of = (c: string) => pieces.filter((i) => i.category === c);
   const [tops, dresses] = [of('tops'), of('dresses')];
   const layers = tops.filter(isOpenLayer).length;
+  // A zip hoodie goes over something, unless hoodies are all she has.
+  const bare = !dresses.length && tops.length > 0 && tops.length === layers && pool.some((i) => i.category === 'tops' && !isOpenLayer(i));
   const base = dresses.length
     ? dresses.length === 1 && !of('bottoms').length && tops.length === layers && layers <= 1
     : of('bottoms').length === 1 && (tops.length === 1 || (tops.length === 2 && layers >= 1));
   const shoes = of('shoes').length === 1 || (!of('shoes').length && !pool.some((i) => i.category === 'shoes'));
-  return base && shoes && of('outerwear').length <= 1 && of('accessories').length <= 2;
+  return base && !bare && shoes && of('outerwear').length <= 1 && of('accessories').length <= 2;
 }
 
 /** Reads the model's answer, keeping only outfits that are whole, hers, warm enough, and not turned down before. */
@@ -182,6 +195,7 @@ export function readPicks(
       why: clean(o.why, 170) || describeOutfit(items),
       notes: Object.fromEntries(found.filter((f) => f.note && !badNote(f.item, f.note)).map((f) => [f.item.id, f.note])),
       by: 'ai',
+      sawDetails: items.some((i) => i.details),
     });
   }
   return out;
@@ -210,12 +224,72 @@ export function appPicks(ctx: StylistContext, shown: readonly string[] = []): Ou
   return shown.length ? appPicks(ctx) : [];
 }
 
-function withinWait<T>(answer: Promise<T>): Promise<T> {
+function withinWait<T>(answer: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The stylist took too long.')), STYLIST_WAIT_MS);
+    timer = setTimeout(() => reject(new Error('The stylist took too long.')), ms);
   });
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
+/** The smartest free Gemini model that answers in good time, or the OpenAI one picked in Settings. */
+function askSmart(settings: AppSettings, prompt: string, temperature: number, wait: typeof PICK_WAIT): Promise<string> {
+  if (settings.aiProvider !== 'gemini') return withinWait(askAI(settings, prompt, temperature), OPENAI_WAIT_MS);
+  const request = {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { temperature, responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'low' } },
+  };
+  return geminiFirstAnswer(settings, request, STYLIST_MODELS, wait);
+}
+
+export function checkPrompt(ctx: StylistContext, picks: OutfitPick[]): string {
+  const byId = new Map(ctx.items.map((i) => [i.id, i]));
+  const outfits = picks.map((p, n) => {
+    const rows = p.itemIds.map((id, k) => {
+      const i = byId.get(id)!;
+      const about = [i.subcategory || i.category, i.colors.join('/'), i.details && describeDetails(i.details)].filter(Boolean).join(', ');
+      return `  ${k + 1}. ${i.name} (${about})${p.notes[id] ? ` Tip: "${p.notes[id]}"` : ''}`;
+    });
+    return `Outfit ${n + 1}: ${p.why}\n${rows.join('\n')}`;
+  });
+  return `You check a stylist's work before the person sees it. Be fair: reject an outfit only for a real mistake, not because you'd have picked something else. Relaxed, sporty and streetwear looks are fine unless the day or the rules say otherwise.
+The day: ${DAY_PLANS.find((p) => p.id === ctx.plan)?.label ?? 'Regular day'}.
+Weather: ${ctx.day ? weatherWords(ctx.day, ctx.unit) : `unknown, but it is ${seasonOf(ctx.date)}`}.
+${ctx.rules.trim() ? `Their rules. Breaking one is always a mistake:\n${ctx.rules.trim()}\n` : ''}
+${outfits.join('\n\n')}
+
+Real mistakes: breaking a rule, too cold or too warm for the weather, pieces far apart in how dressy they are, colors or patterns that fight, shapes that don't work together, or wrong for the day.
+Also find tips that are wrong or say nothing useful, like tucking in a cropped top. List those in badTips; a bad tip alone is not a reason to reject the outfit.
+Return ONLY a JSON object with one entry for each outfit:
+{ "checks": [ { "outfit": outfit number, "ok": true or false, "problem": "the mistake in under 15 words, or empty", "badTips": [numbers of the pieces whose tip should go] } ] }`;
+}
+
+/** Takes out the outfits the check rejected, and the tips it found wrong. No verdict means it's fine. */
+export function applyCheck(raw: string, picks: OutfitPick[]): { picks: OutfitPick[]; problems: string[] } {
+  const { checks } = readJson<{ checks?: unknown }>(raw);
+  const rows = Array.isArray(checks) ? (checks as Array<{ outfit?: unknown; ok?: unknown; problem?: unknown; badTips?: unknown } | null>) : [];
+  const kept: OutfitPick[] = [];
+  const problems: string[] = [];
+  picks.forEach((pick, n) => {
+    const row = rows.find((r) => Number(r?.outfit) === n + 1);
+    if (row?.ok === false) {
+      problems.push(clean(row.problem, 120) || 'The pieces did not work together');
+      return;
+    }
+    const wrong = new Set((Array.isArray(row?.badTips) ? row.badTips : []).map((k) => pick.itemIds[Number(k) - 1]));
+    kept.push({ ...pick, notes: Object.fromEntries(Object.entries(pick.notes).filter(([id]) => !wrong.has(id))) });
+  });
+  return { picks: kept, problems };
+}
+
+/** The second check. Only with Gemini, where it's free; an OpenAI key would be charged for it. */
+async function secondCheck(ctx: StylistContext, settings: AppSettings, picks: OutfitPick[]): Promise<{ picks: OutfitPick[]; problems: string[] }> {
+  if (settings.aiProvider !== 'gemini' || !picks.length) return { picks, problems: [] };
+  try {
+    return applyCheck(await askSmart(settings, checkPrompt(ctx, picks), 0.1, CHECK_WAIT), picks);
+  } catch {
+    return { picks, problems: [] };
+  }
 }
 
 /** Outfits for today, best first: the AI stylist's when it can answer, else the app's own. */
@@ -225,12 +299,17 @@ export async function pickToday(
   shown: readonly string[] = []
 ): Promise<{ picks: OutfitPick[]; problem?: StylistProblem }> {
   if (!isAIConfigured(settings) || !dressable(ctx.items)) return { picks: appPicks(ctx, shown) };
+  const pool = todaysPool(ctx);
+  const ask = async (problems: string[]) => {
+    const answer = await askSmart(settings, stylistPrompt(ctx, pool, shown, problems), 0.8, PICK_WAIT);
+    return secondCheck(ctx, settings, readPicks(answer, pool, ctx.profile.skippedKeys, shown, ctx.day));
+  };
   try {
-    const pool = todaysPool(ctx);
-    const answer = await withinWait(askAI(settings, stylistPrompt(ctx, pool, shown), 0.8));
-    const picks = readPicks(answer, pool, ctx.profile.skippedKeys, shown, ctx.day);
+    let { picks, problems } = await ask([]);
+    // Every outfit was sent back: one more try, told what was wrong.
+    if (!picks.length && problems.length) ({ picks, problems } = await ask(problems));
     if (picks.length) return { picks };
-    return { picks: appPicks(ctx, shown), problem: 'failed' };
+    return { picks: appPicks(ctx, shown), problem: problems.length ? 'rejected' : 'failed' };
   } catch (err) {
     return { picks: appPicks(ctx, shown), problem: err instanceof AILimitError ? 'limit' : 'failed' };
   }

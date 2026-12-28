@@ -51,7 +51,8 @@ so a new model needs a new file name.
 | `linkImport.ts` / `productCodes.ts` | Add from Link (Microlink + weserv), Uniqlo Product ID, color code and size helpers |
 | `ai.ts` / `constants.ts` | Gemini/OpenAI calls (Auto-Tag, style reading, tips), `GEMINI_FREE_MODELS`, named colors |
 | `outfits.ts` / `styleProfile.ts` | Outfit suggestions: top and bottom pairings first (`pickVaried`), then shoes, layers and extras shared out between them (`shareOut`), so one piece can't be on every idea; `keepIdeas` holds the cards still while she saves and skips. Packing passes `reuse` for the opposite. My Style board profile |
-| `stylist.ts` / `styleRules.ts` | The Today screen's pick: what the AI is asked (names and colours only, never photos), the checks on its answer (`readPicks`), and the on-device pick when there's no key, a limit or no answer within 30 s. `useTodayPick` keeps the pick for the day, so reopening the app costs no AI call. Her rules are one record, synced as kind `styleRules` |
+| `stylist.ts` / `styleRules.ts` | The Today screen's pick: what the AI is asked (names, colours and saved details, never photos), the code's checks on its answer (`readPicks`), the second AI check (`checkPrompt`, `applyCheck`: rejected outfits are dropped, and if none pass it asks once more), and the on-device pick when there's no key, a limit or no answer. With Gemini it asks `STYLIST_MODELS` first through `geminiFirstAnswer` in `ai.ts`. `useTodayPick` keeps the pick for the day, so reopening the app costs no AI call. Her rules are one record, synced as kind `styleRules` |
+| `pieceDetails.ts` | What Gemini noted from each piece's photo (fit, length, fabric, warmth, dressiness), saved as `details` on the piece, so it syncs and is backed up with it. `usePieceDetails` runs it, six photos to a question, only after that account said yes (`stylistPhotos` in settings) and only with Gemini, where it's free. A new photo is read again; a trimmed one isn't. |
 | `tasteModel.ts` / `trainer.ts` | The taste model learned from saves, skips and hearts, and which outfit the Trainer asks about next |
 | `lookAlike.ts` / `lookMatch.ts` / `lookCache.ts` / `onnxModels.ts` | Photo matching with on-device models, what it's used for, and its own database (`stylerbox_looks`, left out of backups and sync) |
 | `seasons.ts` / `catalogSearch.ts` / `money.ts` | Season guesses, brand list and text helpers, dollar amounts |
@@ -100,7 +101,8 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
 
 - **Gemini:** this uses the user's own free AI Studio key, sent in the `x-goog-api-key` header.
   Only free models are used (`GEMINI_FREE_MODELS`, default 3.5 Flash-Lite). A 404, 429, 5xx or a
-  45 s timeout moves on to the next model. Google Search grounding is not free, so don't use it.
+  45 s timeout moves on to the next model. The stylist's smarter models (`STYLIST_MODELS`: Helium, 3.8 Flash,
+  3.6 Flash) are free too, but often busy (503 or a hang) and Helium allows 20 questions a day (Dec 2026). Google Search grounding is not free, so don't use it.
 - **images.weserv.nl:** a free image proxy with no daily limit. Use it for `image.uniqlo.com`,
   which sends no CORS headers. Uniqlo photo URLs, tried in order by `findUniqloPhoto`:
   `image.uniqlo.com/UQ/ST3/us/imagesgoods/{ID}/item/usgoods_{color}_{ID}_3x4.jpg`, then

@@ -660,7 +660,7 @@ export function inferColorsFromFingerprint(fp: VisualFingerprint): {
   return { colors: names.length > 0 ? names : ['Gray'], primaryHex };
 }
 
-function hammingDistanceHex(a: string, b: string): number {
+export function hammingDistanceHex(a: string, b: string): number {
   let dist = 0;
   const len = Math.min(a.length, b.length);
   for (let i = 0; i < len; i++) {

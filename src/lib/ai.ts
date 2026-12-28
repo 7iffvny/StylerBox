@@ -200,11 +200,13 @@ async function callGemini(
  */
 export async function geminiGenerate(
   settings: AppSettings,
-  request: Record<string, unknown>
+  request: Record<string, unknown>,
+  /** Other models than the one in Settings, or a way to call the question off. */
+  { models = geminiModelsToTry(settings.geminiModel), signal }: { models?: string[]; signal?: AbortSignal } = {}
 ): Promise<string> {
   const body = JSON.stringify(request);
   let sawLimit = false;
-  for (const model of geminiModelsToTry(settings.geminiModel)) {
+  for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent`;
@@ -215,7 +217,7 @@ export async function geminiGenerate(
         // The key goes in a header so it never shows up in URLs or logs.
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiApiKey.trim() },
         body,
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+        signal: signal ?? AbortSignal.timeout(GEMINI_TIMEOUT_MS),
       });
     } catch (err) {
       // A busy model can hang instead of answering. Try the next one.
@@ -247,6 +249,52 @@ export async function geminiGenerate(
     );
   }
   throw new Error('Gemini is busy or unavailable right now. Try again in a minute, or pick another model in Settings.');
+}
+
+/**
+ * Asks the smart models one after another without waiting out a hang: the next one starts when
+ * those before it have failed, or after `stepMs` without an answer. The first answer wins and the
+ * rest are called off. The models from Settings join last, after `backupAfterMs`.
+ */
+export async function geminiFirstAnswer(
+  settings: AppSettings,
+  request: Record<string, unknown>,
+  smart: string[],
+  { stepMs, backupAfterMs, giveUpMs }: { stepMs: number; backupAfterMs: number; giveUpMs: number }
+): Promise<string> {
+  const stop = new AbortController();
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  const backup = geminiModelsToTry(settings.geminiModel).filter((m) => !smart.includes(m));
+  const lanes = [
+    ...smart.map((model, n) => ({ models: [model], at: n * stepMs })),
+    { models: backup.length ? backup : geminiModelsToTry(settings.geminiModel), at: backupAfterMs },
+  ];
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let started = 0;
+      let failed = 0;
+      let limit: AILimitError | null = null;
+      const startNext = () => {
+        const lane = lanes[started++];
+        if (!lane) return;
+        geminiGenerate(settings, request, { models: lane.models, signal: stop.signal }).then(resolve, (err: unknown) => {
+          if (stop.signal.aborted) return;
+          failed++;
+          if (err instanceof AILimitError) limit = err;
+          if (failed === lanes.length) reject(limit ?? err);
+          else if (failed === started) startNext();
+        });
+      };
+      startNext();
+      lanes.forEach((lane, n) => {
+        if (n) timers.push(setTimeout(() => { if (started <= n) startNext(); }, lane.at));
+      });
+      timers.push(setTimeout(() => reject(new Error('Gemini took too long to answer.')), giveUpMs));
+    });
+  } finally {
+    timers.forEach(clearTimeout);
+    stop.abort();
+  }
 }
 
 async function callOpenAI(
@@ -317,6 +365,11 @@ async function callVisionAI(
 /** A question in words only, with no photos sent. */
 export function askAI(settings: AppSettings, prompt: string, temperature?: number): Promise<string> {
   return callVisionAI(settings, prompt, [], temperature);
+}
+
+/** A question about some photos, in the order given. */
+export function askAIAboutPhotos(settings: AppSettings, prompt: string, images: string[]): Promise<string> {
+  return callVisionAI(settings, prompt, images);
 }
 
 export async function analyzeGarmentWithAI(
