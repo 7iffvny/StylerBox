@@ -99,24 +99,29 @@ create policy "Own photos: remove" on storage.objects
   for delete to authenticated
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
+-- Things the app can't reach: Supabase's API doesn't serve this schema.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
 -- Who runs this project. Nobody can read or change this table from the app; the first
 -- account (yours, made in the setup guide before sign-ups are turned on) is put in it here.
-create table if not exists public.app_owners (
+create table if not exists private.app_owners (
   user_id uuid primary key references auth.users (id) on delete cascade
 );
-alter table public.app_owners enable row level security;
-revoke all on public.app_owners from anon, authenticated;
+alter table private.app_owners enable row level security;
+revoke all on private.app_owners from anon, authenticated;
 
-insert into public.app_owners (user_id)
+insert into private.app_owners (user_id)
 select id from auth.users
-where not exists (select 1 from public.app_owners)
+where not exists (select 1 from private.app_owners)
 order by created_at
 limit 1;
 
 -- The Members list in Settings: everyone with an account, for the owner only. It runs with
 -- the database's own rights because emails and sign-ins aren't readable from the app, so the
 -- owner check inside it is what keeps the list private: anyone else gets no rows.
-create or replace function public.list_members()
+create or replace function private.list_members()
 returns table (
   id uuid,
   email text,
@@ -152,8 +157,30 @@ as $$
     where o.bucket_id = 'photos'
     group by 1
   ) p on p.folder = u.id::text
-  where exists (select 1 from public.app_owners a where a.user_id = (select auth.uid()))
+  where exists (select 1 from private.app_owners a where a.user_id = (select auth.uid()))
   order by u.created_at desc;
+$$;
+
+revoke all on function private.list_members() from public, anon;
+grant execute on function private.list_members() to authenticated;
+
+-- The name the app calls. It has no special rights of its own.
+create or replace function public.list_members()
+returns table (
+  id uuid,
+  email text,
+  joined_at timestamptz,
+  last_sign_in_at timestamptz,
+  last_change_at timestamptz,
+  pieces bigint,
+  photo_bytes bigint
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.list_members();
 $$;
 
 revoke all on function public.list_members() from public, anon;

@@ -23,11 +23,12 @@ address, so a new one made for StylerBox is best.
 
 1. In that Google account, turn on **2-Step Verification**, then make an
    [app password](https://myaccount.google.com/apppasswords).
-2. In Supabase, open **Authentication → Emails → SMTP Settings**, turn on custom SMTP and enter:
+2. In Supabase, open **Authentication → Emails → SMTP Settings**, turn on custom SMTP (newer free
+   projects can't edit the email templates until this is on) and enter:
    - Sender email and username: the Gmail address. Sender name: `StylerBox`.
    - Host: `smtp.gmail.com`. Port: `465`.
    - Password: the app password (only ever here, never in the code or on GitHub).
-3. In **Authentication → Emails → Templates**, change both **Confirm signup** and **Magic Link** to:
+3. In **Authentication → Emails → Templates**, change both **Confirm sign up** and **Magic link or OTP** to:
 
    ```html
    <p>Your StylerBox code is <strong>{{ .Token }}</strong></p>
@@ -38,8 +39,10 @@ address, so a new one made for StylerBox is best.
 
 ## 3. Let people sign up
 
-**Authentication → Sign In / Providers:** turn **on** "Allow new users to sign up". Leave
-"Confirm email" on.
+**Authentication → Sign In / Providers:** turn **on** "Allow new users to sign up".
+
+Make sure **Confirm email** is on, and keep it on. Without it, someone could make an account with
+another person's email address.
 
 ## 4. Turn it on for the site
 
@@ -63,8 +66,11 @@ To turn accounts off again, delete the two variables and run the workflow again.
   shows how much is used and by whom.
 - **Privacy:** other members can't see anyone's closet or email. You, running the project, could
   open anything in the Supabase dashboard; the sign-in screen tells people so.
+- **Anyone with the link can sign up,** strangers and bots included, and they share the same
+  space. Check the Members list now and then.
 - **Stopping new people:** turn "Allow new users to sign up" off. Everyone who has an account keeps it.
 - **Removing someone:** delete their folder in **Storage → photos** (it's named after their user
-  ID), then the person in **Authentication → Users**. This deletes their cloud closet for good.
-- **Gmail limit:** about 500 emails a day. Supabase also has its own hourly limit, under
-  **Authentication → Rate Limits**.
+  ID), then the person in **Authentication → Users**.
+  In that order: Supabase won't delete someone who still has photos. This deletes their cloud closet for good.
+- **Email limits:** Supabase sends at most 30 codes an hour to start with (change it under
+  **Authentication → Rate Limits**), and one a minute to each person. Gmail allows about 500 a day.

@@ -110,6 +110,8 @@ export async function getClient(config: CloudConfig): Promise<SupabaseClient> {
 
 /** The same problems for people using the site's project: they have no dashboard to open. */
 function friendlyForMembers(message: string): string | undefined {
+  const wait = /only request this after (\d+) seconds?/i.exec(message)?.[1];
+  if (wait) return `A code was just sent. You can ask for another in ${wait} seconds.`;
   if (/failed to fetch|networkerror|load failed/i.test(message)) {
     return "Couldn't reach StylerBox's cloud. Check your connection and try again in a bit.";
   }
