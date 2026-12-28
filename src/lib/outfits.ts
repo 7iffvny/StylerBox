@@ -194,6 +194,14 @@ export function isOpenLayer(item: WardrobeItem): boolean {
   );
 }
 
+const BUTTONS_UP = /\b(button|open collar|linen shirt|broadcloth|oxford|flannel|overshirt|full open)\b/i;
+
+/** A shirt that buttons all the way down. */
+export const isButtonUp = (item: WardrobeItem): boolean => item.category === 'tops' && BUTTONS_UP.test(`${item.subcategory} ${item.name}`);
+
+/** A piece that opens down the front, so it can be worn open over a tee: jackets, zip hoodies, button-ups. */
+export const opensUp = (item: WardrobeItem): boolean => item.category === 'outerwear' || isOpenLayer(item) || isButtonUp(item);
+
 /** A shirt with a collar, which bunches up under a hoodie. */
 export const isCollared = (item: WardrobeItem): boolean => COLLARED.test(`${item.subcategory} ${item.name}`);
 

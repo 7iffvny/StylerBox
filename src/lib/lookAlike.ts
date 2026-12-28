@@ -6,6 +6,7 @@
 // Nothing leaves the device.
 import type { Category, WardrobeItem } from '../types';
 import { loadModel } from './onnxModels';
+import { findPanels, joinedParts, splitLayers, type Part, type Panel } from './photoPanels';
 import { findNearestColorName, loadImageElement } from './vision';
 
 const CLIP_FILE = 'fashion-clip-vision-int8.onnx';
@@ -40,8 +41,6 @@ const LABEL_KIND: Record<number, PieceKind> = {
 };
 /** The model's labels for bare legs. */
 const LEG_LABELS = new Set([12, 13]);
-/** Labels that mean a person is in the photo: hair, face, legs and arms. */
-const PERSON_LABELS = new Set([2, 11, 12, 13, 14, 15]);
 
 /** Which of her categories a piece in a photo can be. An upper piece may be a top or a jacket. */
 export const KIND_CATEGORIES: Record<PieceKind, Category[]> = {
@@ -54,7 +53,7 @@ export const KIND_CATEGORIES: Record<PieceKind, Category[]> = {
   scarf: ['accessories'],
 };
 
-export const KIND_LABEL: Record<PieceKind, string> = {
+const KIND_LABEL: Record<PieceKind, string> = {
   top: 'Top',
   bottom: 'Bottoms',
   dress: 'Dress',
@@ -71,7 +70,8 @@ const MIN_SHARE: Record<PieceKind, number> = {
   dress: 0.03,
   shoes: 0.002,
   hat: 0.002,
-  bag: 0.004,
+  // A coffee cup in hand reads as a very small bag.
+  bag: 0.012,
   scarf: 0.004,
 };
 
@@ -97,6 +97,13 @@ export function itemKind(item: Pick<WardrobeItem, 'category' | 'subcategory'>): 
   }
 }
 
+/** Two tops worn together: the shirt that's open, and the tee or tank under it. */
+export type Layer = 'over' | 'under';
+
+/** The name a piece goes by on screen. */
+export const kindLabel = (piece: Pick<FoundPiece, 'kind' | 'layer'>): string =>
+  piece.layer ? { over: 'Over', under: 'Under' }[piece.layer] : KIND_LABEL[piece.kind];
+
 export interface PieceRegion {
   kind: PieceKind;
   /** Bounds on the label grid, inclusive. */
@@ -108,36 +115,52 @@ export interface PieceRegion {
   share: number;
 }
 
+/** A piece's cells on the label grid, with the bounds and share it covers. */
+interface CutRegion extends PieceRegion {
+  cells: number[];
+  layer?: Layer;
+}
+
+function regionOf(kind: PieceKind, cells: number[], w: number, h: number, layer?: Layer): CutRegion {
+  const r: CutRegion = { kind, x0: w, y0: h, x1: 0, y1: 0, share: Number((cells.length / (w * h)).toFixed(4)), cells };
+  for (const c of cells) {
+    const [x, y] = [c % w, Math.floor(c / w)];
+    r.x0 = Math.min(r.x0, x);
+    r.x1 = Math.max(r.x1, x);
+    r.y0 = Math.min(r.y0, y);
+    r.y1 = Math.max(r.y1, y);
+  }
+  if (layer) r.layer = layer;
+  return r;
+}
+
+const KIND_ORDER: PieceKind[] = ['top', 'dress', 'bottom', 'shoes', 'hat', 'bag', 'scarf'];
+/** Kinds where two shapes in one picture are two pieces. Shoes come in twos anyway. */
+const APART_KINDS = new Set<PieceKind>(['top', 'dress', 'bottom']);
+
 /**
- * Turns the model's label grid into one region per kind of piece: left and right shoes count as
- * one, and so do a skirt and pants. Tiny specks are dropped.
+ * Turns the model's label grid into the pieces it shows. Left and right shoes count as one, and
+ * so do a skirt and pants; a shirt worn and another laid out beside it are two. Tiny specks are
+ * dropped.
  */
-export function regionsFromLabels(labels: ArrayLike<number>, w: number, h: number): PieceRegion[] {
-  const found = new Map<PieceKind, PieceRegion & { count: number }>();
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const kind = LABEL_KIND[labels[y * w + x]];
-      if (!kind) continue;
-      const r = found.get(kind);
-      if (!r) {
-        found.set(kind, { kind, x0: x, y0: y, x1: x, y1: y, share: 0, count: 1 });
-      } else {
-        r.x0 = Math.min(r.x0, x);
-        r.y0 = Math.min(r.y0, y);
-        r.x1 = Math.max(r.x1, x);
-        r.y1 = Math.max(r.y1, y);
-        r.count++;
-      }
+export function regionsFromLabels(labels: ArrayLike<number>, w: number, h: number): CutRegion[] {
+  const byKind = new Map<PieceKind, Uint8Array>();
+  for (let i = 0; i < w * h; i++) {
+    const kind = LABEL_KIND[labels[i]];
+    if (!kind) continue;
+    let grid = byKind.get(kind);
+    if (!grid) byKind.set(kind, (grid = new Uint8Array(w * h)));
+    grid[i] = 1;
+  }
+  const out: CutRegion[] = [];
+  for (const [kind, grid] of byKind) {
+    const parts: Part[] = joinedParts(grid, w, h, Math.max(1, Math.round(w / 32)));
+    const groups = APART_KINDS.has(kind) ? parts.map((p) => p.cells) : [parts.flatMap((p) => p.cells)];
+    for (const cells of groups) {
+      if (cells.length / (w * h) >= MIN_SHARE[kind]) out.push(regionOf(kind, cells, w, h));
     }
   }
-  const out: PieceRegion[] = [];
-  for (const r of found.values()) {
-    const share = r.count / (w * h);
-    if (share < MIN_SHARE[r.kind]) continue;
-    out.push({ kind: r.kind, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, share: Number(share.toFixed(4)) });
-  }
-  const order: PieceKind[] = ['top', 'dress', 'bottom', 'shoes', 'hat', 'bag', 'scarf'];
-  return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  return out.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.share - a.share);
 }
 
 export type BottomLength = 'short' | 'full';
@@ -165,13 +188,6 @@ export function bottomLength(labels: ArrayLike<number>, w: number, h: number, re
   return 'full';
 }
 
-/** Whether the label grid shows a person (face, hair, arms or legs) and not just a garment. */
-export function showsPerson(labels: ArrayLike<number>): boolean {
-  let n = 0;
-  for (let i = 0; i < labels.length; i++) if (PERSON_LABELS.has(labels[i])) n++;
-  return n / labels.length > 0.01;
-}
-
 /** The label with the highest score at each point of the model's [labels, h, w] output. */
 export function argmaxLabels(logits: ArrayLike<number>, labels: number, area: number): Uint8Array {
   const out = new Uint8Array(area);
@@ -188,6 +204,23 @@ export function argmaxLabels(logits: ArrayLike<number>, labels: number, area: nu
     out[i] = best;
   }
   return out;
+}
+
+/** How much surer of "hat" than "hair" the model must be: a real cap scores over 4, black hair read as a hat about 1. */
+const HAT_MARGIN = 2.5;
+
+/** Turns a hat back into hair when the model could hardly tell which it was. */
+export function dropDoubtfulHat(labels: Uint8Array, logits: ArrayLike<number>): Uint8Array {
+  const [HAT, HAIR] = [1, 2];
+  const area = labels.length;
+  let n = 0;
+  let sum = 0;
+  for (let i = 0; i < area; i++) {
+    if (labels[i] !== HAT) continue;
+    n++;
+    sum += logits[HAT * area + i] - logits[HAIR * area + i];
+  }
+  return n && sum / n < HAT_MARGIN ? labels.map((l) => (l === HAT ? HAIR : l)) : labels;
 }
 
 /** RGBA pixels to the normalised channels-first numbers a model expects. */
@@ -224,7 +257,7 @@ export type MatchLabel = 'close' | 'similar' | 'loose';
  * wearing them: the same piece mostly scores 0.85 to 0.95, the same kind of piece in a like
  * colour 0.75 to 0.9, and a different kind or colour below 0.7.
  */
-const MATCH_THRESHOLDS: Record<MatchLabel, number> = { close: 0.88, similar: 0.8, loose: 0.72 };
+export const MATCH_THRESHOLDS: Record<MatchLabel, number> = { close: 0.88, similar: 0.8, loose: 0.72 };
 
 export function matchLabel(sim: number): MatchLabel | null {
   if (sim >= MATCH_THRESHOLDS.close) return 'close';
@@ -255,6 +288,8 @@ export interface FoundPiece {
    * white tee under an open black shirt). Missing on pieces read before it was added.
    */
   colors?: string[];
+  /** Tops worn in layers: which one this is. Missing when it's worn on its own. */
+  layer?: Layer;
   look: Float32Array;
 }
 
@@ -327,19 +362,20 @@ async function labelGrid(src: HTMLCanvasElement, size = SEG_SIZE): Promise<{ lab
   const out = await session.run({ [session.inputNames[0]]: input });
   const logits = out[session.outputNames[0]];
   const [, n, gh, gw] = logits.dims;
-  return { labels: argmaxLabels(logits.data as Float32Array, n, gh * gw), size: gw };
+  const scores = logits.data as Float32Array;
+  return { labels: dropDoubtfulHat(argmaxLabels(scores, n, gh * gw), scores), size: gw };
 }
 
 /** Cuts one piece out of the photo onto white, with its main colour. */
 function cutOut(
   src: HTMLCanvasElement,
-  labels: Uint8Array,
   grid: number,
-  region: PieceRegion
+  region: CutRegion
 ): { piece: HTMLCanvasElement; hex: string; colors: string[]; box: FoundPiece['box'] } {
   const sx = src.width / grid;
   const sy = src.height / grid;
   const pad = 1;
+  const mine = new Set(region.cells);
   const gx0 = Math.max(0, region.x0 - pad);
   const gy0 = Math.max(0, region.y0 - pad);
   const gx1 = Math.min(grid - 1, region.x1 + pad);
@@ -360,7 +396,7 @@ function cutOut(
     for (let px = 0; px < w; px++) {
       const gx = Math.min(grid - 1, Math.floor((x + px) / sx));
       const i = (py * w + px) * 4;
-      if (LABEL_KIND[labels[gy * grid + gx]] === region.kind) {
+      if (mine.has(gy * grid + gx)) {
         if (px % step === 0 && py % step === 0) samples.push(d[i], d[i + 1], d[i + 2]);
       } else {
         d[i] = d[i + 1] = d[i + 2] = 255;
@@ -368,7 +404,8 @@ function cutOut(
     }
   }
   ctx.putImageData(img, 0, 0);
-  const { hex, colors } = colorsOfShades(mainShades(samples));
+  const { hex: mainHex, colors } = colorsOfShades(mainShades(samples));
+  const hex = colors.length > 1 ? mainHex : litColor(samples);
   const box: FoundPiece['box'] = [x / src.width, y / src.height, w / src.width, h / src.height].map((v) =>
     Number(v.toFixed(3))
   ) as FoundPiece['box'];
@@ -441,6 +478,19 @@ export function mainShades(pixels: ArrayLike<number>, k = 3, rounds = 8): Shade[
 }
 
 /**
+ * The colour of a one-colour piece as a store photo would show it: its brighter half, less the
+ * very brightest, so folds and a dim room don't turn an olive shirt nearly black.
+ */
+export function litColor(pixels: ArrayLike<number>): string {
+  const n = Math.floor(pixels.length / 3);
+  if (!n) return '#8F9299';
+  const light = (i: number) => pixels[i * 3] * 0.3 + pixels[i * 3 + 1] * 0.59 + pixels[i * 3 + 2] * 0.11;
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => light(a) - light(b));
+  const lit = order.slice(Math.floor(n * 0.5), Math.max(Math.floor(n * 0.5) + 1, Math.floor(n * 0.9)));
+  return toHex([0, 1, 2].map((c) => lit.reduce((sum, i) => sum + pixels[i * 3 + c], 0) / lit.length));
+}
+
+/**
  * The name for one shade of fabric. Muted shades are named by their tint and how light they
  * are, since fabric in real light rarely looks like the colour list's swatches: pale washed
  * jeans are a greyish blue (the swatch "Light Blue" is far bluer), khaki in shade is a dull
@@ -454,7 +504,11 @@ export function nameOfShade(rgb: readonly number[]): string {
   const chroma = max - min;
   const light = (max + min) / 2;
   // No tint: black, charcoal, grey or white by lightness.
-  if (chroma < 10) return light < 70 ? 'Black' : light < 115 ? 'Charcoal' : light < 205 ? 'Gray' : 'White';
+  if (chroma < 12) return light < 70 ? 'Black' : light < 115 ? 'Charcoal' : light < 205 ? 'Gray' : 'White';
+  // Olive in real light is nearly grey or brown, but its red never pulls ahead of its green.
+  if (b === min && r - b >= 8 && r - g <= (r - b) * 0.2 && g - r < 30 && light < 140) return 'Olive';
+  // White in a cool room has a faint blue cast.
+  if (chroma < 25 && b === max && light >= 205) return 'White';
   // A cool blue tint: washed denim and faded navy.
   if (chroma < 40 && b === max && b - r >= 12) return light < 80 ? 'Navy' : light < 125 ? 'Denim' : 'Light Blue';
   // A warm tint (red over green over blue): khaki, tan, camel and browns.
@@ -483,8 +537,37 @@ export function isShadeOf(a: string, b: string): boolean {
   });
 }
 
+/** A colour as CIELAB, where distances match how different two colours look. */
+function hexToLab(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace('#', '').slice(0, 6), 16) || 0;
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92;
+  });
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+  const y = f(r * 0.2126 + g * 0.7152 + b * 0.0722);
+  const z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/** How different two colours are. Tint counts for more than lightness, which changes with the light in the room. */
+export function colorDistance(a: string, b: string): number {
+  const [p, q] = [hexToLab(a), hexToLab(b)];
+  return Math.hypot((p[0] - q[0]) * 0.7, (p[1] - q[1]) * 1.3, (p[2] - q[2]) * 1.3);
+}
+
+const OFF_WHITES = new Set(['White', 'Cream']);
+
+/** Whether two colour names could be one piece in different light: white jeans read cream by a warm lamp. */
+export function alikeInName(a: string, b: string): boolean {
+  return a === b || isShadeOf(a, b) || (OFF_WHITES.has(a) && OFF_WHITES.has(b));
+}
+
 /** A second colour is named only when it covers at least this share of the piece. */
 const SECOND_COLOR_SHARE = 0.3;
+/** And differs from the main one by this much, so the folds of a dark shirt aren't a second colour. */
+const SECOND_COLOR_GAP = 80;
 
 /**
  * A piece's colour names from its shades, main first. Shades with the same name count
@@ -502,9 +585,67 @@ export function colorsOfShades(shades: Shade[]): { colors: string[]; hex: string
   const named = [...byName.entries()].sort((a, b) => b[1].share - a[1].share);
   if (!named.length) return { colors: [], hex: '#8F9299' };
   const colors = [named[0][0]];
-  const second = named.find(([name, { share }], i) => i > 0 && share >= SECOND_COLOR_SHARE && !isShadeOf(name, named[0][0]));
+  const main = named[0][1].best.rgb;
+  const second = named.find(
+    ([name, { share, best }], i) =>
+      i > 0 &&
+      share >= SECOND_COLOR_SHARE &&
+      !isShadeOf(name, named[0][0]) &&
+      Math.hypot(best.rgb[0] - main[0], best.rgb[1] - main[1], best.rgb[2] - main[2]) >= SECOND_COLOR_GAP
+  );
   if (second) colors.push(second[0]);
-  return { colors, hex: toHex(named[0][1].best.rgb) };
+  return { colors, hex: toHex(main) };
+}
+
+/** The most rows of one kind a photo gets: a collage of tops shouldn't fill the screen. */
+const MAX_OF_KIND: Record<PieceKind, number> = { top: 3, bottom: 2, dress: 2, shoes: 1, hat: 1, bag: 1, scarf: 1 };
+
+/** How far apart two photos of one piece can be in colour: olive in the sun and in a dim room. */
+const NEAR_COLOR = 40;
+
+/** Whether two pieces found in one picture are the same piece, or as good as: same kind, same colour. */
+function samePiece(a: FoundPiece, b: FoundPiece): boolean {
+  if (a.kind !== b.kind) return false;
+  // An open shirt can be the plain top of the next photo, but never the tee under it.
+  if (a.layer && b.layer && a.layer !== b.layer) return false;
+  if (a.length && b.length && a.length !== b.length) return false;
+  return alikeInName(a.color, b.color);
+}
+
+/**
+ * The pieces of a whole picture with repeats joined: the olive shirt in all four photos of a
+ * collage, or the jeans worn and laid out beside the outfit, are one piece whose look is the
+ * average of what each photo showed. The kinds stay in order, the piece seen most first.
+ */
+export function joinSamePieces(pieces: FoundPiece[]): FoundPiece[] {
+  const groups: FoundPiece[][] = [];
+  for (const piece of [...pieces].sort((a, b) => b.share - a.share)) {
+    const group = groups.find((g) => g.some((p) => samePiece(p, piece)) && colorDistance(g[0].hex, piece.hex) < NEAR_COLOR);
+    if (group) group.push(piece);
+    else groups.push([piece]);
+  }
+  const joined = groups.map((group): FoundPiece => {
+    const main = group[0];
+    if (group.length === 1) return main;
+    const sum = new Float32Array(main.look.length);
+    // The bigger it is in the picture, the more its look says.
+    for (const p of group) p.look.forEach((v, i) => (sum[i] += v * Math.sqrt(p.share)));
+    return {
+      ...main,
+      share: Number(group.reduce((n, p) => n + p.share, 0).toFixed(4)),
+      length: group.find((p) => p.length)?.length,
+      layer: group.find((p) => p.layer)?.layer,
+      look: normalizeVec(sum),
+    };
+  });
+  const counts = new Map<PieceKind, number>();
+  return joined
+    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.share - a.share)
+    .filter((p) => {
+      const n = (counts.get(p.kind) ?? 0) + 1;
+      counts.set(p.kind, n);
+      return n <= MAX_OF_KIND[p.kind];
+    });
 }
 
 /**
@@ -521,41 +662,81 @@ export function colorsFromPieces(pieces: FoundPiece[], max = 4): string[] {
   return out.slice(0, max);
 }
 
+/** The average colour of each cell of a label grid laid over a picture. */
+function cellColors(src: HTMLCanvasElement, grid: number): (cell: number) => [number, number, number] {
+  const [, ctx] = canvas(grid, grid);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 0, 0, grid, grid);
+  const d = ctx.getImageData(0, 0, grid, grid).data;
+  return (cell) => [d[cell * 4], d[cell * 4 + 1], d[cell * 4 + 2]];
+}
+
+/** One photo of a collage, on its own canvas. */
+function cropPanel(src: HTMLCanvasElement, p: Panel): HTMLCanvasElement {
+  const [c, ctx] = canvas(p.w, p.h);
+  ctx.drawImage(src, p.x, p.y, p.w, p.h, 0, 0, p.w, p.h);
+  return c;
+}
+
+/** The least share of the whole picture a piece needs for its look to be read. */
+const SMUDGE = 0.001;
+
 /** Finds the pieces in an outfit photo and reads how each one looks. */
 export async function findPiecesInPhoto(dataUrl: string): Promise<FoundPiece[]> {
   const src = await photoCanvas(dataUrl);
-  const { labels, size } = await labelGrid(src);
+  const whole = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
   const pieces: FoundPiece[] = [];
-  for (const region of regionsFromLabels(labels, size, size)) {
-    const { piece, hex, colors, box } = cutOut(src, labels, size, region);
-    pieces.push({
-      kind: region.kind,
-      box,
-      share: region.share,
-      length: region.kind === 'bottom' ? bottomLength(labels, size, size, region) : undefined,
-      color: colors[0] ?? findNearestColorName(hex).name,
-      hex,
-      colors,
-      look: await lookOf(piece),
+  const panels = findPanels(whole, src.width, src.height);
+  for (const panel of panels) {
+    const part = cropPanel(src, panel);
+    const { labels, size } = await labelGrid(part);
+    const colorAt = cellColors(part, size);
+    const regions = regionsFromLabels(labels, size, size).flatMap((region) => {
+      const layers = region.kind === 'top' ? splitLayers(region, colorAt, size, size) : null;
+      if (!layers) return [region];
+      return [regionOf('top', layers.over, size, size, 'over'), regionOf('top', layers.under, size, size, 'under')];
     });
+    // A strip of an app with a profile picture in it can hold a tiny hat, but no outfit.
+    if (panels.length > 1 && !regions.some((r) => APART_KINDS.has(r.kind))) continue;
+    const [fx, fy] = [panel.w / src.width, panel.h / src.height];
+    for (const region of regions) {
+      // The shoes of someone small in one corner of a collage are a smudge: nothing can match them.
+      if (region.share * fx * fy < SMUDGE) continue;
+      const { piece, hex, colors, box } = cutOut(part, size, region);
+      pieces.push({
+        kind: region.kind,
+        box: [panel.x / src.width + box[0] * fx, panel.y / src.height + box[1] * fy, box[2] * fx, box[3] * fy].map((v) =>
+          Number(v.toFixed(3))
+        ) as FoundPiece['box'],
+        share: Number((region.share * fx * fy).toFixed(4)),
+        length: region.kind === 'bottom' ? bottomLength(labels, size, size, region) : undefined,
+        color: colors[0] ?? findNearestColorName(hex).name,
+        hex,
+        colors,
+        layer: region.layer,
+        look: await lookOf(piece),
+      });
+    }
   }
-  return pieces;
+  return joinSamePieces(pieces);
 }
 
 /**
- * The look of one closet piece from its photo. Store photos of the piece alone are read whole;
- * when someone is wearing it, only that piece is cut out, so a hoodie on a model in matching
- * shorts reads as the hoodie.
+ * The look of one closet piece from its photo, and its colour there. The piece is cut out as
+ * the ones in outfit photos are, so a shirt laid flat on a wide grey backdrop compares fairly
+ * with one on a model, and a hoodie worn with matching shorts reads as the hoodie. Pieces the
+ * model can't find are read whole.
  */
-export async function lookOfItem(item: WardrobeItem): Promise<Float32Array> {
+export async function lookOfItem(item: WardrobeItem): Promise<{ look: Float32Array; hex?: string }> {
   const src = await photoCanvas(item.thumbnailDataUrl || item.imageDataUrl);
   const kind = itemKind(item);
   if (kind) {
     const { labels, size } = await labelGrid(src, SEG_SIZE_ITEM);
-    if (showsPerson(labels)) {
-      const region = regionsFromLabels(labels, size, size).find((r) => r.kind === kind);
-      if (region) return lookOf(cutOut(src, labels, size, region).piece);
+    const region = regionsFromLabels(labels, size, size).find((r) => r.kind === kind);
+    if (region) {
+      const { piece, hex } = cutOut(src, size, region);
+      return { look: await lookOf(piece), hex };
     }
   }
-  return lookOf(src);
+  return { look: await lookOf(src) };
 }

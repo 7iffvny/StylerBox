@@ -3,7 +3,7 @@ import { usePasteListener } from '../hooks/usePasteListener';
 import { ImagePlus, Link2, Loader2, Plus, RotateCcw, ScanSearch, Shirt, Sparkles, Trash2, X } from 'lucide-react';
 import type { AppSettings, InspirationPhoto, WardrobeItem } from '../types';
 import type { LookAlikeState } from '../hooks/useLookAlike';
-import { colorsFromPieces, KIND_LABEL, LOOK_ALIKE_MB, MATCH_WORDS } from '../lib/lookAlike';
+import { colorsFromPieces, LOOK_ALIKE_MB, MATCH_WORDS, kindLabel } from '../lib/lookAlike';
 import { canBe, matchPieces, recreateLook } from '../lib/lookMatch';
 import { explainTaste, lookFavorites, type TasteModel } from '../lib/tasteModel';
 import { NAMED_COLORS, PATTERN_LABEL } from '../lib/constants';
@@ -67,17 +67,17 @@ export function StyleBoard({
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const aiOn = isAIConfigured(settings);
-  const { status: matchStatus, itemLooks, photoPieces } = lookAlike;
+  const { status: matchStatus, itemLooks, itemTones, photoPieces } = lookAlike;
   // For each photo: the pieces found in it and her closest pieces, once it has been read.
   const photoMatches = useMemo(() => {
     const out = new Map<string, ReturnType<typeof matchPieces>>();
     for (const photo of photos) {
       // Only kinds she owns: "Shoes: nothing close" says nothing when she has no shoes saved.
       const pieces = photoPieces.get(photo.id)?.filter((p) => items.some((i) => canBe(i, p)));
-      if (pieces) out.set(photo.id, matchPieces(pieces, items, itemLooks));
+      if (pieces) out.set(photo.id, matchPieces(pieces, items, itemLooks, itemTones));
     }
     return out;
-  }, [photos, photoPieces, items, itemLooks]);
+  }, [photos, photoPieces, items, itemLooks, itemTones]);
   const taste = useMemo(() => (tasteModel ? explainTaste(tasteModel, items) : null), [tasteModel, items]);
   // Pieces whose look (shape, fabric, fit) fits what she likes, once it has learned from looks.
   const lookPicks = useMemo(() => (tasteModel ? lookFavorites(tasteModel, items) : []), [tasteModel, items]);
@@ -645,7 +645,7 @@ function PhotoMatches({
         <div key={`${piece.kind}-${i}`} className="row" style={{ gap: 6, alignItems: 'center', minWidth: 0 }}>
           <span className="row text-xs muted" style={{ gap: 4, width: 62, flexShrink: 0 }}>
             <span className="color-dot" style={{ background: piece.hex }} />
-            {KIND_LABEL[piece.kind]}
+            {kindLabel(piece)}
           </span>
           {matches.length ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, minWidth: 0 }}>

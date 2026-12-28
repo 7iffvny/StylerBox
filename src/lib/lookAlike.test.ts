@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { argmaxLabels, bottomLength, colorsFromPieces, colorsOfShades, isShadeOf, itemKind, mainShades, matchLabel, nameOfShade, normalizeVec, regionsFromLabels, showsPerson, similarity, toModelInput } from './lookAlike';
+import { argmaxLabels, bottomLength, dropDoubtfulHat, joinSamePieces, litColor, colorsFromPieces, colorsOfShades, isShadeOf, itemKind, mainShades, matchLabel, nameOfShade, normalizeVec, regionsFromLabels, similarity, toModelInput } from './lookAlike';
 import { NAMED_COLORS } from './constants';
 import type { FoundPiece } from './lookAlike';
 
@@ -26,11 +26,6 @@ describe('regionsFromLabels', () => {
     const specks = new Uint8Array(10000);
     specks[5] = 4; // one pixel of "top"
     expect(regionsFromLabels(specks, 100, 100)).toEqual([]);
-  });
-
-  it('tells a photo with a person from a piece on its own', () => {
-    expect(showsPerson(grid)).toBe(true);
-    expect(showsPerson(new Uint8Array(100).fill(4))).toBe(false);
   });
 });
 
@@ -172,5 +167,51 @@ describe('bottomLength', () => {
 
   it("can't tell when the photo cuts the bottoms off", () => {
     expect(bottomLength(grid(8, 19, 19), 20, 20, region(8, 19))).toBeUndefined();
+  });
+});
+
+describe('busy photos', () => {
+  it('counts a shirt worn and one laid out beside it as two', () => {
+    const grid = new Uint8Array(64 * 64);
+    for (let y = 10; y < 40; y++) for (let x = 5; x < 25; x++) grid[y * 64 + x] = 4;
+    for (let y = 10; y < 25; y++) for (let x = 45; x < 60; x++) grid[y * 64 + x] = 4;
+    expect(regionsFromLabels(grid, 64, 64).map((r) => [r.kind, r.x0])).toEqual([['top', 5], ['top', 45]]);
+  });
+
+  it("doesn't take black hair for a hat when the model is barely surer", () => {
+    // Two cells, three labels (background, hat, hair).
+    const barely = [0, 0, 5, 5, 4, 4];
+    const surely = [0, 0, 9, 9, 4, 4];
+    expect([...dropDoubtfulHat(argmaxLabels(barely, 3, 2), barely)]).toEqual([2, 2]);
+    expect([...dropDoubtfulHat(argmaxLabels(surely, 3, 2), surely)]).toEqual([1, 1]);
+  });
+
+  it('reads the lit side of a shirt, not its folds', () => {
+    // Half in shadow, half lit: the swatch is the lit olive.
+    const px = [...Array(50).fill([25, 25, 20]), ...Array(50).fill([90, 95, 65])].flat();
+    expect(litColor(px)).toBe('#5A5F41');
+  });
+
+  it('calls olive olive in a dim room, and white jeans white', () => {
+    expect(nameOfShade([52, 52, 40])).toBe('Olive');
+    expect(nameOfShade([89, 86, 54])).toBe('Olive');
+    expect(nameOfShade([213, 229, 232])).toBe('White');
+  });
+
+  const found = (over: Partial<FoundPiece>): FoundPiece => ({ kind: 'top', box: [0, 0, 1, 1], share: 0.1, color: 'Olive', hex: '#464739', look: normalizeVec([1, 0]), ...over });
+
+  it('joins the same piece across the photos of a collage, but not the tee under it', () => {
+    const joined = joinSamePieces([
+      found({ share: 0.05, hex: '#59563A' }),
+      found({ layer: 'over' }),
+      found({ layer: 'under', color: 'White', hex: '#DDDBD8', share: 0.02 }),
+      found({ kind: 'bottom', color: 'White', hex: '#D5E5E8', share: 0.03 }),
+      found({ kind: 'bottom', color: 'Cream', hex: '#D9CDC1', share: 0.02, length: 'full' }),
+    ]);
+    expect(joined.map((p) => [p.kind, p.layer, p.color, p.length])).toEqual([
+      ['top', 'over', 'Olive', undefined],
+      ['top', 'under', 'White', undefined],
+      ['bottom', undefined, 'White', 'full'],
+    ]);
   });
 });

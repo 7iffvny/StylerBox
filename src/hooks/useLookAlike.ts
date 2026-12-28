@@ -5,7 +5,8 @@ import {
   clearLooks,
   getItemLooks,
   getPhotoLooks,
-  photoSig,
+  itemSig,
+  ITEMS_VERSION,
   piecesSig,
   PIECES_VERSION,
   pruneLooks,
@@ -25,6 +26,8 @@ export interface LookAlikeState {
   /** Pieces and photos read so far in this pass, when reading. */
   progress: { done: number; total: number } | null;
   itemLooks: ReadonlyMap<string, Float32Array>;
+  /** Each piece's colour in its own photo, by item id. */
+  itemTones: ReadonlyMap<string, string>;
   photoPieces: ReadonlyMap<string, FoundPiece[]>;
   error: string | null;
   turnOn: () => void;
@@ -45,6 +48,7 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
   const [downloadShare, setDownloadShare] = useState(0);
   const [progress, setProgress] = useState<LookAlikeState['progress']>(null);
   const [itemLooks, setItemLooks] = useState<Map<string, Float32Array>>(() => new Map());
+  const [itemTones, setItemTones] = useState<Map<string, string>>(() => new Map());
   const [photoPieces, setPhotoPieces] = useState<Map<string, FoundPiece[]>>(() => new Map());
   const [error, setError] = useState<string | null>(null);
   const [kick, setKick] = useState(0);
@@ -70,8 +74,10 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
             items: new Map(itemRecs.map((r) => [r.id, r.sig])),
             photos: new Map(photoRecs.map((r) => [r.id, r.sig])),
           };
-          setItemLooks(new Map(itemRecs.map((r) => [r.id, r.look])));
-          // Photos read by an older version are read again before their pieces are shown.
+          // Anything read by an older version is read again before it's used.
+          const current = itemRecs.filter((r) => r.sig.startsWith(`${ITEMS_VERSION}:`));
+          setItemLooks(new Map(current.map((r) => [r.id, r.look])));
+          setItemTones(new Map(current.flatMap((r): Array<[string, string]> => (r.hex ? [[r.id, r.hex]] : []))));
           setPhotoPieces(
             new Map(photoRecs.filter((r) => r.sig.startsWith(`${PIECES_VERSION}:`)).map((r) => [r.id, r.pieces]))
           );
@@ -81,7 +87,7 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
           const { items: its, photos: phs } = latest.current;
           return {
             photos: phs.filter((p) => known.photos.get(p.id) !== piecesSig(p.imageDataUrl)),
-            items: its.filter((i) => photoOf(i) && known.items.get(i.id) !== photoSig(photoOf(i))),
+            items: its.filter((i) => photoOf(i) && known.items.get(i.id) !== itemSig(photoOf(i))),
           };
         };
         let todo = pending();
@@ -110,12 +116,18 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
               setPhotoPieces((prev) => new Map(prev).set(photo.id, pieces));
             } else {
               const item = todo.items[0];
-              const sig = photoSig(photoOf(item));
+              const sig = itemSig(photoOf(item));
               try {
-                const look = await lookAlike.lookOfItem(item);
-                await putItemLook({ id: item.id, sig, look });
+                const { look, hex } = await lookAlike.lookOfItem(item);
+                await putItemLook({ id: item.id, sig, look, hex });
                 if (stale()) return;
                 setItemLooks((prev) => new Map(prev).set(item.id, look));
+                setItemTones((prev) => {
+                  const next = new Map(prev);
+                  if (hex) next.set(item.id, hex);
+                  else next.delete(item.id);
+                  return next;
+                });
               } catch {
                 // Skip a photo that can't be read; it's tried again next time the app opens.
               }
@@ -167,9 +179,10 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
     setStatus('off');
     setProgress(null);
     setItemLooks(new Map());
+    setItemTones(new Map());
     setPhotoPieces(new Map());
     await clearLooks();
   }, []);
 
-  return { status, downloadShare, progress, itemLooks, photoPieces, error, turnOn, turnOff };
+  return { status, downloadShare, progress, itemLooks, itemTones, photoPieces, error, turnOn, turnOff };
 }

@@ -7,6 +7,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- My Style reads each photo of a collage on its own, and finds the tee or tank under an open shirt as
+  its own piece ("Over" and "Under"). "Recreate this look" puts both on.
 - Swap one piece of today's outfit for another and keep the rest. What you swap away teaches it a little.
 - Leave a hoodie, jacket, hat or bag out of today's outfit with its X, and put it back. The next ideas
   leave that kind of piece out too.
@@ -242,6 +244,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- "In your closet" on My Style finds the right pieces far more often: it compares real colors, not just
+  shape, so light blue jeans no longer match beige cargos and an olive shirt in a dim photo is still olive.
+  Closet photos are cut out the same way as outfit photos. Everything is read once more on the device.
 - Swapping a piece on Today no longer moves the buttons under it, and "zip it up" tips are gone.
 - Today gives each kind of day its own outfit (neat for work, sharper for going out, easy for a weekend),
   and going back to one shows the same outfit again. Before, most of them got the same one.

@@ -13,6 +13,8 @@ export interface ItemLookRecord {
   /** Which photo it was read from; a new photo is read again. */
   sig: string;
   look: Float32Array;
+  /** The piece's main colour in that photo, when the piece could be found in it. */
+  hex?: string;
 }
 
 export interface PhotoLookRecord {
@@ -35,13 +37,22 @@ export function photoSig(dataUrl: string): string {
 /**
  * Bumped when what's read from outfit photos changes, so photos read before are read again.
  * p2: each piece's colours come from its main shades, not the average of its pixels (a black
- * shirt over a white tee averaged to grey). p3: bottoms say whether they're shorts.
+ * shirt over a white tee averaged to grey). p3: bottoms say whether they're shorts. p4: each photo of a
+ * collage is read on its own, and a tee under an open shirt is its own piece.
  */
-export const PIECES_VERSION = 'p3';
+export const PIECES_VERSION = 'p4';
 
 /** The signature an outfit photo's pieces are saved under: the version and the photo's sig. */
 export function piecesSig(dataUrl: string): string {
   return `${PIECES_VERSION}:${photoSig(dataUrl)}`;
+}
+
+/** The same for closet pieces. i2: every piece is cut out of its photo, and its colour there is kept. */
+export const ITEMS_VERSION = 'i2';
+
+/** The signature a closet piece's look is saved under. */
+export function itemSig(dataUrl: string): string {
+  return `${ITEMS_VERSION}:${photoSig(dataUrl)}`;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;

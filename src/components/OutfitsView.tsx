@@ -149,13 +149,13 @@ export function OutfitsView({
 
   // Photo matching (on-device models, off until she turns it on) and her personal taste model.
   const lookAlike = useLookAlike(items, inspiration);
-  const { itemLooks, photoPieces } = lookAlike;
+  const { itemLooks, itemTones, photoPieces } = lookAlike;
   const likeness = useMemo(
     () =>
       itemLooks.size && photoPieces.size
-        ? photoLikeness(items, itemLooks, [...photoPieces.values()])
+        ? photoLikeness(items, itemLooks, [...photoPieces.values()], itemTones)
         : undefined,
-    [items, itemLooks, photoPieces]
+    [items, itemLooks, itemTones, photoPieces]
   );
   const tasteModel = useMemo(
     () =>
@@ -177,8 +177,8 @@ export function OutfitsView({
   const recreated = useMemo(() => {
     const pieces = recreateId ? photoPieces.get(recreateId) : undefined;
     if (!pieces) return null;
-    return recreateLook(matchPieces(pieces, items, itemLooks), new Set(profile.skippedKeys));
-  }, [recreateId, photoPieces, items, itemLooks, profile.skippedKeys]);
+    return recreateLook(matchPieces(pieces, items, itemLooks, itemTones), new Set(profile.skippedKeys));
+  }, [recreateId, photoPieces, items, itemLooks, itemTones, profile.skippedKeys]);
   const showRecreate = (photoId: string) => {
     setRecreateId(photoId);
     setSubTab('suggest');

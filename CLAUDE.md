@@ -56,6 +56,7 @@ so a new model needs a new file name.
 | `pieceDetails.ts` | What Gemini noted from each piece's photo (fit, length, fabric, warmth, dressiness), saved as `details` on the piece, so it syncs and is backed up with it. `usePieceDetails` runs it, six photos to a question, only after that account said yes (`stylistPhotos` in settings) and only with Gemini, where it's free. A new photo is read again; a trimmed one isn't. |
 | `tasteModel.ts` / `trainer.ts` | The taste model learned from saves, skips, hearts, worn days and the outfits passed over before one was worn (`passedOver` on the diary entry), and which outfit the Trainer asks about next |
 | `lookAlike.ts` / `lookMatch.ts` / `lookCache.ts` / `onnxModels.ts` | Photo matching with on-device models, what it's used for, and its own database (`stylerbox_looks`, left out of backups and sync) |
+| `photoPanels.ts` | Takes a busy outfit photo apart before matching: a collage or screenshot is cut along its straight seams, separate garments are told apart, and an open shirt is split from the tee under it (`layer: 'over'` / `'under'`). When what's read changes, bump `PIECES_VERSION` (outfit photos) or `ITEMS_VERSION` (closet pieces) in `lookCache.ts`. |
 | `seasons.ts` / `catalogSearch.ts` / `money.ts` | Season guesses, brand list and text helpers, dollar amounts |
 | `closetArrival.ts` / `staleBuild.ts` | "Getting your closet" on a new device; reloading a tab left open across a deploy |
 | `weather.ts` / `weatherStyle.ts` / `trips.ts` / `packing.ts` | Open-Meteo outfit of the day, trips and packing |

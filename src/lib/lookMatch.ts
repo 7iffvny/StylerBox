@@ -3,8 +3,8 @@
 // like the photos she likes (which the taste model learns from). Plain code, no models: see
 // lookAlike.ts for those.
 import type { Occasion, WardrobeItem } from '../types';
-import { KIND_CATEGORIES, MATCH_WORDS, itemKind, matchLabel, similarity, type FoundPiece, type MatchLabel } from './lookAlike';
-import { buildTitle, type SuggestedOutfit } from './outfits';
+import { colorDistance, KIND_CATEGORIES, MATCH_THRESHOLDS, MATCH_WORDS, itemKind, matchLabel, similarity, type FoundPiece, type MatchLabel } from './lookAlike';
+import { buildTitle, isButtonUp, opensUp, type SuggestedOutfit } from './outfits';
 import { outfitSeasons } from './seasons';
 
 interface ItemMatch {
@@ -19,14 +19,20 @@ export interface PieceMatches {
   matches: ItemMatch[];
 }
 
-/** Whether a closet piece could be the piece in the photo: tops and jackets for a top, a cap for a hat. */
 /** Shorts, by type or name ("Wide Shorts"; not "Short Sleeve Shirt"). */
 export function isShorts(item: Pick<WardrobeItem, 'subcategory' | 'name'>): boolean {
   return /\bshorts\b/i.test(item.subcategory ?? '') || /\bshorts\b/i.test(item.name ?? '');
 }
 
-export function canBe(item: WardrobeItem, piece: Pick<FoundPiece, 'kind' | 'length'>): boolean {
+/** Tops too thick or fussy to wear under an open shirt. */
+const NOT_UNDER = new Set(['Hoodie', 'Sweater', 'Sweatshirt', 'Cardigan', 'Polo', 'Sports Bra']);
+
+/** Whether a closet piece could be the piece in the photo: tops and jackets for a top, a cap for a hat. */
+export function canBe(item: WardrobeItem, piece: Pick<FoundPiece, 'kind' | 'length' | 'layer'>): boolean {
   if (!KIND_CATEGORIES[piece.kind].includes(item.category)) return false;
+  // Worn open, it's a button-up, a zip hoodie or a jacket; the one under it is a plain tee or tank.
+  if (piece.layer === 'over' && !opensUp(item)) return false;
+  if (piece.layer === 'under' && (opensUp(item) || NOT_UNDER.has(item.subcategory))) return false;
   // Full-length trousers in a photo are never matched to shorts, nor shorts to trousers.
   if (piece.kind === 'bottom' && piece.length) {
     if ((piece.length === 'short') !== isShorts(item)) return false;
@@ -34,45 +40,59 @@ export function canBe(item: WardrobeItem, piece: Pick<FoundPiece, 'kind' | 'leng
   return item.category !== 'accessories' || itemKind(item) === piece.kind;
 }
 
-/** A colour as CIELAB, where distances match how different two colours look. */
-function hexToLab(hex: string): [number, number, number] {
-  const n = parseInt(hex.replace('#', '').slice(0, 6), 16) || 0;
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-    const c = v / 255;
-    return c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92;
-  });
-  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
-  const y = f(r * 0.2126 + g * 0.7152 + b * 0.0722);
-  const z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
-  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
-}
-
-export function colorDistance(a: string, b: string): number {
-  const [p, q] = [hexToLab(a), hexToLab(b)];
-  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-}
-
 /**
  * How much to take off a look-alike score when the colours differ. The look model mostly reads
- * shape on busy screenshots, so on her own photos it put white tees closest to black ones; a
- * like colour costs nothing, black against white costs 0.15.
+ * shape on busy screenshots, so on her own photos it put white tees closest to black ones, and
+ * beige cargos closest to light blue jeans. A like colour costs nothing, black against white 0.25.
  */
 export function colorPenalty(pieceHex: string, itemHex: string | undefined): number {
   if (!itemHex) return 0;
   const d = colorDistance(pieceHex, itemHex);
-  return Math.min(1, Math.max(0, (d - 15) / 45)) * 0.15;
+  return Math.min(1, Math.max(0, (d - 10) / 35)) * 0.25;
 }
 
-/** How alike a closet piece is to a piece in a photo: look, less a cost for a different colour. */
-function pieceScore(piece: Pick<FoundPiece, 'look' | 'hex'>, item: WardrobeItem, look: ArrayLike<number>): number {
-  return similarity(piece.look, look) - colorPenalty(piece.hex, item.primaryHex);
+/** What the same colour by name adds: a dim room can leave olive nearly black, but it's still olive. */
+const SAME_COLOR = 0.1;
+/** What jeans get for washed blue bottoms, which are nearly always denim. */
+const DENIM = 0.05;
+/** A colour read this far from the one saved on the piece is the model or the backdrop, not the piece. */
+const TONE_OFF = 45;
+
+/**
+ * How alike a closet piece is to a piece in a photo: look, more for the same colour, less for a
+ * different one. `tone` is the piece's colour in its own photo, truer than the swatch of its name.
+ */
+function pieceScore(piece: FoundPiece, item: WardrobeItem, look: ArrayLike<number>, tone?: string): number {
+  const own = tone && (!item.primaryHex || colorDistance(tone, item.primaryHex) < TONE_OFF) ? tone : item.primaryHex;
+  let score = similarity(piece.look, look);
+  // The same name doesn't cover for a red and black shoe saved as White next to a white one.
+  if (item.colors[0] !== piece.color) score -= colorPenalty(piece.hex, own);
+  else if (!own || colorDistance(piece.hex, own) < 30) score += SAME_COLOR;
+  if (piece.kind === 'bottom' && item.subcategory === 'Jeans' && ['Light Blue', 'Denim'].includes(piece.color) && item.colors.some((c) => ['Light Blue', 'Denim', 'Blue'].includes(c))) {
+    score += DENIM;
+  }
+  // Buttoned up in a store photo, an open shirt looks little like itself: the kind and colour settle it.
+  if (piece.layer === 'over' && isButtonUp(item) && item.colors[0] === piece.color) score = Math.max(score, MATCH_THRESHOLDS.loose);
+  return Math.min(1, score);
+}
+
+const isSleeveless = (item: WardrobeItem) => /\b(tank|sleeveless|camisole|cami)\b/i.test(`${item.subcategory} ${item.name}`);
+
+/** The closest few. An open shirt hides the sleeves of the one under it, so both a tee and a tank are shown. */
+function closest(matches: ItemMatch[], piece: FoundPiece, max: number): ItemMatch[] {
+  const sorted = [...matches].sort((a, b) => b.similarity - a.similarity);
+  const top = sorted.slice(0, max);
+  if (piece.layer !== 'under' || top.length < max) return top;
+  const other = sorted.slice(max).find((m) => isSleeveless(m.item) !== isSleeveless(top[0].item));
+  if (other && top.every((m) => isSleeveless(m.item) === isSleeveless(top[0].item))) top[max - 1] = other;
+  return top;
 }
 
 export function matchPieces(
   pieces: FoundPiece[],
   items: WardrobeItem[],
   looks: ReadonlyMap<string, ArrayLike<number>>,
+  tones: ReadonlyMap<string, string> = new Map(),
   max = 3
 ): PieceMatches[] {
   return pieces.map((piece) => {
@@ -80,12 +100,11 @@ export function matchPieces(
     for (const item of items) {
       const look = looks.get(item.id);
       if (!look || !canBe(item, piece)) continue;
-      const sim = pieceScore(piece, item, look);
+      const sim = pieceScore(piece, item, look, tones.get(item.id));
       const label = matchLabel(sim);
       if (label) matches.push({ item, similarity: Number(sim.toFixed(3)), label });
     }
-    matches.sort((a, b) => b.similarity - a.similarity);
-    return { piece, matches: matches.slice(0, max) };
+    return { piece, matches: closest(matches, piece, max) };
   });
 }
 
@@ -98,22 +117,30 @@ function closeness(sims: number[]): string {
 
 /**
  * Outfits from her closet that recreate an outfit photo: the two closest tops and bottoms (or
- * dresses) paired up, with the closest shoes and accessories added. Best first.
+ * dresses) paired up, an open shirt with the tee or tank under it, and the closest shoes and
+ * accessories added. Best first.
  */
 export function recreateLook(matched: PieceMatches[], skippedKeys: ReadonlySet<string> = new Set()): SuggestedOutfit[] {
-  const of = (kind: FoundPiece['kind']) => matched.find((m) => m.piece.kind === kind)?.matches ?? [];
+  const of = (kind: FoundPiece['kind'], layer?: FoundPiece['layer']) =>
+    matched.find((m) => m.piece.kind === kind && (!layer || m.piece.layer === layer))?.matches ?? [];
   const extras = (['shoes', 'hat', 'bag', 'scarf'] as const).map((k) => of(k)[0]).filter((m): m is ItemMatch => Boolean(m));
-  const tops = of('top').slice(0, 2);
+  // An open shirt goes with the closest tee or tank under it; if she has only one of the two, that one is the top.
+  const over = of('top', 'over').slice(0, 2);
+  const under = of('top', 'under').slice(0, 2);
+  const layered = over.length > 0 && under.length > 0;
+  const tops: ItemMatch[][] = (layered ? over : [over, under, of('top').slice(0, 2)].find((m) => m.length) ?? []).map((t) =>
+    layered ? [t, under[0]] : [t]
+  );
   const bottoms = of('bottom').slice(0, 2);
   const dresses = of('dress').slice(0, 2);
 
   const bases: ItemMatch[][] = [];
   for (const d of dresses) bases.push([d]);
   if (tops.length && bottoms.length) {
-    for (const t of tops) for (const b of bottoms) bases.push([t, b]);
+    for (const t of tops) for (const b of bottoms) bases.push([...t, b]);
   } else if (!dresses.length) {
     // Only one half of the outfit found her pieces: still show those.
-    for (const m of [...tops, ...bottoms]) bases.push([m]);
+    bases.push(...tops, ...bottoms.map((b) => [b]));
   }
 
   const out: SuggestedOutfit[] = [];
@@ -149,7 +176,8 @@ export function recreateLook(matched: PieceMatches[], skippedKeys: ReadonlySet<s
 export function photoLikeness(
   items: WardrobeItem[],
   looks: ReadonlyMap<string, ArrayLike<number>>,
-  photos: FoundPiece[][]
+  photos: FoundPiece[][],
+  tones: ReadonlyMap<string, string> = new Map()
 ): Map<string, number> {
   const out = new Map<string, number>();
   const pieces = photos.flat();
@@ -158,7 +186,7 @@ export function photoLikeness(
     const look = looks.get(item.id);
     if (!look) continue;
     let best = -1;
-    for (const piece of pieces) if (canBe(item, piece)) best = Math.max(best, pieceScore(piece, item, look));
+    for (const piece of pieces) if (canBe(item, piece)) best = Math.max(best, pieceScore(piece, item, look, tones.get(item.id)));
     if (best >= 0) out.set(item.id, Number(best.toFixed(3)));
   }
   return out;

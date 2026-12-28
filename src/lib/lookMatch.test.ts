@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem } from '../test/factories';
-import { canBe, colorDistance, colorPenalty, isShorts, matchPieces, photoLikeness, recreateLook } from './lookMatch';
-import { normalizeVec, type FoundPiece } from './lookAlike';
+import { canBe, colorPenalty, isShorts, matchPieces, photoLikeness, recreateLook } from './lookMatch';
+import { colorDistance, normalizeVec, type FoundPiece } from './lookAlike';
 
 // Looks are pretend 3-number directions: [tee-ness, chino-ness, cap-ness].
 const look = (...v: number[]) => normalizeVec(v);
@@ -9,7 +9,7 @@ const piece = (kind: FoundPiece['kind'], v: number[]): FoundPiece => ({ kind, bo
 
 const grayTee = makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['Gray'] });
 const whiteTee = makeItem({ category: 'tops', subcategory: 'T-Shirt', colors: ['White'] });
-const hoodie = makeItem({ category: 'outerwear', subcategory: 'Hoodie', colors: ['Gray'] });
+const hoodie = makeItem({ category: 'outerwear', subcategory: 'Hoodie', colors: ['Navy'] });
 const chinos = makeItem({ category: 'bottoms', subcategory: 'Chinos', colors: ['Tan'] });
 const jeans = makeItem({ category: 'bottoms', subcategory: 'Jeans', colors: ['Denim'] });
 const cap = makeItem({ category: 'accessories', subcategory: 'Hat', colors: ['Black'] });
@@ -73,9 +73,9 @@ describe('photoLikeness', () => {
 describe('colour', () => {
   it('measures how different two colours look', () => {
     expect(colorDistance('#1F1F21', '#1F1F21')).toBe(0);
-    expect(colorDistance('#1F1F21', '#F6F5F2')).toBeGreaterThan(80);
+    expect(colorDistance('#1F1F21', '#F6F5F2')).toBeGreaterThan(50);
     expect(colorPenalty('#1F1F21', '#232222')).toBe(0);
-    expect(colorPenalty('#1F1F21', '#F6F5F2')).toBeCloseTo(0.15);
+    expect(colorPenalty('#1F1F21', '#F6F5F2')).toBeCloseTo(0.25);
   });
 
   it("doesn't match a white tee to a black top that looks the same shape", () => {
@@ -112,5 +112,67 @@ describe('shorts and full-length bottoms', () => {
     expect(canBe(cargos, { kind: 'bottom', length: 'short' })).toBe(false);
     // When the photo can't tell, either can match.
     expect(canBe(shorts, { kind: 'bottom' })).toBe(true);
+  });
+});
+
+describe('tops worn in layers', () => {
+  // Her olive look: an olive shirt open over a white tank, and what's in her closet for it.
+  const top = (name: string, subcategory: string, color: string, primaryHex: string) => makeItem({ category: 'tops', name, subcategory, colors: [color], primaryHex });
+  const buttonUp = top('Open Collar Shirt | Short Sleeve', 'T-Shirt', 'Olive', '#5D6644');
+  const oliveTee = top('Crew Neck T-Shirt', 'T-Shirt', 'Olive', '#5D6644');
+  const tank = top('Tank Top', 'Tank Top', 'White', '#F6F5F2');
+  const tank2 = top('DRY Color Ribbed Tank Top', 'Tank Top', 'White', '#F6F5F2');
+  const tank3 = top('AIRism Cotton T-Shirt | Sleeveless', 'T-Shirt', 'White', '#F6F5F2');
+  const tee = top('Boxy Tee', 'T-Shirt', 'White', '#F6F5F2');
+  const linen = top('Cotton Linen Shirt | Short Sleeve', 'T-Shirt', 'White', '#F6F5F2');
+  const closet = [oliveTee, buttonUp, linen, tank, tank2, tank3, tee, chinos];
+  const closetLooks = new Map<string, Float32Array>([
+    [oliveTee.id, look(1, 0, 0)],
+    [buttonUp.id, look(0.5, 0, 1)],
+    [linen.id, look(0.8, 0, 0.6)],
+    [tank.id, look(1, 0.1, 0)],
+    [tank2.id, look(1, 0.2, 0)],
+    [tank3.id, look(1, 0.3, 0)],
+    [tee.id, look(1, 0.8, 0)],
+    [chinos.id, look(0, 1, 0)],
+  ]);
+  const over: FoundPiece = { ...piece('top', [1, 0, 0]), color: 'Olive', hex: '#464739', layer: 'over' };
+  const under: FoundPiece = { ...piece('top', [1, 0, 0]), color: 'White', hex: '#DDDBD8', layer: 'under' };
+  const matched = matchPieces([over, under, piece('bottom', [0, 1, 0])], closet, closetLooks);
+
+  it('matches the open shirt to shirts that open, however alike a tee looks', () => {
+    expect(matched[0].matches.map((m) => m.item.id)).toEqual([buttonUp.id]);
+  });
+
+  it('matches the one under it to tanks and tees, and shows some of both', () => {
+    expect(matched[1].matches.map((m) => m.item.id)).toEqual([tank.id, tank2.id, tee.id]);
+  });
+
+  it('recreates the look with both', () => {
+    const [idea] = recreateLook(matched);
+    expect(idea.items.map((i) => i.id)).toEqual([buttonUp.id, tank.id, chinos.id]);
+  });
+
+  it('still recreates it with the one she has', () => {
+    const [idea] = recreateLook(matchPieces([over, under], [tank, chinos], closetLooks));
+    expect(idea.items.map((i) => i.id)).toEqual([tank.id]);
+  });
+});
+
+describe('real colours', () => {
+  const jeans2 = makeItem({ category: 'bottoms', subcategory: 'Jeans', colors: ['Light Blue'], primaryHex: '#98B6D6' });
+  const cargos = makeItem({ category: 'bottoms', subcategory: 'Trousers', colors: ['Beige'], primaryHex: '#D6C2A5' });
+  it('matches light blue jeans to her light blue jeans, not to beige cargos of a closer shape', () => {
+    // From her closet: the cargos looked more alike (0.82 against 0.66).
+    const denim: FoundPiece = { ...piece('bottom', [1, 0, 0]), color: 'Light Blue', hex: '#A6ACB5' };
+    const lookMap = new Map([
+      [jeans2.id, look(0.66, 0.751, 0)],
+      [cargos.id, look(0.82, 0.572, 0)],
+    ]);
+    const tones = new Map([
+      [jeans2.id, '#9AABAE'],
+      [cargos.id, '#B3A08F'],
+    ]);
+    expect(matchPieces([denim], [cargos, jeans2], lookMap, tones)[0].matches[0].item.id).toBe(jeans2.id);
   });
 });
