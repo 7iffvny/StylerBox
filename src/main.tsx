@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import App from './App';
+import { AccountGate } from './components/AccountGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { reloadOnStaleBuild } from './lib/staleBuild';
 
@@ -11,7 +12,9 @@ reloadOnStaleBuild();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <AccountGate>
+        <App />
+      </AccountGate>
     </ErrorBoundary>
   </StrictMode>
 );

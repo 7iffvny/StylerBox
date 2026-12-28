@@ -11,8 +11,8 @@ import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { importTrips, loadTrips } from './trips';
 import { importImportFixes, loadImportFixes, type ImportFix } from './importFixes';
 import { emitDataChange } from './dataEvents';
+import { closetDbName } from './account';
 
-const DB_NAME = 'stylerbox_db';
 const DB_VERSION = 3;
 const STORE_ITEMS = 'items';
 const STORE_OUTFITS = 'outfits';
@@ -22,11 +22,15 @@ const STORE_FEEDBACK = 'styleFeedback';
 const SETTINGS_KEY = 'stylerbox_settings_v1';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+let openName = '';
 
 function openDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
+  // Each account on this device has its own database (see account.ts).
+  const name = closetDbName();
+  if (dbPromise && openName === name) return dbPromise;
+  openName = name;
   dbPromise = new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(name, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_ITEMS)) {

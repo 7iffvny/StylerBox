@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RemoteMeta, SyncKind, SyncRecord } from './syncPlan';
 import type { RemoteRow, SyncRemote } from './cloudSync';
 import { blobToDataUrl as readAsDataUrl } from './vision';
+import { AUTH_STORAGE_KEY, forgetOtherProject, type Account } from './account';
 
 const CLOUD_KEY = 'stylerbox_cloud_v1';
 export const TABLE = 'wardrobe_records';
@@ -18,7 +19,7 @@ export interface CloudConfig {
 }
 
 export interface CloudState {
-  /** Pasted in Settings. Takes priority over a config built into the site. */
+  /** Pasted in Settings. Only used when the site has no project of its own. */
   config?: CloudConfig;
   /** Remembered so the sign-in box is filled in next time. */
   email?: string;
@@ -52,8 +53,26 @@ export function builtInConfig(): CloudConfig | undefined {
   return url && anonKey ? { url, anonKey } : undefined;
 }
 
+/**
+ * True when the site comes with its own Supabase project: everyone needs an account there,
+ * and their closets sync to it. Without one (a copy of the app run elsewhere), StylerBox
+ * works on the device alone, and Settings can connect a project of your own.
+ */
+export function accountsRequired(): boolean {
+  return Boolean(builtInConfig());
+}
+
 export function activeConfig(state: CloudState = loadCloudState()): CloudConfig | undefined {
-  return state.config ?? builtInConfig();
+  return builtInConfig() ?? state.config;
+}
+
+/** Someone who pasted a project of their own before the site had one moves to the site's. */
+export function dropPastedProject(): void {
+  const { config, ...rest } = loadCloudState();
+  const builtIn = builtInConfig();
+  if (!config || !builtIn) return;
+  if (config.url !== builtIn.url) forgetOtherProject();
+  saveCloudState(rest);
 }
 
 /** Tidies a pasted project URL and checks it looks like one. Returns null if not. */
@@ -82,11 +101,34 @@ export async function getClient(config: CloudConfig): Promise<SupabaseClient> {
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
-      storageKey: 'stylerbox-cloud-auth',
+      storageKey: AUTH_STORAGE_KEY,
     },
   });
   clientFor = id;
   return client;
+}
+
+/** The same problems for people using the site's project: they have no dashboard to open. */
+function friendlyForMembers(message: string): string | undefined {
+  const wait = /only request this after (\d+) seconds?/i.exec(message)?.[1];
+  if (wait) return `A code was just sent. You can ask for another in ${wait} seconds.`;
+  if (/failed to fetch|networkerror|load failed/i.test(message)) {
+    return "Couldn't reach StylerBox's cloud. Check your connection and try again in a bit.";
+  }
+  if (/signups not allowed|user not found/i.test(message)) {
+    return "New accounts are turned off right now, and that email doesn't have one yet.";
+  }
+  if (/error sending|not authorized/i.test(message)) {
+    return "The code couldn't be emailed. Check the address, or tell the person who runs StylerBox.";
+  }
+  if (/invalid login credentials/i.test(message)) {
+    return "That email and password don't match. You can get a code by email instead.";
+  }
+  if (/email not confirmed/i.test(message)) return 'Get a code by email first, to confirm the address is yours.';
+  if (/relation .* does not exist|could not find the table|bucket not found/i.test(message)) {
+    return "Your closet is safe on this device, but the cloud isn't set up to save it yet. Tell the person who runs StylerBox.";
+  }
+  return undefined;
 }
 
 /** Turns a Supabase or network error into a sentence Tiffany can act on. */
@@ -95,6 +137,10 @@ export function friendlyError(err: unknown): string {
     err && typeof err === 'object' && 'message' in err
       ? String((err as { message: unknown }).message)
       : String(err);
+  if (accountsRequired()) {
+    const plain = friendlyForMembers(message);
+    if (plain) return plain;
+  }
   if (/failed to fetch|networkerror|load failed/i.test(message)) {
     return "Couldn't reach Supabase. You might be offline, or the free project is paused (open the Supabase dashboard to wake it).";
   }
@@ -122,13 +168,13 @@ export function friendlyError(err: unknown): string {
   return message || 'Something went wrong with cloud sync.';
 }
 
-/** Emails a one-time sign-in code (and link). Only existing accounts can sign in. */
+/** Emails a one-time sign-in code. On the site's own project, a new email gets an account. */
 export async function sendSignInCode(config: CloudConfig, email: string): Promise<void> {
   const supabase = await getClient(config);
   const redirect = window.location.href.split('#')[0];
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim().toLowerCase(),
-    options: { shouldCreateUser: false, emailRedirectTo: redirect },
+    options: { shouldCreateUser: accountsRequired(), emailRedirectTo: redirect },
   });
   if (error) throw error;
 }
@@ -153,10 +199,7 @@ export async function verifySignInCode(config: CloudConfig, email: string, code:
   if (error) throw error;
 }
 
-export interface CloudUser {
-  id: string;
-  email?: string;
-}
+export type CloudUser = Account;
 
 export async function currentUser(config: CloudConfig): Promise<CloudUser | null> {
   const supabase = await getClient(config);
@@ -165,9 +208,49 @@ export async function currentUser(config: CloudConfig): Promise<CloudUser | null
   return user ? { id: user.id, email: user.email } : null;
 }
 
+/**
+ * The saved sign-in. `certain` is false when it couldn't be checked (offline, or the cloud is
+ * down): that isn't the same as signed out, so the closet stays open.
+ */
+export async function readSignIn(config: CloudConfig): Promise<{ user: CloudUser | null; certain: boolean }> {
+  const supabase = await getClient(config);
+  const { data, error } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (user) return { user: { id: user.id, email: user.email }, certain: true };
+  return { user: null, certain: error?.name !== 'AuthRetryableFetchError' };
+}
+
+/** Signs out on this device only; other devices stay signed in. */
 export async function signOut(config: CloudConfig): Promise<void> {
   const supabase = await getClient(config);
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: 'local' });
+}
+
+/** One person with an account, as the owner sees them. */
+export interface Member {
+  id: string;
+  email: string;
+  joinedAt: string;
+  lastSignInAt?: string;
+  lastChangeAt?: string;
+  pieces: number;
+  photoBytes: number;
+}
+
+/** Everyone with an account. The database answers only the owner; anyone else gets nothing. */
+export async function listMembers(config: CloudConfig): Promise<Member[]> {
+  const supabase = await getClient(config);
+  const { data, error } = await supabase.rpc('list_members');
+  if (error) throw error;
+  return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    email: String(r.email ?? ''),
+    joinedAt: String(r.joined_at),
+    lastSignInAt: (r.last_sign_in_at as string | null) ?? undefined,
+    lastChangeAt: (r.last_change_at as string | null) ?? undefined,
+    pieces: Number(r.pieces ?? 0),
+    photoBytes: Number(r.photo_bytes ?? 0),
+  }));
 }
 
 function base64ToBytes(b64: string): Uint8Array {

@@ -14,6 +14,7 @@ import { downloadBackup } from '../lib/dataSafety';
 import type { CloudSync } from '../hooks/useCloudSync';
 import { DataSafetyCard } from './DataSafetyCard';
 import { CloudSyncCard } from './CloudSyncCard';
+import { MembersCard } from './MembersCard';
 import { StorageCard } from './StorageCard';
 import { GEMINI_FREE_MODELS } from '../lib/constants';
 
@@ -79,8 +80,10 @@ export function SettingsView({
         <div>
           <h1 className="page-title">Settings</h1>
           <p className="page-subtitle">
-            Your closet lives on this device, with optional free cloud sync. Plug in an AI
-            key for smart auto-tagging and visual duplicate checks.
+            {cloud.builtIn
+              ? 'Your closet works offline on this device and is backed up to your account.'
+              : 'Your closet lives on this device, with optional free cloud sync.'}{' '}
+            Plug in an AI key for smart auto-tagging and visual duplicate checks.
           </p>
         </div>
         {savedFlag && (
@@ -260,8 +263,9 @@ export function SettingsView({
           </span>
         </div>
         <p className="text-sm secondary" style={{ margin: 0 }}>
-          All photos and outfits live in your browser&apos;s IndexedDB. Export a JSON
-          backup anytime to move your closet to another device, or turn on cloud sync below.
+          {cloud.builtIn
+            ? 'Your closet syncs to your account on its own. A backup file is an extra copy you keep yourself.'
+            : "All photos and outfits live in your browser's IndexedDB. Export a JSON backup anytime to move your closet to another device, or turn on cloud sync below."}
         </p>
 
         <div className="row-wrap">
@@ -308,6 +312,7 @@ export function SettingsView({
       <DataSafetyCard itemCount={itemCount} backupVersion={backupVersion} />
 
       <CloudSyncCard cloud={cloud} onNotify={onNotify} />
+      <MembersCard cloud={cloud} />
       <StorageCard cloud={cloud} itemCount={itemCount} />
 
       <p className="muted" style={{ textAlign: 'center', fontSize: 12 }}>

@@ -130,7 +130,7 @@ export function StorageCard({ cloud, itemCount }: { cloud: CloudSync; itemCount:
       <div className="stack-sm">
         <div className="row" style={{ gap: 8 }}>
           <Cloud size={16} />
-          <span className="text-sm fw-600">Cloud sync (free Supabase plan)</span>
+          <span className="text-sm fw-600">{cloud.builtIn ? 'Cloud (space shared by everyone)' : 'Cloud sync (free Supabase plan)'}</span>
         </div>
         {!cloud.user ? (
           <p className="text-sm muted" style={{ margin: 0 }}>
@@ -142,7 +142,7 @@ export function StorageCard({ cloud, itemCount }: { cloud: CloudSync; itemCount:
               <Meter
                 used={cloudUse.fileBytes}
                 total={FREE_FILE_STORAGE_BYTES}
-                label={`Photos (${cloudUse.fileCount} files)`}
+                label={`${cloud.builtIn ? 'Your photos' : 'Photos'} (${cloudUse.fileCount} files)`}
               />
             )}
             {device && (

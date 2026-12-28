@@ -14,6 +14,9 @@ you sign in on.
 
 It takes about 10 minutes, once.
 
+To have everyone who uses the site sign in and sync to one project, see
+[accounts setup](accounts.md).
+
 ## 1. Create the project
 
 1. Sign up or sign in at [supabase.com/dashboard](https://supabase.com/dashboard).
@@ -52,10 +55,9 @@ It takes about 10 minutes, once.
 The first sync uploads your closet. On your other devices, do step 4 again and sign in: the
 closet downloads, and from then on changes sync on their own a few seconds after you make them.
 
-**Optional:** to skip pasting the URL and key on each device, add them as repository
-variables on GitHub (**Settings → Secrets and variables → Actions → Variables**) named
-`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The next deploy builds them into the site,
-and you only need to sign in.
+**Building the project into the site:** adding the URL and key as GitHub repository variables
+(`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`) also makes **everyone** who opens the site sign
+in. Follow [accounts setup](accounts.md) first, or people will be stuck at the sign-in screen.
 
 ## How sync behaves
 

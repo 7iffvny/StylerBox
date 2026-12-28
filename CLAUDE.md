@@ -26,7 +26,8 @@ StylerBox is Tiffany's wardrobe and outfit PWA, live at https://7iffvny.github.i
 ## Stack
 
 React 18 + TypeScript, Vite 8, lucide-react, Vitest (jsdom + fake-indexeddb) and oxlint.
-Node 22+. There's no backend. Data lives in IndexedDB (`stylerbox_db`): items, outfits, diary,
+Node 22+. There's no backend except the optional Supabase project. Data lives in IndexedDB (`stylerbox_db`, or
+`stylerbox_db_<user id>` for other accounts on the same device): items, outfits, diary,
 inspiration and styleFeedback. Settings live in localStorage. Offline support comes from
 `public/sw.js`. Bump `CACHE_VERSION` when the pre-cache list changes. `/bg/` is cache-first,
 so a new model needs a new file name.
@@ -52,11 +53,15 @@ so a new model needs a new file name.
 | `outfits.ts` / `styleProfile.ts` | Outfit suggestions, My Style board profile |
 | `weather.ts` / `weatherStyle.ts` / `trips.ts` / `packing.ts` | Open-Meteo outfit of the day, trips and packing |
 | `cloudSync.ts` / `supabaseSync.ts` / `syncPlan.ts` | Optional Supabase sync. `PHOTO_FIELDS` are stored as files. |
+| `account.ts` | Who is signed in on this device, each account's own database name, and swapping localStorage between accounts. `AccountGate` / `AccountScreen` ask for sign-in only when `accountsRequired()` (the site was built with `VITE_SUPABASE_*`; see `docs/accounts.md`). `list_members()` in `schema.sql` answers only the owner (`private.app_owners`); functions that run with the database's rights live in the `private` schema behind a plain `public` wrapper. |
 | `closetStats.ts` / `storageReport.ts` / `dataSafety.ts` | Stats tab, Settings > Storage, backup reminders, `storage.persist` |
 
 ## localStorage keys
 
 - **Settings and keys:** `stylerbox_settings_v1`, `stylerbox_cloud_v1` (Supabase URL and anon key)
+- **Accounts:** `stylerbox_account_v1` (who's signed in, whose closet is in `stylerbox_db`),
+  `stylerbox_stash_<user id>` (the settings of accounts not signed in now). Every other
+  `stylerbox_` key belongs to the account signed in and is swapped with it.
 - **Sync:** `stylerbox_sync_ledger_v1`
 - **Backup reminders:** `stylerbox_data_safety_v1`
 - **Weather:** `stylerbox_weather_v1`, `stylerbox_weather_cache_v1`, `stylerbox_weather_ideas_v1`
@@ -96,7 +101,7 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
 - **Microlink:** free, with no key, about 50 calls a day. On a 429, stop calling it for the rest
   of the session. Only accept an og:image whose URL contains `/imagesgoods/{productCode}/`.
 - **Supabase:** Tiffany's own free project (limits: 500 MB database, 1 GB storage). The table
-  `wardrobe_records` and the private bucket `photos` are owner-only through RLS. The schema is in
+  `wardrobe_records` and the private bucket `photos` let each account reach only its own through RLS. The schema is in
   `supabase/schema.sql` and the guide is in `docs/cloud-sync.md`. Keep photos small, because free
   storage is tight.
 - **Abercrombie photos:** `img.abercrombie.com/is/image/anf/{KIC}_prod1?policy=product-extra-large`

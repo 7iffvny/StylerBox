@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blobToDataUrl, dataUrlToBlob, friendlyError, normalizeProjectUrl } from './supabaseSync';
 
 describe('normalizeProjectUrl', () => {
@@ -44,4 +44,16 @@ describe('friendlyError', () => {
 
 it('explains a wrong password', () => {
   expect(friendlyError({ message: 'Invalid login credentials' })).toMatch(/don't match/);
+});
+
+describe('friendlyError for members of the site\'s own project', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('never sends them to a Supabase dashboard they do not have', () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'public-key');
+    for (const message of ['Failed to fetch', 'Signups not allowed for otp', 'Invalid login credentials', 'Email not confirmed', 'Bucket not found', 'Error sending confirmation email']) {
+      expect(friendlyError({ message })).not.toMatch(/dashboard|SQL|Authentication|Supabase/);
+    }
+    expect(friendlyError({ message: 'For security purposes, you can only request this after 42 seconds.' })).toMatch(/in 42 seconds/);
+  });
 });
