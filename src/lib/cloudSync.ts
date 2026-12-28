@@ -188,6 +188,31 @@ async function localPhotoHashes(kind: SyncKind, entry: LocalEntry): Promise<Reco
 }
 
 const CHUNK = 50;
+/** Pieces downloaded at the same time. One by one, a full closet took minutes on a new device. */
+const PULLS_AT_ONCE = 6;
+
+/**
+ * Runs `job` on every item, a few at a time. After a failure no new ones start, and it waits
+ * for those already going before it throws, so nothing is still saving once sync has stopped.
+ */
+async function eachAtOnce<T>(items: T[], limit: number, job: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  let failed = false;
+  let error: unknown;
+  const worker = async () => {
+    while (!failed && next < items.length) {
+      const item = items[next++];
+      try {
+        await job(item);
+      } catch (err) {
+        if (!failed) error = err;
+        failed = true;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (failed) throw error;
+}
 
 /** Fewer cloud deletes than this in one sync never need asking about. */
 export const MASS_DELETE_MIN = 6;
@@ -228,7 +253,7 @@ export type CloudDeletes = 'ask' | 'push' | 'restore';
 export async function runSync(
   remote: SyncRemote,
   userId: string,
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (done: number, total: number, pulled: number) => void,
   deletes: CloudDeletes = 'ask'
 ): Promise<SyncResult> {
   const ledger = loadLedger(userId);
@@ -252,7 +277,7 @@ export async function runSync(
   let done = 0;
   const tick = () => {
     done += 1;
-    onProgress?.(done, total);
+    onProgress?.(done, total, result.pulled);
   };
   const persist = () => saveLedger(userId, ledger);
 
@@ -261,11 +286,11 @@ export async function runSync(
   for (let i = 0; i < pulls.length; i += CHUNK) {
     const batch = pulls.slice(i, i + CHUNK);
     const rows = await remote.fetchRows(batch.map(({ kind, id }) => ({ kind, id })));
-    for (const row of rows) {
+    await eachAtOnce(rows, PULLS_AT_ONCE, async (row) => {
       const key = recordKey(row.kind, row.id);
       if (row.deleted || !row.data) {
         tick();
-        continue;
+        return;
       }
       const record: SyncRecord = { ...row.data, id: row.id };
       const existing = local.get(key);
@@ -284,7 +309,7 @@ export async function runSync(
       persist();
       result.pulled += 1;
       tick();
-    }
+    });
   }
 
   const refused = new Set<SyncKind>();

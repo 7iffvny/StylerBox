@@ -15,6 +15,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
   many pieces and how much photo space they use. Only the owner can see it.
 - Accounts sharing a device each have their own closet, settings, trips and AI keys on it.
 - Signing out only signs out that device, not all of them.
+- Signing in on a new device shows "Getting your closet" and the pieces as they arrive, instead of
+  "Your closet is empty" until every photo was down. Pieces also download six at a time.
 
 - Order import shows every colour of a colourway ("White/Black/Neutral Grey/Fire Red" gives
   White, then Black, Gray and Red), each removable, with a menu to add more.

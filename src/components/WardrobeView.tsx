@@ -7,6 +7,7 @@ import {
   ImageUp,
   Plus,
   Link2,
+  Loader2,
   Search,
   Shirt,
   Sparkles,
@@ -28,6 +29,7 @@ import { ClosetStatsView } from './ClosetStatsView';
 import type { StorePhotoResult } from '../lib/photoRepair';
 import { ItemPhoto } from './ItemPhoto';
 import { closetProblems } from '../lib/closetCheck';
+import type { ClosetArrival } from '../lib/closetArrival';
 
 interface WardrobeViewProps {
   items: WardrobeItem[];
@@ -38,6 +40,9 @@ interface WardrobeViewProps {
   onSelectItem: (item: WardrobeItem) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
   onReguessSeasons: (items: WardrobeItem[]) => Promise<void>;
+  /** Set while the closet is still downloading to this device, or couldn't. */
+  arrival?: ClosetArrival | null;
+  onRetrySync?: () => void;
   /** Pieces with small, blurry photos that the store's own photo can replace. */
   smallStorePhotos?: WardrobeItem[];
   onFetchStorePhotos?: (
@@ -57,6 +62,8 @@ export function WardrobeView({
   onSelectItem,
   onToggleFavorite,
   onReguessSeasons,
+  arrival,
+  onRetrySync,
   smallStorePhotos = [],
   onFetchStorePhotos,
 }: WardrobeViewProps) {
@@ -147,6 +154,34 @@ export function WardrobeView({
           </button>
         </div>
       </div>
+
+      {/* Up here so it's on screen on a phone, above the counts */}
+      {arrival &&
+        (items.length > 0 ? (
+          <div className="alert-banner info" role="status" style={{ marginBottom: 16 }}>
+            <Loader2 size={18} className="spin" style={{ flexShrink: 0 }} />
+            <span>
+              <strong>{arrival.title}</strong> {arrival.text}
+            </span>
+          </div>
+        ) : (
+          <div className="card empty-state" role="status" style={{ marginBottom: 16 }}>
+            <div className="empty-icon">
+              {arrival.state === 'getting' ? <Loader2 size={26} className="spin" /> : <AlertTriangle size={26} />}
+            </div>
+            <h3 className="section-title" style={{ marginBottom: 6 }}>
+              {arrival.title}
+            </h3>
+            <p className="muted text-sm" style={{ margin: '0 auto 18px', maxWidth: 360 }}>
+              {arrival.text}
+            </p>
+            {arrival.state === 'stuck' && onRetrySync && (
+              <button className="btn btn-primary" onClick={onRetrySync}>
+                Try again
+              </button>
+            )}
+          </div>
+        ))}
 
       <div className="segmented wardrobe-switch">
         <button className={view === 'pieces' ? 'active' : ''} onClick={() => setView('pieces')}>
@@ -375,7 +410,7 @@ export function WardrobeView({
       </div>
 
       {/* Grid or empty */}
-      {filtered.length === 0 ? (
+      {arrival && items.length === 0 ? null : filtered.length === 0 ? (
         <div className="card empty-state">
           <div className="empty-icon">
             <Shirt size={26} />

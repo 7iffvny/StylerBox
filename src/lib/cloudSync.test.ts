@@ -128,6 +128,56 @@ describe('runSync', () => {
     expect((await runSync(cloud.remote, USER)).pulled).toBe(0);
   });
 
+  it('downloads several pieces at once and counts them as they arrive', async () => {
+    const cloud = fakeCloud();
+    for (let i = 0; i < 20; i++) await saveItem(makeItem({ imageDataUrl: PHOTO, thumbnailDataUrl: THUMB }));
+    await runSync(cloud.remote, USER);
+    await wipeDevice();
+
+    let going = 0;
+    let most = 0;
+    const remote: SyncRemote = {
+      ...cloud.remote,
+      async downloadPhoto(path) {
+        most = Math.max(most, ++going);
+        await new Promise((r) => setTimeout(r, 1));
+        going -= 1;
+        return cloud.remote.downloadPhoto(path);
+      },
+    };
+    const arrived: number[] = [];
+    await runSync(remote, USER, (_done, _total, pulled) => arrived.push(pulled));
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(6);
+    expect(arrived).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(await getAllItems()).toHaveLength(20);
+  });
+
+  it('is finished saving by the time a failed download stops it, and the next sync gets the rest', async () => {
+    const cloud = fakeCloud();
+    for (let i = 0; i < 20; i++) await saveItem(makeItem({ imageDataUrl: PHOTO }));
+    await runSync(cloud.remote, USER);
+    await wipeDevice();
+
+    let n = 0;
+    const flaky: SyncRemote = {
+      ...cloud.remote,
+      async downloadPhoto(path) {
+        const mine = ++n;
+        await new Promise((r) => setTimeout(r, mine === 8 ? 0 : 3));
+        if (mine === 8) throw new Error('connection dropped');
+        return cloud.remote.downloadPhoto(path);
+      },
+    };
+    await expect(runSync(flaky, USER)).rejects.toThrow('connection dropped');
+    const kept = (await getAllItems()).length;
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await getAllItems()).length).toBe(kept);
+    expect(kept).toBeGreaterThan(0);
+    expect((await runSync(cloud.remote, USER)).pulled).toBe(20 - kept);
+    expect(await getAllItems()).toHaveLength(20);
+  });
+
   it('carries edits and deletions between two devices', async () => {
     const cloud = fakeCloud();
     const a = makeItem({ imageDataUrl: PHOTO });

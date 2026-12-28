@@ -68,6 +68,7 @@ import { AddFromLinkModal } from './components/AddFromLinkModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { BackupReminderBanner } from './components/BackupReminderBanner';
 import { useCloudSync } from './hooks/useCloudSync';
+import { closetArrival } from './lib/closetArrival';
 import { requestPersistentStorage } from './lib/dataSafety';
 
 export default function App() {
@@ -158,8 +159,11 @@ export default function App() {
   const [smallStorePhotos, setSmallStorePhotos] = useState<WardrobeItem[]>([]);
   const photoCheckRunning = useRef(false);
   const smallPhotosFound = useRef(false);
+  const syncing = cloud.status === 'syncing';
+  const arrival = closetArrival(cloud, items.length);
   useEffect(() => {
-    if (loading || photoCheckRunning.current || items.length === 0) return;
+    // Not while pieces are still coming down: it would check half a closet.
+    if (loading || syncing || photoCheckRunning.current || items.length === 0) return;
     photoCheckRunning.current = true;
     (async () => {
       let current = items;
@@ -204,7 +208,7 @@ export default function App() {
     })().finally(() => {
       photoCheckRunning.current = false;
     });
-  }, [loading, items, notify]);
+  }, [loading, syncing, items, notify]);
 
   /** Swaps photos for the store's own sharp ones, reporting progress as it goes. */
   const handleFetchStorePhotos = async (
@@ -502,7 +506,7 @@ export default function App() {
       </header>
 
       <main className="main-content">
-        {!loading && tab !== 'settings' && (
+        {!loading && !arrival && tab !== 'settings' && (
           <BackupReminderBanner
             itemCount={items.length}
             lastCloudSyncAt={cloud.user && !cloud.lastError ? cloud.lastSyncAt : undefined}
@@ -524,6 +528,8 @@ export default function App() {
             onSelectItem={setSelectedItem}
             onToggleFavorite={handleToggleFavorite}
             onReguessSeasons={handleReguessSeasons}
+            arrival={arrival}
+            onRetrySync={() => void cloud.syncNow()}
             smallStorePhotos={smallStorePhotos}
             onFetchStorePhotos={handleFetchStorePhotos}
           />

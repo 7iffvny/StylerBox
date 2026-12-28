@@ -23,6 +23,8 @@ import {
 const CHANGE_DELAY_MS = 6000;
 /** Coming back to the app syncs again if the last sync is older than this. */
 const RESYNC_AFTER_MS = 2 * 60 * 1000;
+/** While a closet downloads, show what has arrived this often. */
+const SHOW_ARRIVED_MS = 2000;
 
 export type SyncStatus = 'off' | 'signed-out' | 'idle' | 'syncing' | 'error' | 'offline';
 
@@ -35,7 +37,7 @@ export interface CloudSync {
   email?: string;
   lastSyncAt?: string;
   lastError?: string;
-  progress?: { done: number; total: number };
+  progress?: { done: number; total: number; pulled: number };
   /** Set when sync stopped because it would delete most of the cloud copy; it waits for her choice. */
   massDelete?: { count: number; inCloud: number };
   /** Her choice: bring the missing things back from the cloud, or delete them there too. */
@@ -58,7 +60,7 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
   const [user, setUser] = useState<CloudUser | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
-  const [progress, setProgress] = useState<{ done: number; total: number }>();
+  const [progress, setProgress] = useState<{ done: number; total: number; pulled: number }>();
   const [massDelete, setMassDelete] = useState<{ count: number; inCloud: number }>();
   // One config object for as long as the project stays the same, so effects and syncNow
   // don't start over every time something else in the cloud state changes.
@@ -114,12 +116,25 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
     }
     const job = (async () => {
       setSyncing(true);
+      let pulled = 0;
+      let shown = 0;
+      let shownAt = 0;
+      const showArrived = () => {
+        shown = pulled;
+        shownAt = Date.now();
+        return onPulledRef.current();
+      };
       try {
         const supabase = await getClient(config);
         const result = await runSync(
           supabaseRemote(supabase, user.id),
           user.id,
-          (done, total) => setProgress({ done, total }),
+          (done, total, arrived) => {
+            pulled = arrived;
+            setProgress({ done, total, pulled });
+            // Show pieces as they arrive, not only once every photo is here.
+            if (pulled > shown && Date.now() - shownAt > SHOW_ARRIVED_MS) void showArrived().catch(() => undefined);
+          },
           deletes
         );
         setMassDelete(undefined);
@@ -131,11 +146,13 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
               : "Everything synced except trips. To sync trips too, run supabase/schema.sql again in the Supabase SQL Editor (it's safe to run again)."
             : undefined,
         });
-        if (result.pulled > 0 || result.deletedHere > 0) await onPulledRef.current();
+        if (result.pulled > 0 || result.deletedHere > 0) await showArrived();
         return result;
       } catch (err) {
         if (err instanceof MassDeleteError) setMassDelete({ count: err.count, inCloud: err.inCloud });
         patchState({ lastError: err instanceof MassDeleteError ? err.message : friendlyError(err) });
+        // Stopped partway: still show what did arrive.
+        if (pulled > shown) await showArrived().catch(() => undefined);
         return null;
       } finally {
         setSyncing(false);
