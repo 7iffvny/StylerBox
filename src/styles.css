@@ -1777,7 +1777,7 @@ img {
   margin-bottom: 16px;
 }
 
-/* Outfit of the day and trips */
+/* Today's weather and trips */
 .segmented {
   max-width: 100%;
   overflow-x: auto;
@@ -1847,23 +1847,6 @@ img {
 }
 .place-result:last-child { border-bottom: 0; }
 .place-result:hover { background: var(--surface-muted); }
-
-.outfit-card.outfit-of-day {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-  position: relative;
-}
-.ootd-ribbon {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
 
 .trip-weather-strip {
   display: flex;

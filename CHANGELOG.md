@@ -230,6 +230,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
   never told to be tucked in; tips are only shown when there's something real to say; and each
   outfit says how it suits the weather. On a chilly day, sports bras are only picked for a workout,
   in Ideas too.
+- Ideas no longer labels its first outfit "Outfit of the day": only Today picks the day's outfit.
 - Outfit ideas no longer put the same jacket and shoes on everything. Shoes, layers and extras are
   now shared out between the ideas and follow what the app has learned, so a jacket that keeps
   getting a thumbs-down stops showing up. Full-zip hoodies and cardigans count as layers, summer

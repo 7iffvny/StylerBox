@@ -89,7 +89,7 @@ export function TodayWeather({ enabled, onToggle, onWeather, compact = false }: 
           <CloudSun size={20} style={{ color: 'var(--accent)' }} />
           <div>
             <h3 className="section-title" style={{ fontSize: 19, margin: 0 }}>
-              Outfit of the day, by weather
+              Outfits that suit today's weather
             </h3>
             <p className="text-xs muted" style={{ margin: 0 }}>
               Ideas that match today&apos;s temperature and rain. Free forecast from Open-Meteo; your

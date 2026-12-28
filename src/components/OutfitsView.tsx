@@ -177,7 +177,7 @@ export function OutfitsView({
     setSubTab('suggest');
   };
 
-  // Outfit of the day: when today's weather is known and the switch is on, Ideas follow it.
+  // When today's weather is known and the switch is on, Ideas follow it.
   const [todayWeather, setTodayWeather] = useState<DayWeather | null>(null);
   // The stylist waits for the forecast, but not for ever on a bad connection.
   const [weatherKnown, setWeatherKnown] = useState(false);
@@ -581,18 +581,13 @@ export function OutfitsView({
             </div>
           ) : (
             <div className="outfits-grid">
-              {suggestions.map((s, index) => {
+              {suggestions.map((s) => {
                 const alreadySaved = outfits.some(
                   (o) =>
                     [...o.itemIds].sort().join('|') === s.key
                 );
                 return (
-                  <article key={s.key} className={`outfit-card ${byWeather && index === 0 ? 'outfit-of-day' : ''}`}>
-                    {byWeather && index === 0 && (
-                      <div className="ootd-ribbon">
-                        <Sun size={13} /> Outfit of the day
-                      </div>
-                    )}
+                  <article key={s.key} className="outfit-card">
                     <OutfitCollage pieces={s.items} onSelectItem={onSelectItem} />
                     <div className="outfit-card-body">
                       <div className="row-between">
