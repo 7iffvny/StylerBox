@@ -333,6 +333,7 @@ describe('checkDuplicateWithAI', () => {
       geminiApiKey: 'abc123456789',
     });
     const body = sent.mock.calls[0][1].body;
+    expect(body).toContain('Compare in this order: brand, type of clothing, color');
     for (const piece of closet) expect(body).toContain(`${piece.name}\\"`);
   });
 });

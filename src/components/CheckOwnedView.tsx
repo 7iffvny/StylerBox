@@ -36,8 +36,8 @@ interface CheckOwnedViewProps {
 }
 
 const EXAMPLE_QUERIES = [
-  'navy striped sweater',
-  'classic white cotton tee',
+  'black boxy Uniqlo tee',
+  'white Nike hoodie',
   'olive pleated trousers',
   'black leather moto jacket',
 ];
@@ -337,10 +337,10 @@ export function CheckOwnedView({
 
           <form onSubmit={handleTextSubmit} className="stack-sm">
             <label className="field">
-              <span className="field-label">Or describe it (optional with photo)</span>
+              <span className="field-label">Brand, color and type (optional with photo)</span>
               <input
                 className="input"
-                placeholder='e.g. "navy striped cotton sweater" or "white tee"'
+                placeholder='e.g. "black boxy Uniqlo tee"'
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
               />
@@ -544,8 +544,8 @@ export function CheckOwnedView({
                           </span>
                         </div>
                         <div className="text-xs muted">
-                          {CATEGORY_LABEL[m.item.category]}
-                          {m.item.brand ? ` · ${m.item.brand}` : ''}
+                          {m.item.brand ? `${m.item.brand} · ` : ''}
+                          {m.item.subcategory || CATEGORY_LABEL[m.item.category]}
                           {m.reasons.length ? ` · ${m.reasons[0]}` : ''}
                         </div>
                         <div className="score-bar" style={{ marginTop: 6 }}>

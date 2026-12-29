@@ -38,7 +38,7 @@ so a new model needs a new file name.
 | --- | --- |
 | `db.ts` | IndexedDB storage and backups. Writes fire `dataEvents` so sync notices them. Anything slow (photos, open forms) saves with `changeItem(next, was)`, never `saveItem`, so it can't undo what changed meanwhile. |
 | `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints |
-| `ownedCheck.ts` / `photoAlike.ts` / `searchWords.ts` | The Check tab's answer without AI: photos compared as small grids of colour (knows the same photo again, not another angle), and typed words read as colour, kind and the rest. `matchesSearch` in `searchWords.ts` is every closet search box, `PiecePicker.tsx` (Create, Log Outfit) included. |
+| `ownedCheck.ts` / `photoAlike.ts` / `searchWords.ts` | The Check tab's answer without AI: photos compared as small grids of colour (knows the same photo again, not another angle), and typed words read as brand, kind and colour (all must match), then fit (missing means maybe) and the rest. `matchesSearch` in `searchWords.ts` is every closet search box, `PiecePicker.tsx` (Create, Log Outfit) included. |
 | `stores.ts` | The store list (plain data: brand names, code patterns, link patterns, photo address templates) and the one engine that finds a piece's store photo. A new store is one entry here. Also `productLinkNear`, which picks the product link beside a piece on an order page. |
 | `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (through `stores.ts`), store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |

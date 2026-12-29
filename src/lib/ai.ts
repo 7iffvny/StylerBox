@@ -442,6 +442,7 @@ export async function checkDuplicateWithAI(
     colors: it.colors,
     pattern: it.pattern,
     brand: it.brand || '',
+    ...(it.details?.fit && { fit: it.details.fit }),
   }));
 
   const images: string[] = [];
@@ -474,7 +475,11 @@ ${visualCompareNote}
 Full wardrobe catalog (JSON):
 ${JSON.stringify(catalogSummary)}
 
-Decide honestly if the user already owns this exact item or a near-duplicate.
+Compare in this order: brand, type of clothing, color, then fit (boxy, cropped, oversized, slim). Read the brand from the description, or from a logo, label or shop page in the photo.
+- "yes": a piece in the catalog has the same type, color and fit, and the same brand when the brand is known.
+- "maybe": same type and color, but the brand or the fit is unknown or can't be told.
+- "no": the brand, type or color is different from every piece. Say which closest piece they do own.
+In the explanation, name the brand and type of the piece they own.
 Return ONLY a JSON object:
 {
   "verdict": "yes" | "maybe" | "no",

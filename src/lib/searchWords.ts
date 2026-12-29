@@ -1,6 +1,8 @@
 // The words people use for clothes, for the closet's search boxes and the Check tab:
 // "black tee" finds black T-Shirts, in any order and whatever the piece is called.
 import type { Category, WardrobeItem } from '../types';
+import { brandOptions } from './brands';
+import { POPULAR_BRANDS } from './catalogSearch';
 import { NAMED_COLORS, PATTERN_LABEL, SUBCATEGORIES, colorFamily } from './constants';
 
 interface GarmentWord {
@@ -89,7 +91,7 @@ function isColor(item: Pick<WardrobeItem, 'colors'>, wanted: string): boolean {
 function pieceText(item: WardrobeItem): string {
   return `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${
     PATTERN_LABEL[item.pattern] ?? ''
-  } ${item.notes || ''} ${item.productCode || ''} ${item.colorCode || ''} ${item.sku || ''}`;
+  } ${item.notes || ''} ${item.productCode || ''} ${item.colorCode || ''} ${item.sku || ''} ${item.details?.fit || ''} ${item.details?.length || ''}`;
 }
 
 function kindWords(item: WardrobeItem): string[] {
@@ -122,17 +124,59 @@ const FILLER = new Set(
   'a an the and or of for with in on to my me i do is it this that have own already like some any another new closet wardrobe item piece color colored size men mens women womens'.split(' ')
 );
 
+/** Short ways to say a brand, next to its full name. */
+const BRAND_NICKNAMES: Record<string, string[]> = {
+  'Abercrombie & Fitch': ['abercrombie', 'a f', 'anf'],
+  'American Eagle': ['american eagle outfitters', 'ae'],
+  'The North Face': ['north face'],
+  'Ralph Lauren': ['polo ralph lauren'],
+  'New Balance': ['nb'],
+};
+
+/** A brand as it's compared: "Levi's", "LEVIS" and "levis" are one. */
+const brandWords = (brand: string) => plain(brand).trim();
+
+interface KnownBrand {
+  label: string;
+  /** Its name and nicknames, longest first. */
+  names: string[];
+}
+
+/** The brands that can be read out of a description: the closet's own, and well-known ones. */
+export function knownBrands(items: WardrobeItem[]): KnownBrand[] {
+  const labels = new Map<string, string>();
+  for (const label of [...brandOptions(items).map((b) => b.label), ...POPULAR_BRANDS.map((b) => b.name), ...Object.keys(BRAND_NICKNAMES)]) {
+    if (brandWords(label) && !labels.has(brandWords(label))) labels.set(brandWords(label), label);
+  }
+  const nicknames = new Map(Object.entries(BRAND_NICKNAMES).map(([brand, names]) => [brandWords(brand), names]));
+  return [...labels].map(([words, label]) => ({
+    label,
+    names: [words, ...(nicknames.get(words) ?? [])].sort((a, b) => b.length - a.length),
+  }));
+}
+
+/** How a piece fits the body. A tee that isn't said to be boxy may still be, so it's a maybe. */
+export const FIT_WORDS = new Set(
+  'boxy cropped crop oversized oversize relaxed loose baggy wide slim skinny fitted straight tapered flared shrunken'.split(' ')
+);
+
 /** What someone typed about a piece they're looking at. */
 export interface Description {
+  brand?: KnownBrand;
   colors: string[];
   /** The kinds of piece named, as positions in the garment list. */
   kinds: number[];
-  /** Everything else: brand, "cargo", "graphic". */
+  /** Everything else: "boxy", "cargo", "graphic". */
   words: string[];
 }
 
-export function readDescription(text: string): Description {
+export function readDescription(text: string, brands: KnownBrand[] = []): Description {
   let rest = plain(text);
+  // The longest name wins: "American Eagle" before "ae".
+  const found = brands
+    .flatMap((brand) => brand.names.filter((n) => rest.includes(` ${n} `)).map((name) => ({ brand, name })))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  if (found) rest = rest.replace(` ${found.name} `, ' ');
   const kinds: number[] = [];
   GARMENTS.forEach((g, i) => {
     const word = g.words.find((w) => says(rest, w));
@@ -147,25 +191,29 @@ export function readDescription(text: string): Description {
     colors.push(color);
     rest = rest.replace(` ${color} `, ' ');
   }
-  return { colors, kinds, words: rest.trim().split(' ').filter((w) => w && !FILLER.has(w)) };
+  return { brand: found?.brand, colors, kinds, words: rest.trim().split(' ').filter((w) => w && !FILLER.has(w)) };
 }
 
 /** How well a piece fits a description: a share of what was said (0 to 1), and what it goes against. */
 export function fitsDescription(
   item: WardrobeItem,
   wanted: Description
-): { share: number; color: boolean; kind: boolean } {
+): { share: number; brand: boolean; color: boolean; kind: boolean; fit: boolean } {
   const name = plain(item.name);
   const text = plain(pieceText(item));
   const colorHits = wanted.colors.filter((c) => isColor(item, c)).length;
   const kindHits = wanted.kinds.filter(
     (i) => GARMENTS[i].subs.includes(item.subcategory) || GARMENTS[i].words.some((w) => w !== 'top' && w !== 'shirt' && says(name, w))
   ).length;
-  const wordHits = wanted.words.filter((w) => says(text, w) || (w.endsWith('s') && says(text, w.slice(0, -1)))).length;
-  const said = wanted.colors.length + wanted.kinds.length + wanted.words.length;
+  const brand = !wanted.brand || wanted.brand.names.includes(brandWords(item.brand || '')) || (!item.brand && wanted.brand.names.some((n) => says(name, n)));
+  const missed = wanted.words.filter((w) => !says(text, w) && !(w.endsWith('s') && says(text, w.slice(0, -1))));
+  const wordHits = wanted.words.length - missed.length;
+  const said = (wanted.brand ? 1 : 0) + wanted.colors.length + wanted.kinds.length + wanted.words.length;
   return {
-    share: said ? (colorHits + kindHits + wordHits) / said : 0,
+    share: said ? ((wanted.brand && brand ? 1 : 0) + colorHits + kindHits + wordHits) / said : 0,
+    brand,
     color: colorHits === wanted.colors.length,
     kind: kindHits === wanted.kinds.length,
+    fit: !missed.some((w) => FIT_WORDS.has(w)),
   };
 }

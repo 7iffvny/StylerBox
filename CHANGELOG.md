@@ -256,6 +256,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Check goes by brand, type, color and fit: "black boxy Uniqlo tee" finds that tee, and another brand's is a no
+  that names the closest piece. Short names work too (A&F, AE). Gemini is asked to compare in the same order.
 - Create and Log Outfit have a search box and a category filter over the pieces to pick from.
 - A past day logged late counts as worn on that day, not today, and a day still to come can't be logged.
 - The camera shows the whole picture it will take, upright on a phone.
