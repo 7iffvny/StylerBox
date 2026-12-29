@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Camera,
   FileText,
   Heart,
   ImageUp,
@@ -34,6 +33,8 @@ import type { ClosetArrival } from '../lib/closetArrival';
 interface WardrobeViewProps {
   items: WardrobeItem[];
   outfitCount: number;
+  filters: WardrobeFilters;
+  onFilters: (filters: WardrobeFilters) => void;
   onAddClick: () => void;
   onAddFromLinkClick: () => void;
   onImportOrderClick: () => void;
@@ -53,9 +54,22 @@ interface WardrobeViewProps {
 
 type SortKey = 'newest' | 'name' | 'mostWorn' | 'leastWorn';
 
+/** What the Wardrobe screen is showing. App keeps it, so it's the same after visiting another tab. */
+export interface WardrobeFilters {
+  search: string;
+  category: Category | 'all' | 'favorites' | 'check';
+  season: Season | 'all';
+  sort: SortKey;
+  view: 'pieces' | 'stats';
+}
+
+export const NO_FILTERS: WardrobeFilters = { search: '', category: 'all', season: 'all', sort: 'newest', view: 'pieces' };
+
 export function WardrobeView({
   items,
   outfitCount,
+  filters,
+  onFilters,
   onAddClick,
   onAddFromLinkClick,
   onImportOrderClick,
@@ -69,13 +83,10 @@ export function WardrobeView({
 }: WardrobeViewProps) {
   const [photoProgress, setPhotoProgress] = useState<{ done: number; total: number } | null>(null);
   const [photoResult, setPhotoResult] = useState<StorePhotoResult | null>(null);
-  const [search, setSearch] = useState('');
+  const { search, category, season, sort, view } = filters;
+  const show = (change: Partial<WardrobeFilters>) => onFilters({ ...filters, ...change });
   const [reguessing, setReguessing] = useState(false);
   const needSeasons = useMemo(() => itemsNeedingSeasonGuess(items), [items]);
-  const [category, setCategory] = useState<Category | 'all' | 'favorites' | 'check'>('all');
-  const [season, setSeason] = useState<Season | 'all'>('all');
-  const [sort, setSort] = useState<SortKey>('newest');
-  const [view, setView] = useState<'pieces' | 'stats'>('pieces');
   const [brandChoice, setBrandChoice] = useState<string>(loadBrandFilter);
   const brands = useMemo(() => brandOptions(items), [items]);
   const noBrandCount = useMemo(() => unbrandedCount(items), [items]);
@@ -135,22 +146,27 @@ export function WardrobeView({
 
   return (
     <div>
-      <div className="page-header">
+      <div className="page-header wardrobe-header">
         <div>
           <h1 className="page-title">Your Wardrobe</h1>
-          <p className="page-subtitle">
+          <p className="page-subtitle not-on-phone">
             Every piece you own, searchable by color, category, and season.
           </p>
         </div>
-        <div className="row-wrap">
+        <div className="segmented">
+          <button aria-pressed={view === 'pieces'} className={view === 'pieces' ? 'active' : ''} onClick={() => show({ view: 'pieces' })}>
+            Pieces
+          </button>
+          <button aria-pressed={view === 'stats'} className={view === 'stats' ? 'active' : ''} onClick={() => show({ view: 'stats' })}>
+            Stats
+          </button>
+        </div>
+        <div className="row wardrobe-add">
           <button className="btn btn-secondary" onClick={onAddFromLinkClick}>
             <Link2 size={16} /> Add from Link
           </button>
           <button className="btn btn-secondary" onClick={onImportOrderClick}>
             <FileText size={16} /> Import Order
-          </button>
-          <button className="btn btn-primary" onClick={onAddClick}>
-            <Camera size={16} /> Add Piece
           </button>
         </div>
       </div>
@@ -183,35 +199,26 @@ export function WardrobeView({
           </div>
         ))}
 
-      <div className="segmented wardrobe-switch">
-        <button className={view === 'pieces' ? 'active' : ''} onClick={() => setView('pieces')}>
-          Pieces
-        </button>
-        <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
-          Stats
-        </button>
-      </div>
-
       {view === 'stats' ? (
         <ClosetStatsView items={items} onSelectItem={onSelectItem} />
       ) : (
       <>
       {/* Stats */}
-      <div className="stats-strip">
+      <div className="stats-strip wardrobe-counts">
         <div className="stat-card">
-          <div className="stat-label">Total Pieces</div>
+          <div className="stat-label">Pieces</div>
           <div className="stat-value">{items.length}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Saved Outfits</div>
+          <div className="stat-label">Outfits</div>
           <div className="stat-value">{outfitCount}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Total Wears</div>
+          <div className="stat-label">Wears</div>
           <div className="stat-value">{totalWears}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Closet Value</div>
+          <div className="stat-label">Value</div>
           <div className="stat-value">{formatMoney(totalValue)}</div>
         </div>
       </div>
@@ -317,21 +324,22 @@ export function WardrobeView({
       )}
 
       {/* Search & Filters */}
-      <div className="controls-row">
+      <div className="controls-row wardrobe-controls">
         <div className="search-box">
           <Search size={16} />
           <input
             className="search-input"
+            aria-label="Search your wardrobe"
             placeholder="Search by item, color, brand, product ID…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => show({ search: e.target.value })}
           />
         </div>
 
         <select
           className="select-pill"
           value={season}
-          onChange={(e) => setSeason(e.target.value as Season | 'all')}
+          onChange={(e) => show({ season: e.target.value as Season | 'all' })}
           aria-label="Filter by season"
         >
           <option value="all">All seasons</option>
@@ -362,7 +370,7 @@ export function WardrobeView({
         <select
           className="select-pill"
           value={sort}
-          onChange={(e) => setSort(e.target.value as SortKey)}
+          onChange={(e) => show({ sort: e.target.value as SortKey })}
           aria-label="Sort items"
         >
           <option value="newest">Newest</option>
@@ -376,20 +384,23 @@ export function WardrobeView({
       <div className="pills-scroll">
         <button
           className={`pill ${category === 'all' ? 'active' : ''}`}
-          onClick={() => setCategory('all')}
+              aria-pressed={category === 'all'}
+          onClick={() => show({ category: 'all' })}
         >
           All ({items.length})
         </button>
         <button
           className={`pill ${category === 'favorites' ? 'active' : ''}`}
-          onClick={() => setCategory('favorites')}
+              aria-pressed={category === 'favorites'}
+          onClick={() => show({ category: 'favorites' })}
         >
           <Heart size={13} /> Favorites ({favCount})
         </button>
         {(needsLook.size > 0 || category === 'check') && (
           <button
             className={`pill pill-warn ${category === 'check' ? 'active' : ''}`}
-            onClick={() => setCategory('check')}
+              aria-pressed={category === 'check'}
+            onClick={() => show({ category: 'check' })}
             title="Pieces whose name, category or color looks off"
           >
             <AlertTriangle size={13} /> Needs a look ({needsLook.size})
@@ -401,7 +412,8 @@ export function WardrobeView({
             <button
               key={cat.id}
               className={`pill ${category === cat.id ? 'active' : ''}`}
-              onClick={() => setCategory(cat.id)}
+              aria-pressed={category === cat.id}
+              onClick={() => show({ category: cat.id })}
             >
               {cat.label} ({count})
             </button>
@@ -415,9 +427,9 @@ export function WardrobeView({
           <div className="empty-icon">
             <Shirt size={26} />
           </div>
-          <h3 className="section-title" style={{ marginBottom: 6 }}>
+          <h2 className="section-title" style={{ marginBottom: 6 }}>
             {items.length === 0 ? 'Your closet is empty' : 'No matching pieces'}
-          </h3>
+          </h2>
           <p className="muted text-sm" style={{ margin: '0 auto 18px', maxWidth: 360 }}>
             {items.length === 0
               ? 'Snap a photo of something in your closet to start building your digital wardrobe.'
@@ -436,9 +448,7 @@ export function WardrobeView({
             <button
               className="btn btn-secondary btn-sm"
               onClick={() => {
-                setSearch('');
-                setCategory('all');
-                setSeason('all');
+                show({ search: '', category: 'all', season: 'all' });
                 setBrand('all');
               }}
             >
@@ -463,7 +473,8 @@ export function WardrobeView({
                 />
                 <button
                   className={`item-fav-btn ${item.favorite ? 'active' : ''}`}
-                  aria-label="Favorite item"
+                  aria-label={`Favorite ${item.name}`}
+                  aria-pressed={item.favorite}
                   onClick={(e) => {
                     e.stopPropagation();
                     onToggleFavorite(item);
@@ -475,7 +486,10 @@ export function WardrobeView({
               </div>
 
               <div className="item-body">
-                <h3 className="item-title">{item.name}</h3>
+                <h2 className="item-title">
+                  {/* A real button for keyboards and screen readers; its click reaches the card. */}
+                  <button type="button">{item.name}</button>
+                </h2>
                 <div className="item-meta">
                   <div className="item-colors">
                     {item.colors.slice(0, 2).map((c) => (

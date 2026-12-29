@@ -130,10 +130,10 @@ export function colorFamily(name: string): string {
  * its free daily limit, the app tries the next one.
  */
 export const GEMINI_FREE_MODELS: Array<{ id: string; label: string }> = [
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (recommended, most free uses)' },
-  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite' },
-  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (smarter, often busy)' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (smartest, few free uses a day)' },
+  { id: 'gemini-3.5-flash-lite', label: '3.5 Flash-Lite (recommended)' },
+  { id: 'gemini-3.1-flash-lite', label: '3.1 Flash-Lite' },
+  { id: 'gemini-3.6-flash', label: '3.6 Flash (smarter, often busy)' },
+  { id: 'gemini-3.8-flash', label: '3.8 Flash (smartest, few uses)' },
 ];
 
 /**

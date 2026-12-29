@@ -457,8 +457,8 @@ export function StyleBoard({
       >
         <ImagePlus size={26} style={{ color: 'var(--accent)' }} />
         <div className="text-sm secondary" style={{ maxWidth: 420 }}>
-          Drop outfit photos here, press Ctrl/Cmd+V to paste one, or upload screenshots from
-          Pinterest, Instagram or anywhere.
+          Upload outfit photos or screenshots from Pinterest, Instagram or anywhere.
+          <span className="mouse-only"> You can also drop them here, or press Ctrl/Cmd+V to paste one.</span>
         </div>
         <div className="row-wrap" style={{ justifyContent: 'center' }}>
           <button className="btn btn-primary btn-sm" onClick={() => fileRef.current?.click()}>

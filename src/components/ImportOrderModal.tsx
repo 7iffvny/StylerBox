@@ -149,7 +149,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   const closeIfEmpty = () => {
     if (stage === 'pick') onClose();
   };
-  useModalBehavior(closeIfEmpty);
+  const panel = useModalBehavior(closeIfEmpty);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<{ label: string; fraction: number }>({ label: '', fraction: 0 });
   const [error, setError] = useState<string | null>(null);
@@ -283,7 +283,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   const handleScreenshots = async (picked: Blob[], append = false) => {
     const files = picked.filter(isOrderFile);
     if (!files.length) {
-      setError("That file isn't a screenshot or PDF. Drop a PNG, JPG or PDF of your order.");
+      setError("That file isn't a screenshot or PDF. Use a PNG, JPG or PDF of your order.");
       return;
     }
     setError(null);
@@ -550,7 +550,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
 
   return (
     <div className="modal-backdrop" onClick={closeIfEmpty}>
-      <div className="modal-panel modal-panel-wide" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="modal-panel modal-panel-wide" role="dialog" aria-modal="true" aria-label="Import from an order" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Import from an order</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
@@ -593,11 +593,12 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                 <FileText size={24} />
               </div>
               <div>
-                <div className="fw-600">Drop screenshots or a PDF of your order</div>
+                <div className="fw-600">Add screenshots or a PDF of your order</div>
                 <div className="text-xs muted" style={{ marginTop: 3 }}>
                   From an order email or the store's order page, or a receipt saved as a PDF. For a long order, pick
                   all its screenshots at once; pieces that show up in two screenshots or pages are only counted once.
-                  Upload, drop, or press Ctrl/Cmd+V to paste. Each piece is filled in for you to check before adding.
+                  {' '}
+                  <span className="mouse-only">You can also drop them here, or press Ctrl/Cmd+V to paste. </span>Each piece is filled in for you to check before adding.
                 </div>
               </div>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => fileInputRef.current?.click()}>
@@ -843,14 +844,6 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                       </div>
                       <div className="order-grid order-grid-3">
                         <label className="field">
-                          <span className="field-label">Product ID</span>
-                          <input className="input" value={row.productCode} onChange={(e) => updateRow(row.key, { productCode: e.target.value })} />
-                        </label>
-                        <label className="field">
-                          <span className="field-label">Color Code</span>
-                          <input className="input" value={row.colorCode} onChange={(e) => updateRow(row.key, { colorCode: e.target.value })} />
-                        </label>
-                        <label className="field">
                           <span className="field-label">
                             {row.category === 'shoes' || row.colors.length > 1 ? 'Main color' : 'Color'}
                           </span>
@@ -929,6 +922,25 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                             onChange={(e) => updateRow(row.key, { price: e.target.value })}
                           />
                         </label>
+                      </div>
+                      <details className="more-details">
+                        <summary>
+                          More details
+                          <span className="text-xs muted">
+                            {[row.productCode && `Product ID ${row.productCode}`, row.colorCode && `Color ${row.colorCode}`, row.sku && `SKU ${row.sku}`]
+                              .filter(Boolean)
+                              .join(' · ') || 'Product ID, color code, SKU'}
+                          </span>
+                        </summary>
+                        <div className="order-grid order-grid-3">
+                        <label className="field">
+                          <span className="field-label">Product ID</span>
+                          <input className="input" value={row.productCode} onChange={(e) => updateRow(row.key, { productCode: e.target.value })} />
+                        </label>
+                        <label className="field">
+                          <span className="field-label">Color Code</span>
+                          <input className="input" value={row.colorCode} onChange={(e) => updateRow(row.key, { colorCode: e.target.value })} />
+                        </label>
                         <label className="field">
                           <span className="field-label">SKU</span>
                           <input
@@ -938,7 +950,8 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
                             onChange={(e) => updateRow(row.key, { sku: e.target.value })}
                           />
                         </label>
-                      </div>
+                        </div>
+                      </details>
                     </div>
                   </div>
                 );

@@ -203,6 +203,14 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Changed
 
+- Phones: clothes start much higher on Wardrobe, all seven Outfits tabs show at once, buttons are bigger
+  and small gray text is darker. Ideas and Trainer show the outfit first, with explanations below it.
+- Outfit pictures show up to six whole pieces, then "+N" for the rest.
+- Product ID, color code and SKU sit under "More details" when adding a piece or checking an order.
+- Search, filters and your place on Wardrobe are kept when you visit another tab, and tabs open at the top.
+- Deleting a style photo can be undone.
+- Plainer words in Settings, which now says OpenAI is paid, and no keyboard hints on phones.
+- Pieces, pop-ups and outfit pictures work with a keyboard and a screen reader.
 - Outfit ideas have more variety: each idea gets its own bottom and its own cap when there
   are enough, similar colours (olive and green, cream and white, charcoal and gray) count as
   one look, and Shuffle shows the tops the last ideas didn't use before bringing any back.

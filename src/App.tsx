@@ -1,5 +1,5 @@
 import { repairCloset } from './lib/closetCheck';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Bug,
   CalendarDays,
@@ -45,7 +45,7 @@ import {
   toLocalDateKey,
 } from './lib/db';
 import { BrandMark } from './components/BrandMark';
-import { WardrobeView } from './components/WardrobeView';
+import { NO_FILTERS, WardrobeView, type WardrobeFilters } from './components/WardrobeView';
 import {
   dropSwappedOriginal,
   fetchStorePhotos,
@@ -86,6 +86,20 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [wardrobeFilters, setWardrobeFilters] = useState<WardrobeFilters>(NO_FILTERS);
+  // Every tab opens at its top, except Wardrobe, which goes back to where it was left.
+  const wardrobeScroll = useRef(0);
+  const goTo = (next: AppTab) => {
+    if (next === tab) window.scrollTo({ top: 0 });
+    else if (tab === 'wardrobe') wardrobeScroll.current = window.scrollY;
+    setTab(next);
+  };
+  const shownTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    window.scrollTo({ top: tab === 'wardrobe' ? wardrobeScroll.current : 0 });
+  }, [tab]);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [showReportBug, setShowReportBug] = useState(false);
   const [showImportOrder, setShowImportOrder] = useState(false);
@@ -383,8 +397,15 @@ export default function App() {
   };
 
   const handleDeleteInspiration = async (id: string) => {
+    const photo = inspiration.find((p) => p.id === id);
     await dbDeleteInspiration(id);
     setInspiration((prev) => prev.filter((p) => p.id !== id));
+    if (!photo) return;
+    notify('Photo removed', async () => {
+      await dbSaveInspiration(photo);
+      await refreshAll();
+      notify('Photo is back');
+    });
   };
 
   const handleStyleFeedback = async (entry: StyleFeedback) => {
@@ -438,7 +459,7 @@ export default function App() {
   const openStylePiece = (item: WardrobeItem) => {
     setSelectedItem(null);
     setOutfitAnchorId(item.id);
-    setTab('outfits');
+    goTo('outfits');
   };
 
   const navItems: Array<{ id: AppTab; label: string; Icon: typeof Shirt }> = [
@@ -454,7 +475,7 @@ export default function App() {
       <header className="topbar">
         <button
           className="brand"
-          onClick={() => setTab('wardrobe')}
+          onClick={() => goTo('wardrobe')}
           aria-label="StylerBox home"
         >
           <BrandMark />
@@ -466,7 +487,8 @@ export default function App() {
             <button
               key={id}
               className={`desktop-nav-btn ${tab === id ? 'active' : ''}`}
-              onClick={() => setTab(id)}
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => goTo(id)}
             >
               <Icon size={16} />
               {label}
@@ -507,6 +529,8 @@ export default function App() {
           <WardrobeView
             items={items}
             outfitCount={outfits.length}
+            filters={wardrobeFilters}
+            onFilters={setWardrobeFilters}
             onAddClick={() => openAddNew()}
             onAddFromLinkClick={() => setShowLinkModal(true)}
             onImportOrderClick={() => setShowImportOrder(true)}
@@ -576,7 +600,8 @@ export default function App() {
           <button
             key={id}
             className={`bottom-nav-btn ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
+            aria-current={tab === id ? 'page' : undefined}
+              onClick={() => goTo(id)}
           >
             <Icon size={20} />
             <span>{label}</span>

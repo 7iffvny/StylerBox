@@ -71,7 +71,7 @@ export function ItemDetailModal({
   onUpdateItem,
 }: ItemDetailModalProps) {
   const problems = closetProblems(item);
-  useModalBehavior(onClose);
+  const panel = useModalBehavior(onClose);
   const productLink = openableLink(item.purchaseUrl);
   const [cleaning, setCleaning] = useState(false);
   // The palette read from the photo as it is now, so pieces saved before the palette learned to
@@ -137,7 +137,7 @@ export function ItemDetailModal({
   };
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="modal-panel" role="dialog" aria-modal="true" aria-label={item.name} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="row">
             <span className="pill pill-soft">{CATEGORY_LABEL[item.category]}</span>

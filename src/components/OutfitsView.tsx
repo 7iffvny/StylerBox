@@ -9,6 +9,7 @@ import {
   Shuffle,
   Sparkles,
   Sun,
+  Thermometer,
   ThumbsDown,
   Trash2,
 } from 'lucide-react';
@@ -328,21 +329,23 @@ export function OutfitsView({
         <div>
           <h1 className="page-title">Outfit Studio</h1>
           {subTab !== 'today' && (
-            <p className="page-subtitle">
-              Mix and match pieces you already own, or let color harmony spark a look.
+            <p className="page-subtitle not-on-phone">
+              What to wear today, new ideas, and the outfits you&apos;ve saved.
             </p>
           )}
         </div>
 
-        <div className="segmented">
+        <div className="segmented outfit-tabs">
           <button
             className={subTab === 'today' ? 'active' : ''}
+            aria-pressed={subTab === 'today'}
             onClick={() => setSubTab('today')}
           >
             Today
           </button>
           <button
             className={subTab === 'suggest' ? 'active' : ''}
+            aria-pressed={subTab === 'suggest'}
             onClick={() => {
               if (subTab !== 'suggest' && subTab !== 'saved') setVisit((n) => n + 1);
               setSubTab('suggest');
@@ -352,30 +355,35 @@ export function OutfitsView({
           </button>
           <button
             className={subTab === 'train' ? 'active' : ''}
+            aria-pressed={subTab === 'train'}
             onClick={() => setSubTab('train')}
           >
             Trainer
           </button>
           <button
             className={subTab === 'saved' ? 'active' : ''}
+            aria-pressed={subTab === 'saved'}
             onClick={() => setSubTab('saved')}
           >
             Saved ({outfits.length})
           </button>
           <button
             className={subTab === 'build' ? 'active' : ''}
+            aria-pressed={subTab === 'build'}
             onClick={() => setSubTab('build')}
           >
             Create
           </button>
           <button
             className={subTab === 'trips' ? 'active' : ''}
+            aria-pressed={subTab === 'trips'}
             onClick={() => setSubTab('trips')}
           >
             Trips
           </button>
           <button
             className={subTab === 'style' ? 'active' : ''}
+            aria-pressed={subTab === 'style'}
             onClick={() => setSubTab('style')}
           >
             My Style
@@ -460,9 +468,10 @@ export function OutfitsView({
       {subTab === 'suggest' && (
         <div className="stack-md">
           <TodayWeather enabled={weatherOn} onToggle={toggleWeather} onWeather={handleWeather} />
-          <div className="controls-row">
+          <div className="controls-row idea-controls">
             <select
               className="select-pill"
+              aria-label="Occasion"
               value={occasion}
               onChange={(e) => setOccasion(e.target.value as Occasion | 'all')}
             >
@@ -477,6 +486,7 @@ export function OutfitsView({
             {!byWeather && (
             <select
               className="select-pill"
+              aria-label="Season"
               value={season}
               onChange={(e) => setSeason(e.target.value as Season | 'all')}
             >
@@ -490,12 +500,12 @@ export function OutfitsView({
             )}
 
             <select
-              className="select-pill"
+              className="select-pill idea-anchor"
+              aria-label="Build ideas around a piece"
               value={anchorId}
               onChange={(e) => setAnchorId(e.target.value)}
-              style={{ maxWidth: 240 }}
             >
-              <option value="">Style any piece</option>
+              <option value="">Any piece</option>
               {items.map((it) => (
                 <option key={it.id} value={it.id}>
                   Around: {it.name}
@@ -505,15 +515,14 @@ export function OutfitsView({
             </select>
 
             <button
-              className="btn btn-primary btn-sm"
-              style={{ height: 42, marginLeft: 'auto' }}
+              className="btn btn-primary btn-sm idea-shuffle"
               onClick={() => {
                 setRecreateId(null);
                 setAvoidIds(new Set(suggestions.flatMap((s) => s.items.map((i) => i.id))));
                 setSeedOffset((n) => n + 1);
               }}
             >
-              <Shuffle size={15} /> Shuffle Ideas
+              <Shuffle size={15} /> Shuffle
             </button>
           </div>
 
@@ -537,28 +546,6 @@ export function OutfitsView({
               </button>
             </div>
           )}
-
-          <div className="style-hint text-xs muted">
-            <Sparkles size={14} style={{ color: 'var(--accent)' }} />
-            {profile.signals > 0 || tasteModel ? (
-              <span>
-                Leaning toward your style, learned from {inspiration.length} photo
-                {inspiration.length === 1 ? '' : 's'}, {styleFeedback.length} saved or skipped
-                idea{styleFeedback.length === 1 ? '' : 's'} and {profile.favoriteIds.length} hearted
-                piece{profile.favoriteIds.length === 1 ? '' : 's'}.
-              </span>
-            ) : (
-              <span>Ideas are based on color harmony.</span>
-            )}
-            {!aiOn && <span>Add a free Gemini key in Settings to get written styling tips.</span>}
-            <button
-              className="text-xs"
-              style={{ textDecoration: 'underline', color: 'var(--accent)' }}
-              onClick={() => setSubTab('style')}
-            >
-              {profile.signals > 0 || tasteModel ? 'See your style' : 'Teach it your style'}
-            </button>
-          </div>
 
           {recreatePhoto && suggestions.length === 0 ? null : suggestions.length === 0 && items.length >= 3 && profile.skippedKeys.length > 0 ? (
             <div className="card empty-state">
@@ -623,7 +610,7 @@ export function OutfitsView({
                       </div>
                       {s.weatherNote && (
                         <div className="text-xs weather-note">
-                          <Sun size={12} /> {s.weatherNote}
+                          <Thermometer size={12} /> {s.weatherNote}
                         </div>
                       )}
 
@@ -700,6 +687,28 @@ export function OutfitsView({
               })}
             </div>
           )}
+
+          <div className="style-hint text-xs muted">
+            <Sparkles size={14} style={{ color: 'var(--accent)' }} />
+            {profile.signals > 0 || tasteModel ? (
+              <span>
+                Leaning toward your style, learned from {inspiration.length} photo
+                {inspiration.length === 1 ? '' : 's'}, {styleFeedback.length} saved or skipped
+                idea{styleFeedback.length === 1 ? '' : 's'} and {profile.favoriteIds.length} hearted
+                piece{profile.favoriteIds.length === 1 ? '' : 's'}.
+              </span>
+            ) : (
+              <span>Ideas are based on color harmony.</span>
+            )}
+            {!aiOn && <span>Add a free Gemini key in Settings to get written styling tips.</span>}
+            <button
+              className="text-xs"
+              style={{ textDecoration: 'underline', color: 'var(--accent)' }}
+              onClick={() => setSubTab('style')}
+            >
+              {profile.signals > 0 || tasteModel ? 'See your style' : 'Teach it your style'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -800,7 +809,7 @@ export function OutfitsView({
                 }}
                 className="muted text-sm"
               >
-                Tap pieces on the right to add them to this outfit (minimum 2).
+                Tap at least 2 pieces under Pick Pieces to add them here.
               </div>
             ) : (
               <div
@@ -811,17 +820,19 @@ export function OutfitsView({
                 }}
               >
                 {builderItems.map((it) => (
-                  <div
+                  <button
                     key={it.id}
+                    type="button"
                     style={{
+                      textAlign: 'left',
                       borderRadius: 12,
                       overflow: 'hidden',
                       border: '1px solid var(--border)',
                       background: 'var(--surface-muted)',
-                      cursor: 'pointer',
                     }}
                     onClick={() => toggleBuilderItem(it.id)}
-                    title="Click to remove"
+                    title="Remove"
+                    aria-label={`Remove ${it.name}`}
                   >
                     <img
                       src={it.thumbnailDataUrl || it.imageDataUrl}
@@ -839,7 +850,7 @@ export function OutfitsView({
                     >
                       {it.name}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -878,6 +889,7 @@ export function OutfitsView({
                       key={s.id}
                       type="button"
                       className={`chip ${shownBuilderSeasons.includes(s.id) ? 'selected' : ''}`}
+                      aria-pressed={shownBuilderSeasons.includes(s.id)}
                       onClick={() =>
                         setBuilderSeasons(
                           shownBuilderSeasons.includes(s.id)
@@ -932,6 +944,7 @@ export function OutfitsView({
                   <button
                     key={it.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => toggleBuilderItem(it.id)}
                     style={{
                       textAlign: 'left',

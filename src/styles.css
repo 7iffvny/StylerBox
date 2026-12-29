@@ -5,7 +5,8 @@
   --surface-warm: #EBE6DE;
   --ink: #1C1917;
   --ink-secondary: #57534E;
-  --ink-muted: #87817A;
+  /* 4.5:1 or better on every surface above, so small gray text stays readable. */
+  --ink-muted: #6B655F;
   --border: #E6E0D8;
   --border-strong: #D4CCC1;
 
@@ -677,6 +678,20 @@ img {
   overflow: hidden;
 }
 
+.item-title button {
+  font: inherit;
+  text-align: left;
+}
+
+.item-title button:focus-visible {
+  outline: none;
+}
+
+.item-card:has(.item-title button:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .item-meta {
   display: flex;
   align-items: center;
@@ -714,6 +729,7 @@ img {
 }
 
 .modal-panel {
+  outline: none;
   width: 100%;
   max-width: 780px;
   max-height: 92dvh;
@@ -818,6 +834,11 @@ img {
   display: grid;
   grid-template-columns: 1fr;
   gap: 14px;
+}
+
+.form-grid-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 @media (min-width: 560px) {
@@ -1099,6 +1120,8 @@ img {
 }
 
 .match-row {
+  width: 100%;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1198,7 +1221,7 @@ img {
 
 .outfit-collage {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
   background: var(--border);
   aspect-ratio: 1 / 1;
@@ -1207,21 +1230,55 @@ img {
   overflow: hidden;
 }
 
+.outfit-collage button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.outfit-collage button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Whole photos: no cut-off collars or hems. */
 .outfit-collage img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  background: var(--surface-muted);
+  object-fit: contain;
 }
 
 .outfit-collage.count-1 {
   grid-template-columns: 1fr;
 }
 
-/* Three pieces: the first tall on the left, two stacked on the right, so no photo is
-   squashed into a wide strip. */
-.outfit-collage.count-3 img:first-child {
+/* Three pieces: the first tall on the left, two stacked on the right. */
+.outfit-collage.count-3 button:first-child {
   grid-row: span 2;
+}
+
+/* Five or six: two big ones on top, the rest in a row below. */
+.outfit-collage.count-5,
+.outfit-collage.count-6 {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+}
+.outfit-collage.count-5 button { grid-column: span 4; }
+.outfit-collage.count-6 button { grid-column: span 3; }
+.outfit-collage.count-5 button:nth-child(-n + 2),
+.outfit-collage.count-6 button:nth-child(-n + 2) { grid-column: span 6; }
+
+.outfit-collage-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(28, 25, 23, 0.55);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .outfit-card-body {
@@ -1241,6 +1298,10 @@ img {
   border-radius: var(--radius-md);
   font-size: 13.5px;
   line-height: 1.45;
+}
+
+.alert-banner a {
+  color: inherit;
 }
 
 .alert-banner.warn {
@@ -1385,7 +1446,6 @@ img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.88;
 }
 
 .diary-day-num {
@@ -1397,10 +1457,15 @@ img {
   line-height: 1;
 }
 
-.diary-day.has-entry .diary-day-num {
-  background: rgba(255, 255, 255, 0.88);
-  padding: 3px 6px;
-  border-radius: 999px;
+/* Up in the corner, so the day's photo shows. */
+.diary-day.has-photo .diary-day-num {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 2px 4px;
+  border-radius: 6px;
+  font-size: 10.5px;
 }
 
 .diary-dot {
@@ -1797,9 +1862,6 @@ img {
   text-align: center;
 }
 
-.wardrobe-switch {
-  margin-bottom: 16px;
-}
 
 /* Today's weather and trips */
 .segmented {
@@ -2166,9 +2228,109 @@ img {
   min-height: 220px;
   padding: 18px;
 }
+.today-none {
+  min-height: 0;
+  justify-content: flex-start;
+  padding-top: 0;
+}
+.today-why.today-why-short { min-height: 0; }
 .today-rules { margin: 0; white-space: pre-line; }
 @media (min-width: 680px) {
   .today-pieces { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .today-piece { max-width: 240px; }
   .today-actions .btn, .today-worn { flex: 0 1 auto; padding-inline: 20px; }
+}
+
+/* "More details" in the add and import forms */
+.more-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+}
+.more-details > summary {
+  display: list-item;
+  padding: 11px 0;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.more-details > summary span { margin-left: 8px; font-weight: 400; }
+.more-details[open] { padding-bottom: 14px; }
+
+.idea-anchor { max-width: 240px; }
+.idea-shuffle { height: 42px; margin-left: auto; }
+
+/* Hints that only make sense with a mouse and keyboard, or only with a finger */
+.touch-only { display: none; }
+@media (hover: none) {
+  .touch-only { display: revert; }
+  .mouse-only { display: none; }
+}
+
+@media (min-width: 768px) {
+  .wardrobe-header > :first-child { flex: 1 1 100%; }
+}
+
+/* Phones: less above the clothes, and everything big enough to tap. */
+@media (max-width: 767px) {
+  .main-content { padding-top: 18px; }
+  .not-on-phone { display: none; }
+  .page-header { gap: 12px; margin-bottom: 14px; }
+
+  .btn, .icon-btn { min-height: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .btn-sm, .pill:is(button), .segmented button, .chip:is(button) { min-height: 38px; }
+  .topbar .btn-sm { min-height: 40px; }
+  /* The tap area reaches past the heart's circle. */
+  .item-fav-btn::after { content: ''; position: absolute; inset: -7px; }
+  .style-photo-delete { width: 38px; height: 38px; min-height: 38px; }
+
+  /* Under 16px, an iPhone zooms the page in when a box is tapped. */
+  .input, .select, .textarea, .search-input { font-size: 16px; }
+
+  .wardrobe-header { align-items: center; }
+  .wardrobe-add { width: 100%; }
+  .wardrobe-add .btn { flex: 1; padding-inline: 10px; }
+  .wardrobe-counts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+  .wardrobe-counts .stat-card { padding: 7px 4px; text-align: center; }
+  .wardrobe-counts .stat-label { font-size: 10.5px; letter-spacing: 0.03em; }
+  .wardrobe-counts .stat-value { font-size: 20px; margin-top: 1px; }
+  .wardrobe-controls { gap: 8px; margin-bottom: 10px; }
+  .wardrobe-controls .search-box { flex: 1 1 100%; }
+  .wardrobe-controls .select-pill { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+  .pills-scroll { margin-bottom: 12px; }
+
+  .outfit-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    border-radius: 24px;
+  }
+  .outfit-tabs button { padding-inline: 2px; }
+
+  .idea-controls { flex-wrap: nowrap; gap: 8px; margin-bottom: 0; }
+  .idea-controls .select-pill { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+  .idea-shuffle { flex-shrink: 0; margin-left: 0; }
+
+  .order-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Upright tablets: the five tabs and the Add button share a narrow top bar. */
+@media (min-width: 768px) and (max-width: 859px) {
+  .desktop-nav {
+    gap: 2px;
+  }
+
+  .desktop-nav-btn {
+    padding: 7px 11px;
+  }
 }

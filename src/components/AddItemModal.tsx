@@ -170,7 +170,7 @@ export function AddItemModal({
     const fromStore = Boolean(initialProduct) && !editItem;
     if (filledIn === openedWith && !fromStore && !processingImg && !cleaning) onClose();
   };
-  useModalBehavior(closeIfUnchanged);
+  const panel = useModalBehavior(closeIfUnchanged);
 
   const aiReady = isAIConfigured(settings);
 
@@ -521,7 +521,7 @@ export function AddItemModal({
 
   return (
     <div className="modal-backdrop" onClick={closeIfUnchanged}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="modal-panel" role="dialog" aria-modal="true" aria-label={editItem ? 'Edit piece' : 'Add to wardrobe'} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">
             {editItem ? 'Edit piece' : 'Add to wardrobe'}
@@ -654,9 +654,10 @@ export function AddItemModal({
                     )}
                   </div>
                   <div>
-                    <div className="fw-600">Snap or drop a photo</div>
+                    <div className="fw-600">Add a photo</div>
                     <div className="text-xs muted" style={{ marginTop: 3 }}>
-                      Use your camera, upload an image, or press Ctrl/Cmd+V to paste
+                      Use your camera or upload an image
+                      <span className="mouse-only">, drop one here, or press Ctrl/Cmd+V to paste</span>
                     </div>
                   </div>
                   <div className="row-wrap" style={{ justifyContent: 'center' }}>
@@ -737,8 +738,8 @@ export function AddItemModal({
               {aiError && <div className="alert-banner error text-xs">{aiError}</div>}
               {!aiReady && imageDataUrl && (
                 <div className="text-xs muted">
-                  Colors were detected automatically on-device. Add a Gemini or OpenAI
-                  key in Settings for one-tap AI auto-tagging.
+                  The colors were read on your device. Add a free Gemini key in Settings to
+                  have the other details filled in too.
                 </div>
               )}
             </div>
@@ -758,7 +759,7 @@ export function AddItemModal({
                 />
               </label>
 
-              <div className="form-grid form-grid-2">
+              <div className="form-grid form-grid-pair">
                 <label className="field">
                   <span className="field-label">Category</span>
                   <select
@@ -813,7 +814,7 @@ export function AddItemModal({
                   />
                 </label>
 
-                <div className="form-grid form-grid-2" style={{ gap: 10 }}>
+                <div className="form-grid form-grid-pair">
                   <label className="field">
                     <span className="field-label">Size</span>
                     <input
@@ -854,6 +855,115 @@ export function AddItemModal({
                 </label>
               </div>
 
+              <div className="field">
+                <span className="field-label">Colors (up to 3)</span>
+                <div className="chip-group">
+                  {NAMED_COLORS.map((c) => {
+                    const selected = colors.includes(c.name);
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        className={`chip ${selected ? 'selected' : ''}`} aria-pressed={selected}
+                        onClick={() => toggleColor(c.name, c.hex)}
+                      >
+                        <span
+                          className="color-dot"
+                          style={{ background: c.hex }}
+                        />
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="field">
+                <span className="field-label">Pattern</span>
+                <div className="chip-group">
+                  {PATTERNS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`chip ${pattern === p.id ? 'selected' : ''}`} aria-pressed={pattern === p.id}
+                      onClick={() => setPattern(p.id)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="form-grid form-grid-2">
+                <div className="field">
+                  <span className="field-label">Seasons</span>
+                  <div className="chip-group">
+                    {SEASONS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className={`chip ${seasons.includes(s.id) ? 'selected' : ''}`} aria-pressed={seasons.includes(s.id)}
+                        onClick={() => toggleSeason(s.id)}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs muted">
+                    {seasonsSource === 'auto'
+                      ? 'Guessed from the name, type and fabric. Tap to change.'
+                      : seasonsSource === 'ai'
+                      ? 'Picked by AI Auto-Tag. Tap to change.'
+                      : 'Set by you.'}
+                  </span>
+                </div>
+
+                <div className="field">
+                  <span className="field-label">Occasions</span>
+                  <div className="chip-group">
+                    {OCCASIONS.map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        className={`chip ${occasions.includes(o.id) ? 'selected' : ''}`} aria-pressed={occasions.includes(o.id)}
+                        onClick={() => toggleOccasion(o.id)}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <label className="field">
+                <span className="field-label">Notes (optional)</span>
+                <textarea
+                  className="textarea"
+                  placeholder="Fit, fabric, care notes, where you bought it…"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </label>
+
+              <label className="field">
+                <span className="field-label">Product Link (optional)</span>
+                <input
+                  className="input"
+                  type="url"
+                  placeholder="https://…"
+                  value={purchaseUrl}
+                  onChange={(e) => setPurchaseUrl(e.target.value)}
+                />
+              </label>
+              <details className="more-details">
+                <summary>
+                  More details
+                  <span className="text-xs muted">
+                    {[productCode && `Product ID ${productCode}`, colorCode && `Color ${colorCode}`, sku && `SKU ${sku}`]
+                      .filter(Boolean)
+                      .join(' · ') || 'Product ID, color code, SKU'}
+                  </span>
+                </summary>
               <div className="form-grid form-grid-3">
                 <label className="field">
                   <span className="field-label">Product ID</span>
@@ -893,107 +1003,7 @@ export function AddItemModal({
                   )}
                 </label>
               </div>
-
-              <div className="field">
-                <span className="field-label">Colors (up to 3)</span>
-                <div className="chip-group">
-                  {NAMED_COLORS.map((c) => {
-                    const selected = colors.includes(c.name);
-                    return (
-                      <button
-                        key={c.name}
-                        type="button"
-                        className={`chip ${selected ? 'selected' : ''}`}
-                        onClick={() => toggleColor(c.name, c.hex)}
-                      >
-                        <span
-                          className="color-dot"
-                          style={{ background: c.hex }}
-                        />
-                        {c.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="field">
-                <span className="field-label">Pattern</span>
-                <div className="chip-group">
-                  {PATTERNS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`chip ${pattern === p.id ? 'selected' : ''}`}
-                      onClick={() => setPattern(p.id)}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="form-grid form-grid-2">
-                <div className="field">
-                  <span className="field-label">Seasons</span>
-                  <div className="chip-group">
-                    {SEASONS.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        className={`chip ${seasons.includes(s.id) ? 'selected' : ''}`}
-                        onClick={() => toggleSeason(s.id)}
-                      >
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
-                  <span className="text-xs muted">
-                    {seasonsSource === 'auto'
-                      ? 'Guessed from the name, type and fabric. Tap to change.'
-                      : seasonsSource === 'ai'
-                      ? 'Picked by AI Auto-Tag. Tap to change.'
-                      : 'Set by you.'}
-                  </span>
-                </div>
-
-                <div className="field">
-                  <span className="field-label">Occasions</span>
-                  <div className="chip-group">
-                    {OCCASIONS.map((o) => (
-                      <button
-                        key={o.id}
-                        type="button"
-                        className={`chip ${occasions.includes(o.id) ? 'selected' : ''}`}
-                        onClick={() => toggleOccasion(o.id)}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <label className="field">
-                <span className="field-label">Notes (optional)</span>
-                <textarea
-                  className="textarea"
-                  placeholder="Fit, fabric, care notes, where you bought it…"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </label>
-
-              <label className="field">
-                <span className="field-label">Product Link (optional)</span>
-                <input
-                  className="input"
-                  type="url"
-                  placeholder="https://…"
-                  value={purchaseUrl}
-                  onChange={(e) => setPurchaseUrl(e.target.value)}
-                />
-              </label>
+              </details>
               <div className="row-wrap" style={{ alignItems: 'center' }}>
                 <button
                   type="button"
@@ -1007,7 +1017,7 @@ export function AddItemModal({
                 <span className="text-xs muted">
                   {lookupMessage ??
                     (isUniqlo(brand)
-                      ? 'Uses the link, or the Product ID and Color Code from your Uniqlo order.'
+                      ? 'Uses the link, or the Product ID and Color Code under More details.'
                       : 'Uses the product link above.')}
                 </span>
               </div>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Download,
   ShieldCheck,
@@ -83,7 +84,7 @@ export function SettingsView({
             {cloud.builtIn
               ? 'Your closet works offline on this device and is backed up to your account.'
               : 'Your closet lives on this device, with optional free cloud sync.'}{' '}
-            Plug in an AI key for smart auto-tagging and visual duplicate checks.
+            A free Gemini key adds smart tagging and closer photo checks.
           </p>
         </div>
         {savedFlag && (
@@ -98,31 +99,32 @@ export function SettingsView({
         <div className="row-between">
           <div className="row">
             <Sparkles size={19} style={{ color: 'var(--accent)' }} />
-            <h2 className="section-title">AI Vision &amp; Smart Tagging</h2>
+            <h2 className="section-title">AI Helper</h2>
           </div>
           <span className="text-xs muted">Optional</span>
         </div>
 
         <p className="text-sm secondary" style={{ margin: 0 }}>
-          StylerBox already matches colors, patterns, and silhouettes on-device with no
-          API key. Adding your own key enables automatic garment naming, tagging, and
-          cross-angle “Do I already own this?” comparison.
+          StylerBox already matches colors, patterns and shapes on this device, with nothing to
+          set up. An AI helper can also name and tag new pieces for you, and tell if two photos
+          show the same piece. It needs a key, which is a password you get from Google or OpenAI.
         </p>
 
         <div className="field">
-          <span className="field-label">Provider</span>
+          <span className="field-label">Helper</span>
           <div className="chip-group">
             {(
               [
-                ['none', 'On-Device Only'],
-                ['gemini', 'Google Gemini'],
-                ['openai', 'OpenAI Vision'],
+                ['none', 'None'],
+                ['gemini', 'Google Gemini (free)'],
+                ['openai', 'OpenAI (paid)'],
               ] as Array<[AIProvider, string]>
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
                 className={`chip ${settings.aiProvider === id ? 'selected' : ''}`}
+                aria-pressed={settings.aiProvider === id}
                 onClick={() => patch({ aiProvider: id })}
               >
                 {label}
@@ -134,7 +136,7 @@ export function SettingsView({
         {settings.aiProvider === 'gemini' && (
           <div className="form-grid form-grid-2">
             <label className="field">
-              <span className="field-label">Gemini API Key</span>
+              <span className="field-label">Gemini key</span>
               <input
                 className="input"
                 type="password"
@@ -202,7 +204,7 @@ export function SettingsView({
         {settings.aiProvider === 'openai' && (
           <div className="form-grid form-grid-2">
             <label className="field">
-              <span className="field-label">OpenAI API Key</span>
+              <span className="field-label">OpenAI key</span>
               <input
                 className="input"
                 type="password"
@@ -222,13 +224,22 @@ export function SettingsView({
           </div>
         )}
 
-        <div className="alert-banner info text-xs">
-          <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-          <div>
-            Your API key is stored only in this browser&apos;s localStorage and sent
-            directly to Gemini/OpenAI — never to any third-party server.
+        {settings.aiProvider === 'openai' && (
+          <div className="alert-banner warn text-xs">
+            <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div>OpenAI charges your account each time it&apos;s used. Gemini does the same job for free.</div>
           </div>
-        </div>
+        )}
+
+        {settings.aiProvider !== 'none' && (
+          <div className="alert-banner info text-xs">
+            <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div>
+              Your key is kept only in this browser. It&apos;s sent straight to{' '}
+              {settings.aiProvider === 'openai' ? 'OpenAI' : 'Google'} and nowhere else.
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Duplicate Sensitivity */}
@@ -244,6 +255,7 @@ export function SettingsView({
           min={50}
           max={88}
           step={2}
+          aria-label="How strict the match is"
           value={settings.duplicateThreshold}
           onChange={(e) => patch({ duplicateThreshold: Number(e.target.value) })}
           style={{ width: '100%', accentColor: 'var(--accent)', marginTop: 6 }}
@@ -288,7 +300,7 @@ export function SettingsView({
         <p className="text-sm secondary" style={{ margin: 0 }}>
           {cloud.builtIn
             ? 'Your closet syncs to your account on its own. A backup file is an extra copy you keep yourself.'
-            : "All photos and outfits live in your browser's IndexedDB. Export a JSON backup anytime to move your closet to another device, or turn on cloud sync below."}
+            : "All your photos and outfits are saved in this browser. Export a backup file anytime to move your closet to another device, or turn on cloud sync below."}
         </p>
 
         <div className="row-wrap">

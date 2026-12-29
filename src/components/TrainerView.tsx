@@ -81,44 +81,11 @@ export function TrainerView({
   });
 
   const answers = tasteModel ? tasteModel.counts.saved + tasteModel.counts.skipped : rated.size;
-  const trust = Math.round((tasteModel?.confidence ?? 0) * 100);
+  const progress =
+    answers < 15 ? 'just getting to know your taste' : answers < 50 ? 'getting a feel for your taste' : 'knows your taste well';
 
   return (
     <div className="stack-md" style={{ maxWidth: 440, margin: '0 auto', width: '100%' }}>
-      <section className="card card-pad stack-sm">
-        <div className="row">
-          <Dumbbell size={18} style={{ color: 'var(--accent)' }} />
-          <h3 className="section-title">Trainer</h3>
-        </div>
-        <p className="text-sm secondary" style={{ margin: 0 }}>
-          Thumbs up or down on outfits from your closet. Each answer retrains your taste model on
-          this device, and Ideas re-rank to match straight away.
-        </p>
-        <div className="stack-sm" style={{ gap: 4 }}>
-          <div className="row-between text-xs muted">
-            <span>
-              {answers} answer{answers === 1 ? '' : 's'} so far
-              {rateThisVisit > 0 && ` · ${rateThisVisit} just now`}
-            </span>
-            <span>Ideas follow your taste: {trust}%</span>
-          </div>
-          <div className="order-progress" style={{ margin: 0, maxWidth: 'none' }}>
-            <div style={{ width: `${trust}%` }} />
-          </div>
-        </div>
-        {lookStatus === 'off' && (
-          <div className="row-between text-xs" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span className="muted">
-              Turn on photo matching and it also learns how pieces look (shape, fabric, fit), not
-              just their colours.
-            </span>
-            <button className="btn btn-ghost btn-sm" onClick={onOpenMyStyle}>
-              <ScanSearch size={14} /> Turn it on
-            </button>
-          </div>
-        )}
-      </section>
-
       {current ? (
         <article className="outfit-card" key={current.outfit.key}>
           <OutfitCollage pieces={current.outfit.items} onSelectItem={onSelectItem} />
@@ -146,7 +113,7 @@ export function TrainerView({
                 <ThumbsUp size={16} /> I like it
               </button>
             </div>
-            <div className="text-xs muted" style={{ textAlign: 'center' }}>
+            <div className="text-xs muted mouse-only" style={{ textAlign: 'center' }}>
               Keys: ← not for me · → like it · ↓ skip
             </div>
           </div>
@@ -163,6 +130,32 @@ export function TrainerView({
           </p>
         </div>
       )}
+
+      <section className="card card-pad stack-sm">
+        <div className="row">
+          <Dumbbell size={18} style={{ color: 'var(--accent)' }} />
+          <h3 className="section-title">Trainer</h3>
+        </div>
+        <p className="text-sm secondary" style={{ margin: 0 }}>
+          Say yes or no to outfits from your closet. StylerBox learns from each answer, on this
+          device, and Ideas change to match straight away.
+        </p>
+        <div className="text-xs muted">
+          {answers} answer{answers === 1 ? '' : 's'} so far
+          {rateThisVisit > 0 && ` · ${rateThisVisit} just now`} · {progress}
+        </div>
+        {lookStatus === 'off' && (
+          <div className="row-between text-xs" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <span className="muted">
+              Turn on photo matching and it also learns how pieces look (shape, fabric, fit), not
+              just their colors.
+            </span>
+            <button className="btn btn-ghost btn-sm" onClick={onOpenMyStyle}>
+              <ScanSearch size={14} /> Turn it on
+            </button>
+          </div>
+        )}
+      </section>
 
       <button className="btn btn-secondary" onClick={onSeeIdeas} style={{ alignSelf: 'center' }}>
         See your updated Ideas <ArrowRight size={15} />

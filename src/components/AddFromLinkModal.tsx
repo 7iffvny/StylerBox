@@ -11,7 +11,7 @@ interface AddFromLinkModalProps {
 
 /** Paste a product link from any store; the name, photo and product codes are filled in for you. */
 export function AddFromLinkModal({ onSelectProduct, onClose }: AddFromLinkModalProps) {
-  useModalBehavior(onClose);
+  const panel = useModalBehavior(onClose);
   const [productUrl, setProductUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export function AddFromLinkModal({ onSelectProduct, onClose }: AddFromLinkModalP
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="modal-panel" role="dialog" aria-modal="true" aria-label="Add from link" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Add from Link</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">

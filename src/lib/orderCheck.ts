@@ -147,7 +147,7 @@ export function checkPiece(piece: PieceToCheck, ctx: CheckContext = {}): Problem
 
   const color = piece.colors[0];
   if (!color && piece.colorName?.trim()) {
-    out.push({ field: 'color', message: `"${piece.colorName.trim()}" isn't a colour the app knows` });
+    out.push({ field: 'color', message: `"${piece.colorName.trim()}" isn't a color the app knows` });
   } else if (color && ctx.photoColors?.length) {
     const clash = photoClash(color, ctx.photoColors);
     if (clash) out.push({ field: 'color', message: `The photo looks ${clash.toLowerCase()}` });

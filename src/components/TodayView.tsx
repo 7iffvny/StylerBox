@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, Check, Eye, Loader2, PenLine, Shuffle, Sparkles, Sun, ThumbsDown, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Eye, Loader2, PenLine, Shirt, Shuffle, Sparkles, ThumbsDown, X } from 'lucide-react';
 import type { AppSettings, DiaryEntry, Occasion, StyleFeedback, WardrobeItem } from '../types';
 import { isAIConfigured } from '../lib/ai';
 import { generateId, toLocalDateKey } from '../lib/db';
@@ -110,7 +110,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
             ))}
           </select>
         </div>
-        <div className="today-why">
+        <div className={`today-why ${pick || busy || !weatherKnown ? '' : 'today-why-short'}`}>
           <h2 className="section-title today-title">{pick?.title ?? 'What to wear today'}</h2>
           {pick && <p className="text-sm secondary" style={{ margin: 0 }}>{pick.why}</p>}
         </div>
@@ -197,8 +197,8 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
             <Loader2 size={20} className="spin" /> Picking your outfit…
           </div>
         ) : (
-          <div className="today-empty muted text-sm">
-            <Sun size={20} /> Add at least a top, a bottom (or a dress) and shoes, and your outfit shows up here.
+          <div className="today-empty today-none muted text-sm">
+            <Shirt size={20} style={{ flexShrink: 0 }} /> Add at least a top, a bottom (or a dress) and shoes, and your outfit shows up here.
           </div>
         )}
 

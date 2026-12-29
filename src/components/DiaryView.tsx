@@ -57,7 +57,7 @@ function LogWearModal({
   const closeIfEmpty = () => {
     if (selectedItemIds.length === 0 && !notes.trim()) onClose();
   };
-  useModalBehavior(closeIfEmpty);
+  const panel = useModalBehavior(closeIfEmpty);
 
   const pickOutfit = (outfitId: string) => {
     setSelectedOutfitId(outfitId);
@@ -93,7 +93,7 @@ function LogWearModal({
 
   return (
     <div className="modal-backdrop" onClick={closeIfEmpty}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="modal-panel" role="dialog" aria-modal="true" aria-label="Log outfit" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Log Outfit</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
@@ -174,6 +174,7 @@ function LogWearModal({
                     <button
                       key={it.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => toggleItem(it.id)}
                       style={{
                         borderRadius: 12,
@@ -348,7 +349,7 @@ export function DiaryView({
         <div>
           <h1 className="page-title">Outfit Diary</h1>
           <p className="page-subtitle">
-            A day-by-day look back at what you wore — tap any day to log or review.
+            A day-by-day look back at what you wore. Tap any day to log or review.
           </p>
         </div>
         <button
@@ -442,7 +443,9 @@ export function DiaryView({
                   type="button"
                   className={`diary-day ${isSelected ? 'selected' : ''} ${
                     isToday ? 'today' : ''
-                  } ${dayEntries.length > 0 ? 'has-entry' : ''}`}
+                  } ${firstThumb ? 'has-photo' : ''}`}
+                  aria-pressed={isSelected}
+                  aria-label={`${formatNiceDate(cell.dateKey)}${dayEntries.length > 0 ? ', outfit logged' : ''}`}
                   onClick={() => setSelectedDate(cell.dateKey!)}
                 >
                   {firstThumb && (
@@ -453,7 +456,7 @@ export function DiaryView({
                     />
                   )}
                   <span className="diary-day-num">{cell.day}</span>
-                  {dayEntries.length > 0 && <span className="diary-dot" />}
+                  {dayEntries.length > 0 && !firstThumb && <span className="diary-dot" />}
                 </button>
               );
             })}
@@ -581,8 +584,9 @@ export function DiaryView({
                 .map((id) => itemById.get(id))
                 .filter((x): x is WardrobeItem => Boolean(x));
               return (
-                <div
+                <button
                   key={entry.id}
+                  type="button"
                   className="match-row"
                   onClick={() => setSelectedDate(entry.date)}
                 >
@@ -613,7 +617,7 @@ export function DiaryView({
                       {entry.notes ? ` · ${entry.notes}` : ''}
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

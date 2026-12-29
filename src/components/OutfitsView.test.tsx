@@ -289,7 +289,7 @@ describe('Ideas', () => {
 
   it('change when she shuffles', async () => {
     const before = names();
-    await tap([...host.querySelectorAll('button')].find((b) => /Shuffle Ideas/.test(b.textContent!))!);
+    await tap([...host.querySelectorAll('button')].find((b) => /Shuffle/.test(b.textContent!))!);
     expect(names()).not.toEqual(before);
   });
 });

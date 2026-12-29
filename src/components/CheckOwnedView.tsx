@@ -24,6 +24,7 @@ import type {
 import { CATEGORIES, CATEGORY_LABEL } from '../lib/constants';
 import { computeVisualMatches, fileToCompressedImages } from '../lib/vision';
 import { checkDuplicateWithAI, isAIConfigured } from '../lib/ai';
+import { isTouchDevice } from '../lib/touch';
 import { CameraCapture } from './CameraCapture';
 
 interface CheckOwnedViewProps {
@@ -157,7 +158,11 @@ export function CheckOwnedView({
     setError(null);
     try {
       if (!navigator.clipboard || !navigator.clipboard.read) {
-        setError('Press Ctrl+V / Cmd+V anywhere on this page to paste a screenshot.');
+        setError(
+          isTouchDevice()
+            ? "This browser can't paste photos. Use Upload instead."
+            : 'Press Ctrl+V / Cmd+V anywhere on this page to paste a screenshot.'
+        );
         return;
       }
       const clip = await navigator.clipboard.read();
@@ -181,7 +186,11 @@ export function CheckOwnedView({
       }
       setError('No image found in clipboard. Copy a product image or screenshot first.');
     } catch {
-      setError('Tip: right-click a product image → Copy Image, then press Cmd+V / Ctrl+V here.');
+      setError(
+        isTouchDevice()
+          ? "Couldn't paste. Copy a photo first, or use Upload."
+          : 'Tip: right-click a product image → Copy Image, then press Cmd+V / Ctrl+V here.'
+      );
     }
   };
 
@@ -276,10 +285,12 @@ export function CheckOwnedView({
                 <SearchCheck size={26} />
               </div>
               <div>
-                <div className="fw-600">Drop, paste, or snap the item</div>
+                <div className="fw-600">Add a photo of the item</div>
                 <div className="text-xs muted" style={{ marginTop: 4 }}>
-                  Copy any product photo while browsing &amp; press{' '}
-                  <strong>Cmd/Ctrl+V</strong> here
+                  <span className="touch-only">Take one, upload a screenshot, or paste a copied photo</span>
+                  <span className="mouse-only">
+                    Drop one here, or copy any product photo and press <strong>Cmd/Ctrl+V</strong>
+                  </span>
                 </div>
               </div>
               <div className="row-wrap" style={{ justifyContent: 'center' }}>
@@ -406,13 +417,13 @@ export function CheckOwnedView({
               {!aiReady && (
                 <p className="text-xs muted" style={{ marginTop: 14 }}>
                   Want even smarter photo matching across different lighting &amp; angles?
-                  Connect a free Gemini or OpenAI API key in <strong>Settings</strong>.
+                  Add a free Gemini key in <strong>Settings</strong>.
                 </p>
               )}
             </div>
           ) : (
             <>
-              <div ref={verdictRef} className={`verdict-card ${result.verdict}`}>
+              <div ref={verdictRef} role="status" className={`verdict-card ${result.verdict}`}>
                 <div className="row-between">
                   <span className="verdict-badge">
                     {verdictMeta && <verdictMeta.Icon size={14} />}
@@ -452,9 +463,9 @@ export function CheckOwnedView({
                     >
                       <ArrowLeftRight size={15} />
                     </div>
-                    <div
+                    <button
+                      type="button"
                       className="compare-thumb"
-                      style={{ cursor: 'pointer' }}
                       onClick={() => onSelectItem(topMatch.item)}
                     >
                       <img
@@ -464,7 +475,7 @@ export function CheckOwnedView({
                       <div className="compare-thumb-label">
                         Owned ({topMatch.score}%)
                       </div>
-                    </div>
+                    </button>
                   </div>
                 )}
 
@@ -506,8 +517,9 @@ export function CheckOwnedView({
                   </div>
 
                   {result.matches.map((m) => (
-                    <div
+                    <button
                       key={m.item.id}
+                      type="button"
                       className="match-row"
                       onClick={() => onSelectItem(m.item)}
                     >
@@ -545,7 +557,7 @@ export function CheckOwnedView({
                           />
                         </div>
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}

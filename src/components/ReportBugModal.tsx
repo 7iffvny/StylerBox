@@ -26,7 +26,7 @@ export function ReportBugModal({ screen, error: shownError, onClose }: ReportBug
   const closeIfEmpty = useCallback(() => {
     if (!started) onClose();
   }, [started, onClose]);
-  useModalBehavior(closeIfEmpty);
+  const panel = useModalBehavior(closeIfEmpty);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -52,7 +52,7 @@ export function ReportBugModal({ screen, error: shownError, onClose }: ReportBug
 
   return (
     <div className="modal-backdrop" onClick={closeIfEmpty}>
-      <div className="modal-panel report-panel" role="dialog" aria-modal="true" aria-label="Report a bug" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="modal-panel report-panel" role="dialog" aria-modal="true" aria-label="Report a bug" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Report a bug</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">

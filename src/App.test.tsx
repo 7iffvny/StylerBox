@@ -94,4 +94,35 @@ describe('App', () => {
     await click('Undo');
     expect([await wears(), (await getAllDiaryEntries()).length]).toEqual([before + 1, 1]);
   });
+
+  it('keeps the Wardrobe search and place after visiting another tab, which opens at its top', async () => {
+    const scrolled = vi.fn();
+    vi.stubGlobal('scrollTo', scrolled);
+    const box = () => host.querySelector<HTMLInputElement>('.search-input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), 'jeans');
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    vi.stubGlobal('scrollY', 900);
+    await click('Diary');
+    expect(scrolled).toHaveBeenLastCalledWith({ top: 0 });
+    vi.stubGlobal('scrollY', 0);
+    await click('Wardrobe');
+    expect(scrolled).toHaveBeenLastCalledWith({ top: 900 });
+    expect(box().value).toBe('jeans');
+    expect(host.querySelectorAll('article')).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('opens a piece from its name as a labelled pop-up with focus inside', async () => {
+    const name = host.querySelector<HTMLButtonElement>('.item-title button')!;
+    name.focus();
+    await act(async () => name.click());
+    const popup = host.querySelector('[role="dialog"]')!;
+    expect(popup.getAttribute('aria-label')).toBe(name.textContent);
+    expect(popup.contains(document.activeElement)).toBe(true);
+    await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(name);
+  });
 });
