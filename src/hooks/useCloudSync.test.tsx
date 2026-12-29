@@ -89,6 +89,13 @@ describe('useCloudSync', () => {
     expect(cloud.lastError).toMatch(/connection/);
   });
 
+  it('says how much is on this device only when the photo space is full', async () => {
+    enterAccount({ id: 'tiff' });
+    sync.run = async () => ({ ...nothing, noPhotoSpace: 2 });
+    await start();
+    expect(cloud.lastError).toMatch(/photo space is full, so 2 things/);
+  });
+
   it('waits for her choice before deleting most of the cloud copy', async () => {
     enterAccount({ id: 'tiff' });
     sync.run = async () => {

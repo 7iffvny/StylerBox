@@ -3,7 +3,7 @@
 // and fully offline for anyone who never turns it on.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RemoteMeta, SyncKind, SyncRecord } from './syncPlan';
-import type { RemoteRow, SyncRemote } from './cloudSync';
+import { PhotoSpaceFullError, type RemoteRow, type SyncRemote } from './cloudSync';
 import { blobToDataUrl as readAsDataUrl } from './vision';
 import { AUTH_STORAGE_KEY, forgetOtherProject, type Account } from './account';
 
@@ -352,7 +352,13 @@ export function supabaseRemote(supabase: SupabaseClient, userId: string): SyncRe
       const { error } = await supabase.storage
         .from(BUCKET)
         .upload(objectPath(path), blob, { upsert: true, contentType: blob.type, cacheControl: '3600' });
-      if (error) throw error;
+      if (!error) return;
+      // A full account is refused like any other upload that isn't allowed, so ask which it was.
+      if (/row-level security/i.test(error.message)) {
+        const { data: hasSpace } = await supabase.rpc('has_photo_space');
+        if (hasSpace === false) throw new PhotoSpaceFullError();
+      }
+      throw error;
     },
     async downloadPhoto(path, hash) {
       // A replaced photo keeps its address, and browsers may reuse a download for an hour. The old

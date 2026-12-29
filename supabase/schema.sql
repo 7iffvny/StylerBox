@@ -73,6 +73,7 @@ create trigger wardrobe_records_touch
   for each row execute function public.wardrobe_records_touch();
 
 -- Private photo bucket. Each account's photos live in a folder named after its user id.
+-- Adding and replacing photos is further down, with each account's space limit.
 -- 5 MB per photo is plenty: StylerBox shrinks photos to 900 px before saving them.
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('photos', 'photos', false, 5242880)
@@ -82,17 +83,6 @@ drop policy if exists "Own photos: read" on storage.objects;
 create policy "Own photos: read" on storage.objects
   for select to authenticated
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
-
-drop policy if exists "Own photos: add" on storage.objects;
-create policy "Own photos: add" on storage.objects
-  for insert to authenticated
-  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
-
-drop policy if exists "Own photos: change" on storage.objects;
-create policy "Own photos: change" on storage.objects
-  for update to authenticated
-  using (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text)
-  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 drop policy if exists "Own photos: remove" on storage.objects;
 create policy "Own photos: remove" on storage.objects
@@ -117,6 +107,54 @@ select id from auth.users
 where not exists (select 1 from private.app_owners)
 order by created_at
 limit 1;
+
+-- Everyone shares the project's free 1 GB, so each account's photos stop at 100 MB. The owner has
+-- no limit. It's checked before each photo, so the last one can go a little over.
+create or replace function private.has_photo_space()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from private.app_owners a where a.user_id = (select auth.uid()))
+    or coalesce((
+      select sum((o.metadata ->> 'size')::bigint)
+      from storage.objects o
+      where o.bucket_id = 'photos' and split_part(o.name, '/', 1) = (select auth.uid())::text
+    ), 0) < 100 * 1024 * 1024;
+$$;
+
+revoke all on function private.has_photo_space() from public, anon;
+grant execute on function private.has_photo_space() to authenticated;
+
+-- The name the app calls, to tell a full account from any other refusal.
+create or replace function public.has_photo_space()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.has_photo_space();
+$$;
+
+revoke all on function public.has_photo_space() from public, anon;
+grant execute on function public.has_photo_space() to authenticated;
+
+-- Replacing a photo counts too, or small photos could be swapped for big ones without end.
+drop policy if exists "Own photos: add" on storage.objects;
+create policy "Own photos: add" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text
+    and (select private.has_photo_space()));
+
+drop policy if exists "Own photos: change" on storage.objects;
+create policy "Own photos: change" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text
+    and (select private.has_photo_space()));
 
 -- The Members list in Settings: everyone with an account, for the owner only. It runs with
 -- the database's own rights because emails and sign-ins aren't readable from the app, so the

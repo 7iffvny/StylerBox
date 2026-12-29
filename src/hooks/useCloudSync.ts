@@ -61,6 +61,20 @@ function refusedMessage(kinds: SyncKind[]): string {
     : `Everything synced except ${names}. To sync them too, run supabase/schema.sql again in the Supabase SQL Editor (it's safe to run again).`;
 }
 
+function noSpaceMessage(count: number): string {
+  const what = count === 1 ? '1 thing with a photo is' : `${count} things with photos are`;
+  return `Your cloud photo space is full, so ${what} saved on this device only. Delete pieces or outfit photos you don't need to make room. Everything else synced.`;
+}
+
+/** What to say after a sync that had to leave something out, if it did. */
+function leftOut(result: SyncResult): string | undefined {
+  const notes = [
+    result.noPhotoSpace ? noSpaceMessage(result.noPhotoSpace) : '',
+    result.refusedKinds?.length ? refusedMessage(result.refusedKinds) : '',
+  ].filter(Boolean);
+  return notes.join(' ') || undefined;
+}
+
 /**
  * Keeps cloud sync running in the background once Tiffany has signed in:
  * on open, a few seconds after changes, when the connection comes back,
@@ -151,7 +165,7 @@ export function useCloudSync(onPulled: () => Promise<void>): CloudSync {
         setMassDelete(undefined);
         patchState({
           lastSyncAt: new Date().toISOString(),
-          lastError: result.refusedKinds?.length ? refusedMessage(result.refusedKinds) : undefined,
+          lastError: leftOut(result),
         });
         if (result.pulled > 0 || result.deletedHere > 0) await showArrived();
         return result;

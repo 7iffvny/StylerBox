@@ -137,6 +137,14 @@ function isKindRefused(err: unknown): boolean {
   return e?.code === '23514' || /wardrobe_records_kind_check|violates check constraint/i.test(String(e?.message ?? ''));
 }
 
+/** The account's photo space in the cloud is used up. The rest of the closet still syncs. */
+export class PhotoSpaceFullError extends Error {
+  constructor() {
+    super('No photo space left in the cloud.');
+    this.name = 'PhotoSpaceFullError';
+  }
+}
+
 const LEDGER_KEY = 'stylerbox_sync_ledger_v1';
 
 interface StoredLedger {
@@ -167,6 +175,8 @@ export interface SyncResult {
   deletedInCloud: number;
   /** Kinds the cloud table refused because its setup is older than this app. */
   refusedKinds?: SyncKind[];
+  /** Records left on this device only, because their photos don't fit in the cloud. */
+  noPhotoSpace?: number;
 }
 
 interface LocalEntry {
@@ -323,7 +333,13 @@ export async function runSync(
   }
 
   const refused = new Set<SyncKind>();
-  for (const action of actions) {
+  let noPhotoSpace = 0;
+  // Deletes first: they can free the photo space that new pieces need.
+  const deletesFirst = [
+    ...actions.filter((a) => a.type === 'pushDelete'),
+    ...actions.filter((a) => a.type !== 'pushDelete'),
+  ];
+  for (const action of deletesFirst) {
     const key = recordKey(action.kind, action.id);
     const { kind, id } = action;
     if (refused.has(kind)) {
@@ -365,11 +381,11 @@ export async function runSync(
           const { data, photos } = splitPhotos(kind, l.record);
           const photoHashes = await localPhotoHashes(kind, l);
           const remotePhotos = remoteMap.get(key)?.photos ?? {};
+          const changed = Object.entries(photos).filter(([field]) => remotePhotos[field] !== photoHashes[field]);
+          if (changed.length && noPhotoSpace) throw new PhotoSpaceFullError();
           // Photos first, so a row never points at a photo that isn't there yet.
-          for (const [field, url] of Object.entries(photos)) {
-            if (remotePhotos[field] !== photoHashes[field]) {
-              await remote.uploadPhoto(photoPath(kind, id, field), url);
-            }
+          for (const [field, url] of changed) {
+            await remote.uploadPhoto(photoPath(kind, id, field), url);
           }
           await remote.upsertRows([
             { kind, id, hash: l.meta.hash, deleted: false, modifiedAt: l.meta.modifiedAt, photos: photoHashes, data },
@@ -384,14 +400,16 @@ export async function runSync(
         }
       }
     } catch (err) {
-      if (!isKindRefused(err)) throw err;
-      // Leave the ledger alone, so these records go up once the table accepts them.
-      refused.add(kind);
+      // Either way, leave the ledger alone, so these records go up once they can.
+      if (err instanceof PhotoSpaceFullError) noPhotoSpace += 1;
+      else if (isKindRefused(err)) refused.add(kind);
+      else throw err;
     }
     persist();
     tick();
   }
   persist();
   if (refused.size) result.refusedKinds = [...refused];
+  if (noPhotoSpace) result.noPhotoSpace = noPhotoSpace;
   return result;
 }

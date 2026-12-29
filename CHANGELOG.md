@@ -7,6 +7,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Each account's photos in the cloud stop at 100 MB (the owner has no limit), so one person can't fill the
+  shared free space. Everything else keeps syncing, and Settings says what didn't fit. Existing cloud
+  projects need `supabase/schema.sql` run again.
+- StylerBox doesn't open inside another website's page, where clicks could be tricked onto it.
 - My Style reads each photo of a collage on its own, and finds the tee or tank under an open shirt as
   its own piece ("Over" and "Under"). "Recreate this look" puts both on.
 - Swap one piece of today's outfit for another and keep the rest. What you swap away teaches it a little.

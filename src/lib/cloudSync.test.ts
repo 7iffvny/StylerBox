@@ -16,6 +16,7 @@ import {
   loadLedger,
   MassDeleteError,
   photoPath,
+  PhotoSpaceFullError,
   runSync,
   saveLedger,
   type RemoteRow,
@@ -314,6 +315,34 @@ describe('runSync', () => {
       for (const t of phoneTrips) upsertTrip(t);
       expect((await runSync(cloud.remote, USER)).deletedHere).toBe(1);
       expect(loadTrips()).toEqual([]);
+    });
+
+    it('keeps syncing everything else when the photo space is full, and adds the rest once there is room', async () => {
+      const cloud = fakeCloud();
+      const old = makeItem({ imageDataUrl: PHOTO });
+      await saveItem(old);
+      await runSync(cloud.remote, USER);
+
+      const upload = cloud.remote.uploadPhoto.bind(cloud.remote);
+      cloud.remote.uploadPhoto = async (path, url) => {
+        if (cloud.files.size >= 1) throw new PhotoSpaceFullError();
+        return upload(path, url);
+      };
+      const next = makeItem({ imageDataUrl: PHOTO, name: 'New tee' });
+      await saveItem(next);
+      upsertTrip(trip());
+      const full = await runSync(cloud.remote, USER);
+      expect(full).toMatchObject({ pushed: 1, noPhotoSpace: 1 });
+      expect(cloud.rows.has('trips:trip_tokyo')).toBe(true);
+      expect(cloud.rows.has(`items:${next.id}`)).toBe(false);
+      expect((await getAllItems()).map((i) => i.id)).toContain(next.id);
+
+      // Deleting a piece makes room in the same sync.
+      await deleteItem(old.id);
+      const after = await runSync(cloud.remote, USER);
+      expect(after).toMatchObject({ pushed: 1, deletedInCloud: 1 });
+      expect(after.noPhotoSpace).toBeUndefined();
+      expect(cloud.rows.has(`items:${next.id}`)).toBe(true);
     });
 
     it('keeps syncing everything else when an older cloud table refuses trips', async () => {

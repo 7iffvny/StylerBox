@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PhotoSpaceFullError } from './cloudSync';
 import { blobToDataUrl, dataUrlToBlob, friendlyError, normalizeProjectUrl, supabaseRemote } from './supabaseSync';
 
 describe('normalizeProjectUrl', () => {
@@ -78,5 +79,25 @@ describe('downloading a photo', () => {
     expect(await remote.downloadPhoto('items/a/imageDataUrl', 'hash-1')).toBe('old');
     stored = 'sharp';
     expect(await remote.downloadPhoto('items/a/imageDataUrl', 'hash-2')).toBe('sharp');
+  });
+});
+
+describe('uploading a photo', () => {
+  const refusedBy = (hasSpace: boolean | null) =>
+    supabaseRemote(
+      {
+        storage: {
+          from: () => ({ upload: async () => ({ error: new Error('new row violates row-level security policy') }) }),
+        },
+        rpc: async () => ({ data: hasSpace }),
+      } as unknown as Parameters<typeof supabaseRemote>[0],
+      'me'
+    ).uploadPhoto('items/a/imageDataUrl', 'data:image/jpeg;base64,/9j/AAAA');
+
+  it('tells a full account from an upload refused for another reason', async () => {
+    await expect(refusedBy(false)).rejects.toBeInstanceOf(PhotoSpaceFullError);
+    await expect(refusedBy(true)).rejects.toThrow(/row-level security/);
+    // A project whose schema.sql is older has no such check.
+    await expect(refusedBy(null)).rejects.toThrow(/row-level security/);
   });
 });

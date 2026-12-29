@@ -64,6 +64,8 @@ To turn accounts off again, delete the two variables and run the workflow again.
 - **Offline:** once signed in, StylerBox opens and works without a connection.
 - **Space:** everyone shares the free 1 GB for photos and 500 MB for the rest. The Members list
   shows how much is used and by whom.
+  Each person's photos stop at 100 MB, except yours. To change it, edit `has_photo_space` in
+  `supabase/schema.sql` and run the file again.
 - **Privacy:** other members can't see anyone's closet or email. You, running the project, could
   open anything in the Supabase dashboard; the sign-in screen tells people so.
 - **Anyone with the link can sign up,** strangers and bots included, and they share the same
