@@ -18,11 +18,12 @@ import type {
   AppSettings,
   Category,
   DuplicateCheckResult,
-  VisualFingerprint,
   WardrobeItem,
 } from '../types';
 import { CATEGORIES, CATEGORY_LABEL } from '../lib/constants';
-import { computeVisualMatches, fileToCompressedImages } from '../lib/vision';
+import { MAYBE_GAP, checkOwned } from '../lib/ownedCheck';
+import { photoScores } from '../lib/photoAlike';
+import { fileToCompressedImages } from '../lib/vision';
 import { checkDuplicateWithAI, isAIConfigured } from '../lib/ai';
 import { isTouchDevice } from '../lib/touch';
 import { CameraCapture } from './CameraCapture';
@@ -52,7 +53,6 @@ export function CheckOwnedView({
   const [showCamera, setShowCamera] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [queryImage, setQueryImage] = useState<string | null>(null);
-  const [queryFingerprint, setQueryFingerprint] = useState<VisualFingerprint | null>(null);
   const [queryText, setQueryText] = useState('');
   const [categoryHint, setCategoryHint] = useState<Category | 'all'>('all');
   const [result, setResult] = useState<DuplicateCheckResult | null>(null);
@@ -87,26 +87,33 @@ export function CheckOwnedView({
     }
   });
 
+  const asked = useRef(0);
   const runCheck = async (
-    fp: VisualFingerprint | null,
     imgUrl: string | null,
     text: string,
     catHint: Category | 'all',
     forceAI = false
   ) => {
+    // Only the newest question gets to show its answer.
+    const mine = ++asked.current;
     setError(null);
-    if (!fp && !text.trim()) {
+    if (!imgUrl && !text.trim()) {
       setResult(null);
       return;
     }
 
-    const visual = computeVisualMatches(
-      fp,
+    const photo = imgUrl ? await photoScores(imgUrl, items).catch(() => null) : null;
+    if (mine !== asked.current) return;
+    if (imgUrl && !photo) {
+      setError('Could not read that photo. Try another one.');
+      if (!text.trim()) return;
+    }
+    const visual = checkOwned(items, {
+      photo,
       text,
-      items,
-      catHint,
-      settings.duplicateThreshold
-    );
+      category: catHint,
+      threshold: settings.duplicateThreshold,
+    });
     showAnswer.current = true;
     setResult(visual);
 
@@ -120,15 +127,16 @@ export function CheckOwnedView({
           items,
           settings
         );
-        setResult(aiResult);
+        if (mine === asked.current) setResult(aiResult);
       } catch (err) {
+        if (mine !== asked.current) return;
         setError(
           err instanceof Error
             ? `AI check unavailable (${err.message}). Showing on-device visual match instead.`
             : 'AI check failed. Showing on-device visual match instead.'
         );
       } finally {
-        setChecking(false);
+        if (mine === asked.current) setChecking(false);
       }
     }
   };
@@ -140,9 +148,7 @@ export function CheckOwnedView({
     try {
       const processed = await fileToCompressedImages(file);
       setQueryImage(processed.imageDataUrl);
-      setQueryFingerprint(processed.fingerprint);
       await runCheck(
-        processed.fingerprint,
         processed.imageDataUrl,
         queryText,
         categoryHint
@@ -180,7 +186,7 @@ export function CheckOwnedView({
         const txt = await blob.text();
         if (txt.trim()) {
           setQueryText(txt.trim());
-          runCheck(queryFingerprint, queryImage, txt.trim(), categoryHint);
+          runCheck(queryImage, txt.trim(), categoryHint);
           return;
         }
       }
@@ -195,8 +201,9 @@ export function CheckOwnedView({
   };
 
   const clearCheck = () => {
+    asked.current++;
+    setChecking(false);
     setQueryImage(null);
-    setQueryFingerprint(null);
     setQueryText('');
     setResult(null);
     setError(null);
@@ -205,7 +212,7 @@ export function CheckOwnedView({
 
   const handleTextSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    runCheck(queryFingerprint, queryImage, queryText, categoryHint, aiReady);
+    runCheck(queryImage, queryText, categoryHint, aiReady);
   };
 
   const topMatch = result?.matches[0];
@@ -347,8 +354,8 @@ export function CheckOwnedView({
                 onChange={(e) => {
                   const nextCat = e.target.value as Category | 'all';
                   setCategoryHint(nextCat);
-                  if (queryFingerprint || queryText.trim()) {
-                    runCheck(queryFingerprint, queryImage, queryText, nextCat);
+                  if (queryImage || queryText.trim()) {
+                    runCheck(queryImage, queryText, nextCat);
                   }
                 }}
               >
@@ -386,7 +393,7 @@ export function CheckOwnedView({
                     className="chip"
                     onClick={() => {
                       setQueryText(ex);
-                      runCheck(queryFingerprint, queryImage, ex, categoryHint);
+                      runCheck(queryImage, ex, categoryHint);
                     }}
                   >
                     {ex}
@@ -410,9 +417,8 @@ export function CheckOwnedView({
                 Instant Yes / No Check
               </h3>
               <p className="muted text-sm" style={{ margin: '0 auto', maxWidth: 380 }}>
-                We compare colors, pattern texture, silhouette, and tags against all{' '}
-                <strong>{items.length} pieces</strong> in your wardrobe right inside your
-                browser.
+                We compare your photo or your words with all{' '}
+                <strong>{items.length} pieces</strong> in your wardrobe, right on this device.
               </p>
               {!aiReady && (
                 <p className="text-xs muted" style={{ marginTop: 14 }}>
@@ -492,7 +498,7 @@ export function CheckOwnedView({
                     <button
                       className="btn btn-secondary btn-sm"
                       onClick={() =>
-                        runCheck(queryFingerprint, queryImage, queryText, categoryHint, true)
+                        runCheck(queryImage, queryText, categoryHint, true)
                       }
                       disabled={checking}
                     >
@@ -550,7 +556,7 @@ export function CheckOwnedView({
                               background:
                                 m.score >= settings.duplicateThreshold
                                   ? 'var(--yes)'
-                                  : m.score >= settings.duplicateThreshold - 18
+                                  : m.score >= settings.duplicateThreshold - MAYBE_GAP
                                   ? 'var(--maybe)'
                                   : 'var(--no)',
                             }}

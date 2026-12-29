@@ -9,7 +9,7 @@ import type { TasteModel } from '../lib/tasteModel';
 import { entryKey, entryLabel, styleCard, type StyleRow } from '../lib/styleEdits';
 import { saveRemovedStyle } from '../lib/styleRules';
 import { NAMED_COLORS } from '../lib/constants';
-import { generateId } from '../lib/db';
+import { generateId, whySaveFailed } from '../lib/db';
 import { dataUrlToProcessedImages, blobToDataUrl, getColorHexByName } from '../lib/vision';
 import { analyzeStyleWithAI, AILimitError, isAIConfigured } from '../lib/ai';
 import { fetchImageAsDataUrl, fetchLinkPreview } from '../lib/linkImport';
@@ -95,7 +95,7 @@ export function StyleBoard({
       const colors = colorsFromPieces(pieces);
       if (!colors.length) continue;
       if (photo.colorsSource === 'pieces' && colors.join('|') === photo.colors.join('|')) continue;
-      void onSave({ ...photo, colors, colorsSource: 'pieces' });
+      void onSave({ ...photo, colors, colorsSource: 'pieces' }).catch(() => undefined);
     }
   }, [photos, photoPieces, onSave]);
 
@@ -139,8 +139,8 @@ export function StyleBoard({
       try {
         await addFromDataUrl(await blobToDataUrl(file));
         added++;
-      } catch {
-        onNotify('Could not read one of those photos.');
+      } catch (err) {
+        onNotify(whySaveFailed(err, 'Could not read one of those photos.'));
       } finally {
         setAdding((n) => n - 1);
       }
@@ -169,8 +169,8 @@ export function StyleBoard({
       await addFromDataUrl(dataUrl);
       setLink('');
       onNotify('Added to your style board');
-    } catch {
-      onNotify("Couldn't get a photo from that link. Try saving the photo and uploading it.");
+    } catch (err) {
+      onNotify(whySaveFailed(err, "Couldn't get a photo from that link. Try saving the photo and uploading it."));
     } finally {
       setAdding((n) => n - 1);
     }
@@ -193,12 +193,15 @@ export function StyleBoard({
     }
   });
 
+  const saveColors = (photo: InspirationPhoto) =>
+    void onSave(photo).catch((err) => onNotify(whySaveFailed(err, 'Saving failed. Please try again.')));
+
   const removeColor = (photo: InspirationPhoto, color: string) =>
-    onSave({ ...photo, colors: photo.colors.filter((c) => c !== color), colorsSource: 'user' });
+    saveColors({ ...photo, colors: photo.colors.filter((c) => c !== color), colorsSource: 'user' });
 
   const addColor = (photo: InspirationPhoto, color: string) => {
     if (!color || photo.colors.includes(color)) return;
-    void onSave({ ...photo, colors: [...photo.colors, color], colorsSource: 'user' });
+    saveColors({ ...photo, colors: [...photo.colors, color], colorsSource: 'user' });
   };
 
   const card = styleCard(profile, tasteModel, items, removed);

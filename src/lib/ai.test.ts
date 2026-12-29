@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { geminiFirstAnswer, AILimitError, OPENAI_TIMEOUT_MS, analyzeGarmentWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured, toPattern } from './ai';
+import { geminiFirstAnswer, AILimitError, OPENAI_TIMEOUT_MS, analyzeGarmentWithAI, checkDuplicateWithAI, geminiGenerate, toAppColor, analyzeStyleWithAI, styleTipsWithAI, geminiModelsToTry, isAIConfigured, toPattern } from './ai';
 import { DEFAULT_SETTINGS, GEMINI_FREE_MODELS } from './constants';
 import { makeItem } from '../test/factories';
 
@@ -314,5 +314,25 @@ describe('geminiFirstAnswer', () => {
     await hung;
     stub(Object.fromEntries(['smart', ...GEMINI_FREE_MODELS.map((m) => m.id)].map((m) => [m, down(429)])));
     await expect(geminiFirstAnswer(settings, {}, ['smart'], waits)).rejects.toBeInstanceOf(AILimitError);
+  });
+});
+
+describe('checkDuplicateWithAI', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tells the AI about every piece, not just the first 40', async () => {
+    const closet = Array.from({ length: 134 }, (_, i) => makeItem({ name: `Piece number ${i + 1}` }));
+    const sent = vi.fn(async (_url: string, _init: { body: string }) => ({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: '{"verdict":"no","confidence":90}' }] } }] }),
+    }));
+    vi.stubGlobal('fetch', sent);
+    await checkDuplicateWithAI(null, 'utility jacket', [], closet, {
+      ...DEFAULT_SETTINGS,
+      aiProvider: 'gemini',
+      geminiApiKey: 'abc123456789',
+    });
+    const body = sent.mock.calls[0][1].body;
+    for (const piece of closet) expect(body).toContain(`${piece.name}\\"`);
   });
 });

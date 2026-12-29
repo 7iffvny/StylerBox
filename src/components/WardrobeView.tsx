@@ -12,7 +12,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { Category, Season, WardrobeItem } from '../types';
-import { CATEGORIES, CATEGORY_LABEL, PATTERN_LABEL, SEASONS } from '../lib/constants';
+import { CATEGORIES, CATEGORY_LABEL, SEASONS } from '../lib/constants';
+import { matchesSearch } from '../lib/searchWords';
 import { getColorHexByName } from '../lib/vision';
 import { formatMoney } from '../lib/money';
 import { itemsNeedingSeasonGuess } from '../lib/seasons';
@@ -120,7 +121,6 @@ export function WardrobeView({
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return items
       .filter((item) => {
         if (category === 'favorites' && !item.favorite) return false;
@@ -130,11 +130,7 @@ export function WardrobeView({
         }
         if (season !== 'all' && !item.seasons.includes(season)) return false;
         if (!matchesBrand(item, brand)) return false;
-        if (q) {
-          const hay = `${item.name} ${item.brand || ''} ${item.category} ${item.subcategory} ${item.colors.join(' ')} ${item.pattern} ${PATTERN_LABEL[item.pattern] ?? ''} ${item.notes || ''} ${item.productCode || ''} ${item.colorCode || ''} ${item.sku || ''}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
+        return matchesSearch(item, search);
       })
       .sort((a, b) => {
         if (sort === 'name') return a.name.localeCompare(b.name);

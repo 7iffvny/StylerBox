@@ -36,8 +36,9 @@ so a new model needs a new file name.
 
 | File | What it does |
 | --- | --- |
-| `db.ts` | IndexedDB storage and backups. Writes fire `dataEvents` so sync notices them. |
-| `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints and duplicate matching |
+| `db.ts` | IndexedDB storage and backups. Writes fire `dataEvents` so sync notices them. Anything slow (photos, open forms) saves with `changeItem(next, was)`, never `saveItem`, so it can't undo what changed meanwhile. |
+| `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints |
+| `ownedCheck.ts` / `photoAlike.ts` / `searchWords.ts` | The Check tab's answer without AI: photos compared as small grids of colour (knows the same photo again, not another angle), and typed words read as colour, kind and the rest. `matchesSearch` in `searchWords.ts` is every closet search box. |
 | `stores.ts` | The store list (plain data: brand names, code patterns, link patterns, photo address templates) and the one engine that finds a piece's store photo. A new store is one entry here. Also `productLinkNear`, which picks the product link beside a piece on an order page. |
 | `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (through `stores.ts`), store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
@@ -60,6 +61,7 @@ so a new model needs a new file name.
 | `photoPanels.ts` | Takes a busy outfit photo apart before matching: a collage or screenshot is cut along its straight seams, separate garments are told apart, and an open shirt is split from the tee under it (`layer: 'over'` / `'under'`). When what's read changes, bump `PIECES_VERSION` (outfit photos) or `ITEMS_VERSION` (closet pieces) in `lookCache.ts`. |
 | `seasons.ts` / `catalogSearch.ts` / `money.ts` | Season guesses, brand list and text helpers, dollar amounts |
 | `closetArrival.ts` / `staleBuild.ts` | "Getting your closet" on a new device; reloading a tab left open across a deploy |
+| `offlineFiles.ts` | Hands the first visit's files to `sw.js`, so the app opens offline after one visit |
 | `weather.ts` / `weatherStyle.ts` / `trips.ts` / `packing.ts` | Open-Meteo outfit of the day, trips and packing |
 | `cloudSync.ts` / `supabaseSync.ts` / `syncPlan.ts` | Optional Supabase sync. `PHOTO_FIELDS` are stored as files. |
 | `framed.ts` | Whether another site shows the app inside its page; `main.tsx` then shows `FramedNotice` instead of the closet, since GitHub Pages can't send the header that forbids framing |

@@ -28,7 +28,7 @@ describe('AddItemModal colours', () => {
           existingItems: [piece],
           editItem: piece,
           settings: DEFAULT_SETTINGS,
-          onSave: () => {},
+          onSave: async () => {},
           onClose: () => {},
         })
       )
@@ -43,7 +43,7 @@ describe('AddItemModal colours', () => {
 describe('AddItemModal tapped outside', () => {
   const open = (onClose: () => void) =>
     act(() =>
-      root.render(createElement(AddItemModal, { existingItems: [], settings: DEFAULT_SETTINGS, onSave: () => {}, onClose }))
+      root.render(createElement(AddItemModal, { existingItems: [], settings: DEFAULT_SETTINGS, onSave: async () => {}, onClose }))
     );
   const tapOutside = () => act(() => host.querySelector<HTMLElement>('.modal-backdrop')!.click());
 
@@ -73,5 +73,24 @@ describe('AddItemModal tapped outside', () => {
     act(() => host.querySelector<HTMLElement>('[aria-label="Close"]')!.click());
     expect(onClose).toHaveBeenCalledOnce();
     opener.remove();
+  });
+});
+
+describe('AddItemModal when a piece cannot be saved', () => {
+  it('says why and stays open, instead of doing nothing', async () => {
+    const piece = makeItem({ name: 'Red Tee', imageDataUrl: 'data:image/png;base64,AA==' });
+    const onSave = vi.fn(async () => {
+      throw new Error('StylerBox is out of storage on this device.');
+    });
+    act(() =>
+      root.render(
+        createElement(AddItemModal, { existingItems: [piece], editItem: piece, settings: DEFAULT_SETTINGS, onSave, onClose: () => {} })
+      )
+    );
+    const save = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Save Changes'))!;
+    await act(async () => save.click());
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('out of storage');
+    expect(save.disabled).toBe(false);
   });
 });

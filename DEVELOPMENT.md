@@ -42,7 +42,7 @@ The site is served from a subfolder (`/StylerBox/`), which is why `vite.config.t
 - `src/App.tsx` — app shell, tabs and the shared state for items, outfits and diary.
 - `src/components/` — one file per screen, modal or card (Wardrobe, Stats, Check, Outfits, Trips, Style board, Trainer, Diary, Settings, Add item, Add from link, Import order, Item detail, Camera, Cloud sync, Accounts, Members, Report a bug).
 - `src/lib/` — no React here:
-  - storage and backups (`db.ts`), photo processing and duplicate matching (`vision.ts`), outfit suggestions (`outfits.ts`), AI calls (`ai.ts`), constants;
+  - storage and backups (`db.ts`), photo processing (`vision.ts`), the "do I own this" check (`ownedCheck.ts`), outfit suggestions (`outfits.ts`), AI calls (`ai.ts`), constants;
   - product links and codes (`linkImport.ts`, `productCodes.ts`), with text helpers and the brand list in `catalogSearch.ts`;
   - order screenshots and PDFs: reading the text (`orderOcr.ts`), PDF pages (`orderPdf.ts`), turning it into pieces (`orderParse.ts`), spotting pieces you already own (`orderMatch.ts`);
   - photo fixes (`photoRepair.ts`), background removal (`backgroundRemoval.ts`), weather, trips and packing (`weather.ts`, `weatherStyle.ts`, `trips.ts`, `packing.ts`), cloud sync (`cloudSync.ts`, `supabaseSync.ts`, `syncPlan.ts`);

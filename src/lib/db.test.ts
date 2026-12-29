@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  changeItem,
+  deleteItem,
+  saveItems,
   clearAllDiaryEntries,
   clearAllInspiration,
   clearAllItems,
@@ -271,3 +274,42 @@ describe('a write that fails when it commits', () => {
   });
 });
 
+describe('changeItem', () => {
+  const photo = (name: string) => `data:image/jpeg;base64,${name}`;
+
+  it('keeps a heart and a wear made while the new photo was loading', async () => {
+    const was = makeItem({ id: 'slow', imageDataUrl: photo('old') });
+    await saveItem(was);
+    await saveItem({ ...was, favorite: true, wearCount: 1, updatedAt: '2030-01-01T00:00:00.000Z' });
+    const saved = await changeItem({ ...was, imageDataUrl: photo('store'), photoSource: 'store', updatedAt: '2029-01-01T00:00:00.000Z' }, was);
+    const [now] = (await getAllItems()).filter((i) => i.id === 'slow');
+    expect(now).toMatchObject({ favorite: true, wearCount: 1, imageDataUrl: photo('store'), photoSource: 'store', updatedAt: '2030-01-01T00:00:00.000Z' });
+    expect(saved).toEqual(now);
+  });
+
+  it('does not bring back a piece deleted meanwhile', async () => {
+    const was = makeItem({ id: 'gone' });
+    await saveItem(was);
+    await deleteItem('gone');
+    expect(await changeItem({ ...was, name: 'New name' }, was)).toBeNull();
+    expect((await getAllItems()).some((i) => i.id === 'gone')).toBe(false);
+  });
+
+  it('leaves a photo picked meanwhile alone, unless the change is a photo she picked', async () => {
+    const was = makeItem({ id: 'pick', imageDataUrl: photo('old') });
+    await saveItem({ ...was, imageDataUrl: photo('hers') });
+    expect((await changeItem({ ...was, imageDataUrl: photo('trimmed'), name: 'Tidy' }, was))).toMatchObject({ imageDataUrl: photo('hers'), name: 'Tidy' });
+    expect((await changeItem({ ...was, imageDataUrl: photo('form') }, was, true))?.imageDataUrl).toBe(photo('form'));
+  });
+
+  it('takes away what the change takes away', async () => {
+    const was = makeItem({ id: 'less', originalImageDataUrl: photo('first') });
+    await saveItem(was);
+    expect((await changeItem({ ...was, originalImageDataUrl: undefined }, was))?.originalImageDataUrl).toBeUndefined();
+  });
+
+  it('saves several pieces at once', async () => {
+    await saveItems([makeItem({ id: 'a1' }), makeItem({ id: 'a2' })]);
+    expect((await getAllItems()).filter((i) => ['a1', 'a2'].includes(i.id))).toHaveLength(2);
+  });
+});

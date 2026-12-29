@@ -32,13 +32,14 @@ import {
   SUBCATEGORIES,
 } from '../lib/constants';
 import {
-  computeVisualMatches,
   dataUrlToProcessedImages,
   fileToCompressedImages,
   getColorHexByName,
   inferColorsFromFingerprint,
   swatchImage,
 } from '../lib/vision';
+import { checkOwned } from '../lib/ownedCheck';
+import { photoScores } from '../lib/photoAlike';
 import { analyzeGarmentWithAI, isAIConfigured } from '../lib/ai';
 import { generateId } from '../lib/db';
 import { canReguessSeasons, guessSeasons, sortSeasons } from '../lib/seasons';
@@ -57,7 +58,8 @@ interface AddItemModalProps {
   initialName?: string;
   initialProduct?: OnlineProductResult | null;
   settings: AppSettings;
-  onSave: (item: WardrobeItem) => void;
+  /** Rejects when the piece couldn't be saved; the form then says why and stays open. */
+  onSave: (item: WardrobeItem) => Promise<void>;
   onClose: () => void;
 }
 
@@ -363,19 +365,22 @@ export function AddItemModal({
   };
 
   // Live duplicate check against existing wardrobe (exclude self when editing)
+  const [alike, setAlike] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!imageDataUrl || editItem) return;
+    let gone = false;
+    photoScores(imageDataUrl, existingItems)
+      .then((scores) => !gone && setAlike(scores))
+      .catch(() => {});
+    return () => {
+      gone = true;
+      setAlike(null);
+    };
+  }, [imageDataUrl, editItem, existingItems]);
   const duplicateWarning = (() => {
-    if (!fingerprint || editItem) return null;
-    const result = computeVisualMatches(
-      fingerprint,
-      name,
-      existingItems,
-      category,
-      settings.duplicateThreshold
-    );
-    if (result.verdict === 'yes' && result.matches[0]) {
-      return result.matches[0];
-    }
-    return null;
+    if (!alike || editItem) return null;
+    const { verdict, matches } = checkOwned(existingItems, { photo: alike, text: '', threshold: settings.duplicateThreshold });
+    return verdict === 'yes' ? matches[0] : null;
   })();
 
   const toggleColor = (cName: string, hex: string) => {
@@ -449,8 +454,11 @@ export function AddItemModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [saving, setSaving] = useState(false);
+  const formTop = useRef<HTMLDivElement>(null);
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!name.trim()) {
       setFormError('Please enter a name for this piece.');
       return;
@@ -516,8 +524,20 @@ export function AddItemModal({
       updatedAt: now,
     };
 
-    onSave(item);
+    setSaving(true);
+    try {
+      await onSave(item);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Saving failed. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  // Save sits at the bottom and the reason shows at the top, so bring it into view.
+  useEffect(() => {
+    if (formError) formTop.current?.scrollIntoView?.({ block: 'center' });
+  }, [formError]);
 
   return (
     <div className="modal-backdrop" onClick={closeIfUnchanged}>
@@ -532,7 +552,7 @@ export function AddItemModal({
         </div>
 
         <form onSubmit={handleSubmit} className="modal-body stack-md">
-          {formError && <div className="alert-banner error">{formError}</div>}
+          {formError && <div ref={formTop} role="alert" className="alert-banner error">{formError}</div>}
 
           {duplicateWarning && (
             <div className="alert-banner warn">
@@ -1033,7 +1053,7 @@ export function AddItemModal({
             type="button"
             className="btn btn-primary"
             onClick={handleSubmit}
-            disabled={processingImg || analyzingAI}
+            disabled={processingImg || analyzingAI || saving}
           >
             <Check size={16} />
             {editItem ? 'Save Changes' : 'Add to Wardrobe'}

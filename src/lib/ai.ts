@@ -434,7 +434,7 @@ export async function checkDuplicateWithAI(
   settings: AppSettings
 ): Promise<DuplicateCheckResult> {
   const topCandidates = candidates.slice(0, 6);
-  const catalogSummary = allItems.slice(0, 40).map((it) => ({
+  const catalogSummary = allItems.map((it) => ({
     id: it.id,
     name: it.name,
     category: it.category,

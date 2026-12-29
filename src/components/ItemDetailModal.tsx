@@ -43,7 +43,7 @@ interface ItemDetailModalProps {
   wornToday?: boolean;
   onBuildOutfit: (item: WardrobeItem) => void;
   /** Saves the piece with a cleaned or restored photo, keeping the modal open. */
-  onUpdateItem: (item: WardrobeItem) => Promise<void>;
+  onUpdateItem: (item: WardrobeItem, was: WardrobeItem) => Promise<void>;
 }
 
 function formatDate(iso?: string): string {
@@ -112,7 +112,7 @@ export function ItemDetailModal({
         fingerprint: next.fingerprint,
         originalImageDataUrl: original ? undefined : item.imageDataUrl,
         updatedAt: new Date().toISOString(),
-      });
+      }, item);
     } catch (err) {
       setCleanError(err instanceof Error ? err.message : 'Could not remove the background.');
     } finally {
@@ -125,12 +125,16 @@ export function ItemDetailModal({
     if (fetchingStore) return;
     setCleanError(null);
     setFetchingStore(true);
+    let found = false;
     try {
       const next = await fetchStorePhoto(item);
-      if (next) await onUpdateItem(next);
+      found = Boolean(next);
+      if (next) await onUpdateItem(next, item);
       else setCleanError("Couldn't find the store photo. Check the Product ID and Color Code.");
-    } catch {
-      setCleanError("Couldn't get the store photo. Try again when you're online.");
+    } catch (err) {
+      setCleanError(
+        found && err instanceof Error ? err.message : "Couldn't get the store photo. Try again when you're online."
+      );
     } finally {
       setFetchingStore(false);
     }
@@ -245,7 +249,7 @@ export function ItemDetailModal({
                           ...item,
                           lookedRight: [...(item.lookedRight ?? []), ...problems.map(problemKey)],
                           updatedAt: new Date().toISOString(),
-                        })
+                        }, item).catch((err: Error) => setCleanError(err.message))
                       }
                     >
                       Looks right

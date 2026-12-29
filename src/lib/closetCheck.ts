@@ -2,7 +2,7 @@
 // the same checks the order import makes (orderCheck.ts), on pieces already saved. What can
 // be fixed safely is fixed on its own (junk cut off a name); the rest is marked "Needs a
 // look" until it's fixed or she says it looks right.
-import type { WardrobeItem } from '../types';
+import type { SaveChange, WardrobeItem } from '../types';
 import { cleanName } from './orderParse';
 import { categoryFromName, nameProblems, photoClash, type Problem } from './orderCheck';
 
@@ -40,12 +40,12 @@ export function repairName(name: string): string | null {
 }
 
 /** Fixes what can be fixed safely on every piece; saves each one fixed and returns how many. */
-export async function repairCloset(items: WardrobeItem[], save: (item: WardrobeItem) => Promise<void>): Promise<number> {
+export async function repairCloset(items: WardrobeItem[], save: SaveChange): Promise<number> {
   let fixed = 0;
   for (const item of items) {
     const name = repairName(item.name);
     if (!name) continue;
-    await save({ ...item, name, updatedAt: new Date().toISOString() });
+    await save({ ...item, name, updatedAt: new Date().toISOString() }, item);
     fixed++;
   }
   return fixed;

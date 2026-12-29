@@ -543,7 +543,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       await onSave(items, updated);
     } catch (err) {
       console.error(err);
-      setError('Something went wrong saving these pieces. Please try again.');
+      setError(err instanceof Error && err.message ? err.message : 'Something went wrong saving these pieces. Please try again.');
       setSaving(false);
     }
   };

@@ -36,7 +36,7 @@ import { WeatherIcon } from './WeatherIcon';
 interface TripsViewProps {
   items: WardrobeItem[];
   profile: StyleProfile;
-  onSaveOutfit: (outfit: Outfit) => void;
+  onSaveOutfit: (outfit: Outfit) => Promise<boolean>;
   onSelectItem: (item: WardrobeItem) => void;
   onNotify: (msg: string) => void;
 }

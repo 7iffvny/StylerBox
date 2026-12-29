@@ -1,6 +1,7 @@
 import { repairCloset } from './lib/closetCheck';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Bug,
   CalendarDays,
   Camera,
@@ -22,6 +23,7 @@ import type {
   WardrobeItem,
 } from './types';
 import {
+  changeItem,
   clearAllDiaryEntries,
   clearAllInspiration,
   clearAllItems,
@@ -40,6 +42,7 @@ import {
   saveInspiration as dbSaveInspiration,
   saveStyleFeedback as dbSaveStyleFeedback,
   saveItem as dbSaveItem,
+  saveItems as dbSaveItems,
   saveOutfit as dbSaveOutfit,
   saveSettings as persistSettings,
   toLocalDateKey,
@@ -109,16 +112,31 @@ export default function App() {
   const [prefillProduct, setPrefillProduct] = useState<OnlineProductResult | null>(null);
   const [selectedItem, setSelectedItem] = useState<WardrobeItem | null>(null);
   const [outfitAnchorId, setOutfitAnchorId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; undo?: () => void; failed?: boolean } | null>(null);
 
   /** A short message at the bottom; with `undo`, it stays longer and has an Undo button. */
-  const notify = useCallback((msg: string, undo?: () => void) => {
-    const next = { msg, undo };
+  const notify = useCallback((msg: string, undo?: () => void, failed = false) => {
+    const next = { msg, undo, failed };
     setToast(next);
     window.setTimeout(() => {
       setToast((curr) => (curr === next ? null : curr));
-    }, undo ? 8000 : 2600);
+    }, undo || failed ? 8000 : 2600);
   }, []);
+
+  /** Runs a change and, when it can't be saved, says why instead of looking done. True when it worked. */
+  const attempt = useCallback(
+    async (change: () => Promise<unknown>): Promise<boolean> => {
+      try {
+        await change();
+        return true;
+      } catch (err) {
+        console.error(err);
+        notify(err instanceof Error && err.message ? err.message : 'Saving failed. Please try again.', undefined, true);
+        return false;
+      }
+    },
+    [notify]
+  );
 
   const refreshAll = useCallback(async () => {
     const [loadedItems, loadedOutfits, loadedDiary, loadedInspiration, loadedFeedback] =
@@ -189,18 +207,18 @@ export default function App() {
     (async () => {
       let current = items;
       // Once: names that picked up store notices ("This product is discontinued.").
-      if (await cleanStoredNames(items, dbSaveItem).catch(() => 0)) {
+      if (await cleanStoredNames(items, changeItem).catch(() => 0)) {
         current = await getAllItems();
         setItems(current);
       }
       // The closet check: junk cut off names (a page title, a size, a date) wherever it came from.
-      const renamed = await repairCloset(current, dbSaveItem).catch(() => 0);
+      const renamed = await repairCloset(current, changeItem).catch(() => 0);
       if (renamed) {
         current = await getAllItems();
         setItems(current);
         notify(`Fixed the names of ${renamed} ${renamed === 1 ? 'piece' : 'pieces'}`);
       }
-      const fixed = await tidyNewPhotos(current, dbSaveItem).catch(() => 0);
+      const fixed = await tidyNewPhotos(current, changeItem).catch(() => 0);
       if (fixed) {
         current = await getAllItems();
         setItems(current);
@@ -212,7 +230,7 @@ export default function App() {
         for (const item of current) {
           const lean = await dropSwappedOriginal(item);
           if (lean) {
-            await dbSaveItem(lean);
+            await changeItem(lean, item);
             dropped++;
           }
         }
@@ -240,7 +258,10 @@ export default function App() {
     toUpdate: WardrobeItem[],
     onProgress?: (done: number, total: number) => void
   ): Promise<StorePhotoResult> => {
-    const result = await fetchStorePhotos(toUpdate, dbSaveItem, onProgress);
+    let result: StorePhotoResult = { updated: [], missing: [], later: [] };
+    await attempt(async () => {
+      result = await fetchStorePhotos(toUpdate, changeItem, onProgress);
+    });
     await refreshAll();
     const updatedIds = new Set([...result.updated, ...result.missing].map((i) => i.id));
     setSmallStorePhotos((prev) => prev.filter((i) => !updatedIds.has(i.id)));
@@ -251,7 +272,9 @@ export default function App() {
   };
 
   const handleSaveItem = async (item: WardrobeItem) => {
-    await dbSaveItem(item);
+    // The form can stay open a while: keep a wear or a new photo saved behind it.
+    const saved = (editItem && (await changeItem(item, editItem, true))) || item;
+    if (saved === item) await dbSaveItem(item);
     if (items.length === 0) void requestPersistentStorage();
     await refreshAll();
     setShowAddModal(false);
@@ -259,19 +282,19 @@ export default function App() {
     setPrefillImage(null);
     setPrefillName('');
     setPrefillProduct(null);
-    setSelectedItem((curr) => (curr?.id === item.id ? item : curr));
+    setSelectedItem((curr) => (curr?.id === item.id ? saved : curr));
     notify(editItem ? 'Piece updated' : `Added "${item.name}"`);
   };
 
   /** Saves a change made inside the piece's detail view (like a cleaned photo) without closing it. */
-  const handleUpdateItem = async (item: WardrobeItem) => {
-    await dbSaveItem(item);
+  const handleUpdateItem = async (item: WardrobeItem, was: WardrobeItem) => {
+    const saved = await changeItem(item, was);
     await refreshAll();
-    setSelectedItem((curr) => (curr?.id === item.id ? item : curr));
+    if (saved) setSelectedItem((curr) => (curr?.id === saved.id ? saved : curr));
   };
 
   const handleImportOrder = async (newItems: WardrobeItem[], updated: WardrobeItem[] = []) => {
-    for (const item of [...newItems, ...updated]) await dbSaveItem(item);
+    await dbSaveItems([...newItems, ...updated]);
     await refreshAll();
     setShowImportOrder(false);
     const added = newItems.length === 1 ? `Added "${newItems[0].name}"` : `Added ${newItems.length} pieces from your order`;
@@ -295,7 +318,7 @@ export default function App() {
   const handleReguessSeasons = async (toUpdate: WardrobeItem[]) => {
     const now = new Date().toISOString();
     for (const item of toUpdate) {
-      await dbSaveItem({ ...withGuessedSeasons(item), updatedAt: now });
+      await changeItem({ ...withGuessedSeasons(item), updatedAt: now }, item);
     }
     await refreshAll();
     notify(`Updated seasons on ${toUpdate.length} ${toUpdate.length === 1 ? 'piece' : 'pieces'}`);
@@ -307,25 +330,28 @@ export default function App() {
       favorite: !item.favorite,
       updatedAt: new Date().toISOString(),
     };
-    await dbSaveItem(next);
-    setItems((prev) => prev.map((x) => (x.id === next.id ? next : x)));
-    setSelectedItem((curr) => (curr?.id === next.id ? next : curr));
+    const saved = await changeItem(next, item);
+    if (!saved) return;
+    setItems((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
+    setSelectedItem((curr) => (curr?.id === saved.id ? saved : curr));
   };
 
   // One wear is logged at a time, so a double tap can't count twice.
   const loggingWear = useRef(false);
   /** Logs a wear, unless `already` finds it in the diary for that day. */
-  const logWear = async (entry: DiaryEntry, saved: string, already?: (e: DiaryEntry) => boolean) => {
-    if (loggingWear.current) return;
+  const logWear = async (entry: DiaryEntry, saved: string, already?: (e: DiaryEntry) => boolean): Promise<boolean> => {
+    if (loggingWear.current) return false;
     loggingWear.current = true;
     try {
-      if (already && (await getAllDiaryEntries()).some((e) => e.date === entry.date && already(e))) {
-        notify("Already in today's diary");
-        return;
-      }
-      await addWear(entry);
-      await refreshAll();
-      notify(saved);
+      return await attempt(async () => {
+        if (already && (await getAllDiaryEntries()).some((e) => e.date === entry.date && already(e))) {
+          notify("Already in today's diary");
+          return;
+        }
+        await addWear(entry);
+        await refreshAll();
+        notify(saved);
+      });
     } finally {
       loggingWear.current = false;
     }
@@ -347,11 +373,12 @@ export default function App() {
     if (next) setSelectedItem((curr) => (curr?.id === next.id ? next : curr));
   };
 
-  const handleSaveOutfit = async (outfit: Outfit) => {
-    await dbSaveOutfit(outfit);
-    await refreshAll();
-    notify(`Saved "${outfit.name}"`);
-  };
+  const handleSaveOutfit = (outfit: Outfit) =>
+    attempt(async () => {
+      await dbSaveOutfit(outfit);
+      await refreshAll();
+      notify(`Saved "${outfit.name}"`);
+    });
 
   const handleDeleteOutfit = async (id: string) => {
     await dbDeleteOutfit(id);
@@ -409,8 +436,10 @@ export default function App() {
   };
 
   const handleStyleFeedback = async (entry: StyleFeedback) => {
-    await dbSaveStyleFeedback(entry);
-    setStyleFeedback((prev) => [entry, ...prev.filter((f) => f.id !== entry.id)]);
+    await attempt(async () => {
+      await dbSaveStyleFeedback(entry);
+      setStyleFeedback((prev) => [entry, ...prev.filter((f) => f.id !== entry.id)]);
+    });
   };
 
   const handleResetLearning = async () => {
@@ -535,8 +564,8 @@ export default function App() {
             onAddFromLinkClick={() => setShowLinkModal(true)}
             onImportOrderClick={() => setShowImportOrder(true)}
             onSelectItem={setSelectedItem}
-            onToggleFavorite={handleToggleFavorite}
-            onReguessSeasons={handleReguessSeasons}
+            onToggleFavorite={async (it) => void (await attempt(() => handleToggleFavorite(it)))}
+            onReguessSeasons={async (list) => void (await attempt(() => handleReguessSeasons(list)))}
             arrival={arrival}
             onRetrySync={() => void cloud.syncNow()}
             smallStorePhotos={smallStorePhotos}
@@ -558,14 +587,14 @@ export default function App() {
             styleFeedback={styleFeedback}
             diary={diaryEntries}
             onSaveInspiration={handleSaveInspiration}
-            onDeleteInspiration={handleDeleteInspiration}
+            onDeleteInspiration={async (id) => void (await attempt(() => handleDeleteInspiration(id)))}
             onStyleFeedback={handleStyleFeedback}
-            onResetLearning={handleResetLearning}
+            onResetLearning={async () => void (await attempt(() => handleResetLearning()))}
             onNotify={notify}
             initialAnchorItemId={outfitAnchorId}
             onClearAnchor={() => setOutfitAnchorId(null)}
             onSaveOutfit={handleSaveOutfit}
-            onDeleteOutfit={handleDeleteOutfit}
+            onDeleteOutfit={async (id) => void (await attempt(() => handleDeleteOutfit(id)))}
             onWearOutfit={handleWearOutfit}
             onLogWear={handleLogDiaryEntry}
             pieceDetails={pieceDetails}
@@ -578,7 +607,7 @@ export default function App() {
             outfits={outfits}
             entries={diaryEntries}
             onLogEntry={handleLogDiaryEntry}
-            onDeleteEntry={handleDeleteDiaryEntry}
+            onDeleteEntry={async (id) => void (await attempt(() => handleDeleteDiaryEntry(id)))}
             onSelectItem={setSelectedItem}
           />
         ) : (
@@ -587,7 +616,7 @@ export default function App() {
             itemCount={items.length}
             outfitCount={outfits.length}
             onUpdateSettings={handleUpdateSettings}
-            onClearAll={handleClearAll}
+            onClearAll={async () => void (await attempt(() => handleClearAll()))}
             onImported={refreshAll}
             onNotify={notify}
             cloud={cloud}
@@ -660,8 +689,8 @@ export default function App() {
             setEditItem(it);
             setShowAddModal(true);
           }}
-          onDelete={handleDeleteItem}
-          onToggleFavorite={handleToggleFavorite}
+          onDelete={async (id) => void (await attempt(() => handleDeleteItem(id)))}
+          onToggleFavorite={async (it) => void (await attempt(() => handleToggleFavorite(it)))}
           onLogWear={handleLogWear}
           wornToday={diaryEntries.some((e) => e.date === toLocalDateKey() && e.itemIds.includes(selectedItem.id))}
           onBuildOutfit={openStylePiece}
@@ -670,8 +699,8 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="toast" role="status">
-          <Check size={15} />
+        <div className="toast" role={toast.failed ? 'alert' : 'status'}>
+          {toast.failed ? <AlertTriangle size={15} style={{ flexShrink: 0 }} /> : <Check size={15} />}
           {toast.msg}
           {toast.undo && (
             <button

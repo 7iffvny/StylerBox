@@ -76,19 +76,36 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(staleWhileRevalidate(request, SHELL_CACHE));
 });
 
+// The page tells what it loaded before this worker was running (see src/lib/offlineFiles.ts).
+self.addEventListener('message', (event) => {
+  const { type, urls } = event.data || {};
+  if (type !== 'keep-files' || !Array.isArray(urls)) return;
+  event.waitUntil(Promise.all(urls.map((url) => cacheFirst(new Request(url), ASSET_CACHE).catch(() => {}))));
+});
+
+/** How long to wait for a fresh page before opening the kept one: a weak signal can hang for minutes. */
+const PAGE_WAIT_MS = 4000;
+
 async function networkFirstWithShellFallback(request) {
   const cache = await caches.open(SHELL_CACHE);
+  const kept = (await cache.match(request)) || (await cache.match('./index.html'));
   try {
     // Ask the server every time. GitHub Pages lets the browser keep the page for 10 minutes,
     // and a kept page from before a deploy points at scripts the deploy removed, so the app
     // opened blank. (A navigation request can't be re-sent with options, so fetch its URL.)
-    const response = await fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' });
+    const fresh = fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' });
+    fresh.catch(() => {});
+    const response = await (kept
+      ? Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, PAGE_WAIT_MS))])
+      : fresh);
+    // Too slow: the kept page opens, and stays the kept one, since its scripts are kept with it.
+    if (!response) return kept;
     if (response.ok) {
       cache.put(request, response.clone());
     }
     return response;
   } catch {
-    return (await cache.match(request)) || (await cache.match('./index.html'));
+    return kept || Response.error();
   }
 }
 

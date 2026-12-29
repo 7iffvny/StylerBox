@@ -69,10 +69,11 @@ interface OutfitsViewProps {
   onNotify: (msg: string) => void;
   initialAnchorItemId?: string | null;
   onClearAnchor: () => void;
-  onSaveOutfit: (outfit: Outfit) => void;
+  /** False when it couldn't be saved. */
+  onSaveOutfit: (outfit: Outfit) => Promise<boolean>;
   onDeleteOutfit: (id: string) => void;
   onWearOutfit: (outfit: Outfit) => void;
-  onLogWear: (entry: DiaryEntry) => Promise<void>;
+  onLogWear: (entry: DiaryEntry) => Promise<unknown>;
   /** How far the stylist is with looking at the closet's photos. */
   pieceDetails: PieceDetailsState;
   /** This person's answer to whether it may. */
@@ -289,14 +290,13 @@ export function OutfitsView({
     });
   };
 
-  const handleSaveCustom = (e: React.FormEvent) => {
+  const handleSaveCustom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (builderIds.length < 2) return;
     const picked = builderIds
       .map((id) => itemById.get(id))
       .filter((i): i is WardrobeItem => Boolean(i));
-    void onStyleFeedback(feedbackFromOutfit(picked, 'saved'));
-    onSaveOutfit({
+    const saved = await onSaveOutfit({
       id: generateId('outfit'),
       name: outfitName.trim() || `${OCCASION_LABEL[builderOccasion]} Look`,
       occasion: builderOccasion,
@@ -306,6 +306,8 @@ export function OutfitsView({
       wearCount: 0,
       createdAt: new Date().toISOString(),
     });
+    if (!saved) return;
+    void onStyleFeedback(feedbackFromOutfit(picked, 'saved'));
     setBuilderIds([]);
     setBuilderSeasons(null);
     setOutfitName('');

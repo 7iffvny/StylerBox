@@ -129,6 +129,9 @@ export interface AppSettings {
   stylistPhotos?: boolean;
 }
 
+/** Saves a piece that was changed, given the piece it was changed from (see `changeItem` in db.ts). */
+export type SaveChange = (next: WardrobeItem, was: WardrobeItem) => Promise<unknown>;
+
 export interface ItemMatch {
   item: WardrobeItem;
   score: number; // 0..100

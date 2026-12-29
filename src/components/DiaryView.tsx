@@ -17,7 +17,8 @@ interface DiaryViewProps {
   items: WardrobeItem[];
   outfits: Outfit[];
   entries: DiaryEntry[];
-  onLogEntry: (entry: DiaryEntry) => Promise<void>;
+  /** False when it couldn't be saved. */
+  onLogEntry: (entry: DiaryEntry) => Promise<boolean>;
   onDeleteEntry: (id: string) => Promise<void>;
   onSelectItem: (item: WardrobeItem) => void;
 }
@@ -630,7 +631,7 @@ export function DiaryView({
           items={items}
           outfits={outfits}
           onSave={async (entry) => {
-            await onLogEntry(entry);
+            if (!(await onLogEntry(entry))) return;
             setSelectedDate(entry.date);
             setShowLogModal(false);
           }}

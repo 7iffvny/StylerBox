@@ -256,6 +256,15 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Check answers right. It said "Yes, already owned" to nearly everything; now a red hoodie isn't a black one,
+  and photos are compared as pictures instead of by their average colors. With Gemini it's told about
+  every piece, not just the first 40.
+- Wardrobe search takes words in any order and knows other names for things: "olive cargo", "black tee".
+- A heart, a wear or an edit made while a new photo is loading is no longer undone when it arrives, and a
+  piece deleted meanwhile doesn't come back.
+- When something can't be saved (storage is full, say), the app says so and keeps what was typed.
+- The app no longer waits for Google's fonts to open (they're its own files now), opens offline after a
+  single visit, and opens the kept copy when the signal is too weak to load a new one.
 - Create on a phone: the pieces to pick from are full size again. A big closet squeezed them into thin strips.
 - A tap outside, or Escape, no longer closes Add Piece, an order being reviewed or Log Outfit once there's
   something in it. The X still does. Typing the first letter in a pop-up can't knock the cursor out either.

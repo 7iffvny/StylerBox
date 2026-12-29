@@ -82,9 +82,14 @@ export function writeError(error: DOMException | null): Error & { cause?: unknow
   const message =
     error?.name === 'QuotaExceededError'
       ? "StylerBox is out of storage on this device, so this wasn't saved. Free some space (Settings > Storage) and try again."
-      : error?.message || 'Saving failed. Please try again.';
+      : "That couldn't be saved on this device. Please try again.";
   // Error's own `cause` option is ES2022; the app targets ES2020.
-  return Object.assign(new Error(message), { cause: error ?? undefined });
+  return Object.assign(new Error(message), { name: 'SaveError', cause: error ?? undefined });
+}
+
+/** What to tell someone when adding something failed: why it couldn't be saved, or else `otherwise`. */
+export function whySaveFailed(err: unknown, otherwise: string): string {
+  return err instanceof Error && err.name === 'SaveError' ? err.message : otherwise;
 }
 
 /**
@@ -119,6 +124,48 @@ export async function getAllItems(): Promise<WardrobeItem[]> {
 
 export async function saveItem(item: WardrobeItem): Promise<void> {
   await txPromise(STORE_ITEMS, 'readwrite', (s) => s.put(item));
+}
+
+/** Saves several pieces together: all of them, or none when there's no room. */
+export async function saveItems(items: WardrobeItem[]): Promise<void> {
+  if (!items.length) return;
+  await txPromise(STORE_ITEMS, 'readwrite', (s) => items.map((item) => s.put(item))[0]);
+}
+
+const PHOTO_PARTS = ['imageDataUrl', 'thumbnailDataUrl', 'fingerprint', 'photoSource', 'originalImageDataUrl'] as const;
+
+/** The piece as it is now, with only what differs between `was` and `next` changed on it. */
+function withChange(now: WardrobeItem, was: WardrobeItem, next: WardrobeItem, photoWins: boolean): WardrobeItem {
+  const merged = { ...now } as Record<string, unknown>;
+  const [before, after] = [was, next] as unknown as Array<Record<string, unknown>>;
+  // A photo worked out from one that has been replaced since is out of date.
+  const stale = !photoWins && now.imageDataUrl !== was.imageDataUrl && next.imageDataUrl !== was.imageDataUrl;
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (stale && (PHOTO_PARTS as readonly string[]).includes(key)) continue;
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) merged[key] = after[key];
+  }
+  if (now.updatedAt > next.updatedAt) merged.updatedAt = now.updatedAt;
+  return merged as unknown as WardrobeItem;
+}
+
+/**
+ * Saves a change to a piece that took a while to work out (a photo from the store, a form that
+ * was open): `was` is the piece it was worked out from. Whatever else changed on the piece
+ * meanwhile stays. Returns the piece as saved, or null when it has been deleted. `photoWins` is
+ * for a photo she picked herself, which counts whatever happened to the old one.
+ */
+export async function changeItem(next: WardrobeItem, was: WardrobeItem, photoWins = false): Promise<WardrobeItem | null> {
+  let saved: WardrobeItem | null = null;
+  await txPromise(STORE_ITEMS, 'readwrite', (store) => {
+    const req = store.get(next.id) as IDBRequest<WardrobeItem | undefined>;
+    req.onsuccess = () => {
+      if (!req.result) return;
+      saved = withChange(req.result, was, next, photoWins);
+      store.put(saved);
+    };
+    return req;
+  });
+  return saved;
 }
 
 export async function deleteItem(id: string): Promise<void> {

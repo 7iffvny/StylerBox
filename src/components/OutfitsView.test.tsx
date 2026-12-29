@@ -46,7 +46,10 @@ function Screen() {
     onDeleteInspiration: nothing,
     onResetLearning: nothing,
     onStyleFeedback: async (f: StyleFeedback) => setFeedback((prev) => [...prev, f]),
-    onSaveOutfit: (o: Outfit) => setOutfits((prev) => [...prev, o]),
+    onSaveOutfit: async (o: Outfit) => {
+      setOutfits((prev) => [...prev, o]);
+      return true;
+    },
     onNotify: () => {},
     onClearAnchor: () => {},
     onDeleteOutfit: () => {},

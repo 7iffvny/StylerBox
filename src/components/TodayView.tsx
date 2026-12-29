@@ -22,7 +22,7 @@ interface TodayViewProps {
   /** The weather strip, shared with Ideas. */
   weather: ReactNode;
   onStyleFeedback: (entry: StyleFeedback) => Promise<void>;
-  onLogWear: (entry: DiaryEntry) => Promise<void>;
+  onLogWear: (entry: DiaryEntry) => Promise<unknown>;
   pieceDetails: PieceDetailsState;
   onStylistPhotos: (allowed: boolean) => void;
   onSelectItem: (item: WardrobeItem) => void;

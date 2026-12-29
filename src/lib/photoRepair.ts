@@ -1,7 +1,7 @@
 // Fixes for photos already in the closet: trimming the white strips left around photos
 // cropped from order screenshots, making every photo exactly 3:4, and swapping small screenshot photos for the store's own
 // sharp photo, found by the store list in stores.ts from the piece's codes or product link.
-import type { WardrobeItem } from '../types';
+import type { SaveChange, WardrobeItem } from '../types';
 import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './vision';
 import { linkPreviewLimitReached } from './linkImport';
 import { isFrameShaped, padBandsToRepaint } from './photoFit';
@@ -54,7 +54,7 @@ function loadChecked(): Set<string> {
  */
 export async function tidyNewPhotos(
   items: WardrobeItem[],
-  save: (item: WardrobeItem) => Promise<void>
+  save: SaveChange
 ): Promise<number> {
   const checked = loadChecked();
   const keep = new Set<string>();
@@ -67,7 +67,7 @@ export async function tidyNewPhotos(
     }
     const trimmed = await tidyItemPhoto(item).catch(() => null);
     if (trimmed) {
-      await save(trimmed);
+      await save(trimmed, item);
       fixed++;
       keep.add(checkedKey(trimmed));
     } else {
@@ -211,7 +211,7 @@ function storePhotoMissed(item: WardrobeItem): boolean {
 /** Swaps several pieces' photos, a few at a time, reporting progress as it goes. */
 export async function fetchStorePhotos(
   items: WardrobeItem[],
-  save: (item: WardrobeItem) => Promise<void>,
+  save: SaveChange,
   onProgress?: (done: number, total: number) => void
 ): Promise<StorePhotoResult> {
   const updated: WardrobeItem[] = [];
@@ -225,7 +225,7 @@ export async function fetchStorePhotos(
     for (let item = queue.shift(); item; item = queue.shift()) {
       const next = await fetchStorePhoto(item).catch(() => null);
       if (next) {
-        await save(next);
+        await save(next, item);
         updated.push(next);
         missed.delete(missKey(item));
       } else if (linkPreviewLimitReached()) {
