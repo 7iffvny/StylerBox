@@ -11,6 +11,7 @@ import {
 import type { DiaryEntry, Occasion, Outfit, WardrobeItem } from '../types';
 import { OCCASION_LABEL, OCCASIONS } from '../lib/constants';
 import { generateId, toLocalDateKey } from '../lib/db';
+import { PiecePicker } from './PiecePicker';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface DiaryViewProps {
@@ -76,9 +77,11 @@ function LogWearModal({
     );
   };
 
+  // The date box's own limit doesn't stop a typed date.
+  const badDate = !date ? 'Pick the day you wore it.' : date > toLocalDateKey() ? "That day hasn't happened yet. Pick today or an earlier day." : null;
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedItemIds.length === 0) return;
+    if (selectedItemIds.length === 0 || badDate) return;
     const matchedOutfit = outfits.find((o) => o.id === selectedOutfitId);
     onSave({
       id: generateId('diary'),
@@ -131,6 +134,12 @@ function LogWearModal({
             </label>
           </div>
 
+          {badDate && (
+            <div className="alert-banner warn text-sm" role="alert">
+              {badDate}
+            </div>
+          )}
+
           {outfits.length > 0 && (
             <div className="field">
               <span className="field-label">Quick pick a saved outfit</span>
@@ -158,74 +167,7 @@ function LogWearModal({
                 Add a piece to your wardrobe first to log what you wore.
               </div>
             ) : (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
-                  gridAutoRows: 'max-content',
-                  gap: 8,
-                  maxHeight: 280,
-                  overflowY: 'auto',
-                  paddingRight: 2,
-                }}
-              >
-                {items.map((it) => {
-                  const active = selectedItemIds.includes(it.id);
-                  return (
-                    <button
-                      key={it.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleItem(it.id)}
-                      style={{
-                        borderRadius: 12,
-                        overflow: 'hidden',
-                        border: active
-                          ? '2px solid var(--accent)'
-                          : '1px solid var(--border)',
-                        background: 'var(--surface)',
-                        position: 'relative',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <img
-                        src={it.thumbnailDataUrl || it.imageDataUrl}
-                        alt={it.name}
-                        style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }}
-                      />
-                      {active && (
-                        <span
-                          style={{
-                            position: 'absolute',
-                            top: 5,
-                            right: 5,
-                            width: 20,
-                            height: 20,
-                            borderRadius: '50%',
-                            background: 'var(--accent)',
-                            color: '#fff',
-                            display: 'grid',
-                            placeItems: 'center',
-                          }}
-                        >
-                          <Check size={12} />
-                        </span>
-                      )}
-                      <div
-                        className="text-xs fw-600"
-                        style={{
-                          padding: '5px 6px',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {it.name}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <PiecePicker items={items} pickedIds={selectedItemIds} onToggle={toggleItem} maxHeight={280} showPicked />
             )}
           </div>
 
@@ -247,7 +189,7 @@ function LogWearModal({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={selectedItemIds.length === 0}
+            disabled={selectedItemIds.length === 0 || Boolean(badDate)}
             onClick={handleSubmit}
           >
             <Check size={15} /> Save Entry
@@ -341,6 +283,7 @@ export function DiaryView({
     };
   }, [entries, monthPrefix, itemById, entriesByDate]);
 
+  const isFuture = selectedDate > todayKey;
   const selectedEntries = entriesByDate.get(selectedDate) || [];
   const recentEntries = entries.slice(0, 12);
 
@@ -475,12 +418,14 @@ export function DiaryView({
                 <div className="text-xs muted">{formatNiceDate(selectedDate)}</div>
               )}
             </div>
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => setShowLogModal(true)}
-            >
-              <Plus size={14} /> Add
-            </button>
+            {!isFuture && (
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowLogModal(true)}
+              >
+                <Plus size={14} /> Add
+              </button>
+            )}
           </div>
 
           {selectedEntries.length === 0 ? (
@@ -489,15 +434,17 @@ export function DiaryView({
                 <CalendarDays size={22} />
               </div>
               <div className="text-sm secondary">
-                Nothing logged for this day yet.
+                {isFuture ? "This day hasn't happened yet. Come back to log it." : 'Nothing logged for this day yet.'}
               </div>
-              <button
-                className="btn btn-primary btn-sm"
-                style={{ marginTop: 12 }}
-                onClick={() => setShowLogModal(true)}
-              >
-                <Plus size={14} /> Log what you wore
-              </button>
+              {!isFuture && (
+                <button
+                  className="btn btn-primary btn-sm"
+                  style={{ marginTop: 12 }}
+                  onClick={() => setShowLogModal(true)}
+                >
+                  <Plus size={14} /> Log what you wore
+                </button>
+              )}
             </div>
           ) : (
             <div className="stack-md">
@@ -627,7 +574,7 @@ export function DiaryView({
 
       {showLogModal && (
         <LogWearModal
-          initialDate={selectedDate}
+          initialDate={isFuture ? todayKey : selectedDate}
           items={items}
           outfits={outfits}
           onSave={async (entry) => {

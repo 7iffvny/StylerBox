@@ -7,19 +7,31 @@ import {
   saveDiaryEntry,
   saveItem,
   saveOutfit,
+  toLocalDateKey,
 } from './db';
+
+/** When an entry's pieces were worn: when it was logged, or midday on its day when that was another day. */
+function wornAt(entry: DiaryEntry, logged = entry.createdAt): string {
+  if (toLocalDateKey(new Date(logged)) === entry.date) return logged;
+  const midday = new Date(`${entry.date}T12:00:00`);
+  return Number.isNaN(midday.getTime()) ? logged : midday.toISOString();
+}
+
+/** The later of two times. A day logged late never makes a piece's last wear older. */
+const later = (a: string | undefined, b: string) => (a && a > b ? a : b);
 
 /** Saves a diary entry and counts one wear for each piece in it, and for its saved outfit. */
 export async function addWear(entry: DiaryEntry, now = new Date().toISOString()): Promise<void> {
   await saveDiaryEntry(entry);
+  const worn = wornAt(entry, now);
   const [items, outfits] = await Promise.all([getAllItems(), getAllOutfits()]);
   for (const it of items) {
     if (entry.itemIds.includes(it.id)) {
-      await saveItem({ ...it, wearCount: it.wearCount + 1, lastWornAt: now, updatedAt: now });
+      await saveItem({ ...it, wearCount: it.wearCount + 1, lastWornAt: later(it.lastWornAt, worn), updatedAt: now });
     }
   }
   const outfit = outfits.find((o) => o.id === entry.outfitId);
-  if (outfit) await saveOutfit({ ...outfit, wearCount: outfit.wearCount + 1, lastWornAt: now });
+  if (outfit) await saveOutfit({ ...outfit, wearCount: outfit.wearCount + 1, lastWornAt: later(outfit.lastWornAt, worn) });
 }
 
 /**
@@ -32,7 +44,7 @@ export async function removeWear(id: string): Promise<(() => Promise<void>) | nu
   const entry = entries.find((e) => e.id === id);
   if (!entry) return null;
   const rest = entries.filter((e) => e.id !== id);
-  const newest = (left: DiaryEntry[]) => left.map((e) => e.createdAt).sort().pop();
+  const newest = (left: DiaryEntry[]) => left.map((e) => wornAt(e)).sort().pop();
   const takeBack = <T extends { wearCount: number; lastWornAt?: string }>(worn: T, left: DiaryEntry[]): T => {
     const wearCount = Math.max(0, worn.wearCount - 1);
     return { ...worn, wearCount, lastWornAt: newest(left) ?? (wearCount ? worn.lastWornAt : undefined) };

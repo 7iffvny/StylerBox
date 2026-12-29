@@ -73,6 +73,11 @@ import { useCloudSync } from './hooks/useCloudSync';
 import { usePieceDetails } from './hooks/usePieceDetails';
 import { ReportBugModal } from './components/ReportBugModal';
 import { closetArrival } from './lib/closetArrival';
+import { saveTrips } from './lib/trips';
+import { removeStyleRules } from './lib/styleRules';
+import { clearImportFixes } from './lib/importFixes';
+import { clearLooks } from './lib/lookCache';
+import { clearTodayPick } from './hooks/useTodayPick';
 import { addWear, removeWear } from './lib/wears';
 import { requestPersistentStorage } from './lib/dataSafety';
 
@@ -259,10 +264,11 @@ export default function App() {
     onProgress?: (done: number, total: number) => void
   ): Promise<StorePhotoResult> => {
     let result: StorePhotoResult = { updated: [], missing: [], later: [] };
-    await attempt(async () => {
+    const saved = await attempt(async () => {
       result = await fetchStorePhotos(toUpdate, changeItem, onProgress);
     });
     await refreshAll();
+    if (!saved) throw new Error('Not every photo could be saved.');
     const updatedIds = new Set([...result.updated, ...result.missing].map((i) => i.id));
     setSmallStorePhotos((prev) => prev.filter((i) => !updatedIds.has(i.id)));
     if (result.updated.length) {
@@ -460,9 +466,15 @@ export default function App() {
       clearAllDiaryEntries(),
       clearAllInspiration(),
       clearAllStyleFeedback(),
+      // What photo matching read is only a cache; a problem there doesn't stop the rest.
+      clearLooks().catch(() => undefined),
     ]);
+    saveTrips([]);
+    removeStyleRules();
+    clearImportFixes();
+    clearTodayPick();
     await refreshAll();
-    notify('All wardrobe data cleared');
+    notify('Everything in your closet was cleared');
   };
 
   const openAddNew = (img: string | null = null, name = '') => {

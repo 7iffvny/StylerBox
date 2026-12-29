@@ -12,6 +12,17 @@ export function CameraCapture({ onCapture, onCancel }: CameraCaptureProps) {
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  /** The camera's own shape, so the frame shows the whole picture the photo will hold. */
+  const [ratio, setRatio] = useState<number | null>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const readShape = () => {
+    const video = videoRef.current;
+    if (video?.videoWidth && video.videoHeight) setRatio(video.videoWidth / video.videoHeight);
+  };
+  // An upright picture is tall: bring the shutter button onto the screen.
+  useEffect(() => {
+    if (ready) frameRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [ready, ratio]);
 
   useEffect(() => {
     let active = true;
@@ -100,8 +111,9 @@ export function CameraCapture({ onCapture, onCancel }: CameraCaptureProps) {
   }
 
   return (
-    <div className="camera-frame">
-      <video ref={videoRef} playsInline muted autoPlay />
+    <div ref={frameRef} className="camera-frame" style={ratio ? { aspectRatio: String(ratio) } : undefined}>
+      {/* A phone turned on its side changes the picture's shape: that's the resize. */}
+      <video ref={videoRef} playsInline muted autoPlay onLoadedMetadata={readShape} onResize={readShape} />
       <div className="camera-controls">
         <button
           type="button"

@@ -6,6 +6,11 @@ import type { OutfitPick, StylistProblem } from '../lib/stylist';
 
 const TODAY_KEY = 'stylerbox_today_v1';
 
+/** Forgets the day's outfits, when the closet they came from is cleared. */
+export function clearTodayPick(): void {
+  localStorage.removeItem(TODAY_KEY);
+}
+
 interface TodayState {
   date: string;
   plan: string;

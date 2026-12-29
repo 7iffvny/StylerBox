@@ -120,6 +120,8 @@ export function WardrobeView({
     [items]
   );
 
+  // While a synced closet is still arriving, the buttons stay where they'll be.
+  const isEmpty = items.length === 0 && !arrival && view === 'pieces';
   const filtered = useMemo(() => {
     return items
       .filter((item) => {
@@ -157,14 +159,17 @@ export function WardrobeView({
             Stats
           </button>
         </div>
-        <div className="row wardrobe-add">
-          <button className="btn btn-secondary" onClick={onAddFromLinkClick}>
-            <Link2 size={16} /> Add from Link
-          </button>
-          <button className="btn btn-secondary" onClick={onImportOrderClick}>
-            <FileText size={16} /> Import Order
-          </button>
-        </div>
+        {/* An empty closet has these in the middle of the screen instead. */}
+        {!isEmpty && (
+          <div className="row wardrobe-add">
+            <button className="btn btn-secondary" onClick={onAddFromLinkClick}>
+              <Link2 size={16} /> Add from Link
+            </button>
+            <button className="btn btn-secondary" onClick={onImportOrderClick}>
+              <FileText size={16} /> Import Order
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Up here so it's on screen on a phone, above the counts */}
@@ -200,6 +205,7 @@ export function WardrobeView({
       ) : (
       <>
       {/* Stats */}
+      {!isEmpty && (
       <div className="stats-strip wardrobe-counts">
         <div className="stat-card">
           <div className="stat-label">Pieces</div>
@@ -218,6 +224,7 @@ export function WardrobeView({
           <div className="stat-value">{formatMoney(totalValue)}</div>
         </div>
       </div>
+      )}
 
       {(photoProgress || photoResult || (smallStorePhotos.length > 0 && onFetchStorePhotos)) && (
         <div className="card card-pad row-between" style={{ marginBottom: 16, gap: 12, flexWrap: 'wrap' }} role="status">
@@ -281,7 +288,8 @@ export function WardrobeView({
                   );
                   setPhotoResult(result);
                 } catch {
-                  setPhotoResult({ updated: [], missing: [], later: smallStorePhotos });
+                  // The reason is already on screen, and the offer stays so it can be tried again.
+                  setPhotoResult(null);
                 } finally {
                   setPhotoProgress(null);
                 }
@@ -319,7 +327,9 @@ export function WardrobeView({
         </div>
       )}
 
-      {/* Search & Filters */}
+      {/* Search & Filters: nothing to find in an empty closet */}
+      {!isEmpty && (
+      <>
       <div className="controls-row wardrobe-controls">
         <div className="search-box">
           <Search size={16} />
@@ -417,6 +427,9 @@ export function WardrobeView({
         })}
       </div>
 
+      </>
+      )}
+
       {/* Grid or empty */}
       {arrival && items.length === 0 ? null : filtered.length === 0 ? (
         <div className="card empty-state">
@@ -438,6 +451,9 @@ export function WardrobeView({
               </button>
               <button className="btn btn-secondary" onClick={onAddFromLinkClick}>
                 <Link2 size={16} /> Add from Link
+              </button>
+              <button className="btn btn-secondary" onClick={onImportOrderClick}>
+                <FileText size={16} /> Import Order
               </button>
             </div>
           ) : (

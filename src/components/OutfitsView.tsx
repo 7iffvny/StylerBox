@@ -25,7 +25,6 @@ import type {
   WardrobeItem,
 } from '../types';
 import {
-  CATEGORY_LABEL,
   OCCASION_LABEL,
   OCCASIONS,
   SEASON_LABEL,
@@ -34,11 +33,11 @@ import {
 import { generateOutfitSuggestions, keepIdeas, type SuggestedOutfit } from '../lib/outfits';
 import { generateId } from '../lib/db';
 import { outfitSeasons, sortSeasons } from '../lib/seasons';
-import { getColorHexByName } from '../lib/vision';
 import { buildStyleProfile, describeTone, feedbackFromOutfit } from '../lib/styleProfile';
 import { isAIConfigured, styleTipsWithAI } from '../lib/ai';
 import { StyleBoard } from './StyleBoard';
 import { TodayWeather } from './TodayWeather';
+import { PiecePicker } from './PiecePicker';
 import { TodayView } from './TodayView';
 import { OutfitCollage } from './OutfitCollage';
 import { TripsView } from './TripsView';
@@ -927,88 +926,8 @@ export function OutfitsView({
           </form>
 
           <div className="card card-pad stack-sm">
-            <h3 className="section-title">Pick Pieces</h3>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
-                // Without this, a big closet squeezes every row to fit the height below.
-                gridAutoRows: 'max-content',
-                gap: 10,
-                maxHeight: 540,
-                overflowY: 'auto',
-                paddingRight: 4,
-              }}
-            >
-              {items.map((it) => {
-                const selected = builderIds.includes(it.id);
-                return (
-                  <button
-                    key={it.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleBuilderItem(it.id)}
-                    style={{
-                      textAlign: 'left',
-                      borderRadius: 12,
-                      overflow: 'hidden',
-                      border: selected
-                        ? '2px solid var(--accent)'
-                        : '1px solid var(--border)',
-                      background: 'var(--surface)',
-                      position: 'relative',
-                    }}
-                  >
-                    <img
-                      src={it.thumbnailDataUrl || it.imageDataUrl}
-                      alt={it.name}
-                      style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }}
-                    />
-                    {selected && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: 6,
-                          right: 6,
-                          width: 22,
-                          height: 22,
-                          borderRadius: '50%',
-                          background: 'var(--accent)',
-                          color: '#fff',
-                          display: 'grid',
-                          placeItems: 'center',
-                        }}
-                      >
-                        <Check size={13} />
-                      </div>
-                    )}
-                    <div style={{ padding: '6px 7px' }}>
-                      <div
-                        className="text-xs fw-600"
-                        style={{
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {it.name}
-                      </div>
-                      <div className="row text-xs muted" style={{ gap: 4 }}>
-                        <span
-                          className="color-dot"
-                          style={{
-                            width: 9,
-                            height: 9,
-                            background: getColorHexByName(it.colors[0] || ''),
-                          }}
-                        />
-                        {CATEGORY_LABEL[it.category]}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <h3 className="section-title">Pick Pieces{builderIds.length > 0 && ` (${builderIds.length} picked)`}</h3>
+            <PiecePicker items={items} pickedIds={builderIds} onToggle={toggleBuilderItem} maxHeight={540} />
           </div>
         </div>
       )}

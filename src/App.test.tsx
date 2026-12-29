@@ -2,7 +2,10 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { clearAllDiaryEntries, getAllDiaryEntries, getAllItems, getAllOutfits, saveItem, saveOutfit } from './lib/db';
+import { clearAllDiaryEntries, getAllDiaryEntries, getAllItems, getAllOutfits, saveItem, saveOutfit, toLocalDateKey } from './lib/db';
+import { loadStyleRules, saveStyleRules } from './lib/styleRules';
+import { saveTrips } from './lib/trips';
+import type { Trip } from './types';
 import { makeItem } from './test/factories';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -124,5 +127,52 @@ describe('App', () => {
     await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(name);
+  });
+
+  it('finds pieces in Log Outfit by typing, and keeps what was picked in view', async () => {
+    await click('Diary');
+    await click('Log Outfit');
+    const pieces = () => [...host.querySelectorAll('.picker-piece')].map((b) => b.textContent);
+    const type = async (text: string) => {
+      const box = host.querySelector<HTMLInputElement>('.modal-panel .search-input')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, text);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    await type('tee white');
+    expect(pieces()).toEqual(['White tee']);
+    await act(async () => host.querySelector<HTMLElement>('.picker-piece')!.click());
+    await type('jeans');
+    expect(pieces()).toEqual(['Blue jeans']);
+    expect(host.querySelector('[aria-label="Take out White tee"]')).toBeTruthy();
+  });
+
+  it("doesn't log a day that hasn't happened", async () => {
+    await click('Diary');
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Next month"]')!.click());
+    await act(async () => [...host.querySelectorAll<HTMLElement>('.diary-day')].pop()!.click());
+    expect(host.textContent).toContain("hasn't happened yet");
+    expect(button('Log what you wore')).toBeUndefined();
+    await click('Log Outfit');
+    expect(host.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe(toLocalDateKey());
+  });
+
+  it('clears everything it says it clears, and an empty closet opens on how to add a piece', async () => {
+    saveStyleRules('Always wear a hat');
+    saveTrips([{ id: 'trip' } as Trip]);
+    const asked = vi.fn((_question: string) => true);
+    vi.stubGlobal('confirm', asked);
+    await click('Settings');
+    await click('Clear All Data');
+    expect(asked.mock.calls[0][0]).toMatch(/diary, style photos, trips, your rules/);
+    expect([await getAllItems(), await getAllOutfits(), await getAllDiaryEntries()]).toEqual([[], [], []]);
+    expect(loadStyleRules()).toBe('');
+    expect(localStorage.getItem('stylerbox_trips_v1')).toBe('[]');
+
+    await click('Wardrobe');
+    expect(host.textContent).toContain('Your closet is empty');
+    expect(host.querySelector('.wardrobe-counts, .wardrobe-controls, .pills-scroll')).toBeNull();
+    expect(button('Import Order')).toBeTruthy();
   });
 });

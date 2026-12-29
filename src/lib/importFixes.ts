@@ -73,6 +73,10 @@ export function removeImportFix(id: string): void {
   saveImportFixes(loadImportFixes().filter((f) => f.id !== id));
 }
 
+export function clearImportFixes(): void {
+  saveImportFixes([]);
+}
+
 /** Adds fixes from a backup. With replace, the backup's are the only ones kept. */
 export function importImportFixes(incoming: unknown): void {
   const byId = new Map(loadImportFixes().map((f) => [f.id, f]));

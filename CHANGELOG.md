@@ -256,6 +256,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Create and Log Outfit have a search box and a category filter over the pieces to pick from.
+- A past day logged late counts as worn on that day, not today, and a day still to come can't be logged.
+- The camera shows the whole picture it will take, upright on a phone.
+- Clear All Data says everything it clears, and clears trips and rules too.
+- An empty closet opens on how to add a first piece, without counts and filters full of zeros.
 - Check answers right. It said "Yes, already owned" to nearly everything; now a red hoodie isn't a black one,
   and photos are compared as pictures instead of by their average colors. With Gemini it's told about
   every piece, not just the first 40.

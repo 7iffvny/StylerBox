@@ -43,4 +43,18 @@ describe('wears', () => {
     await removeWear('a');
     expect(await removeWear('a')).toBeNull();
   });
+
+  it('counts a day logged late on that day, not today, and keeps a newer wear', async () => {
+    const midday = (day: string) => new Date(`${day}T12:00:00`).toISOString();
+    const now = '2026-12-28T20:00:00.000Z';
+    await addWear({ ...entry('late', '2026-12-05'), createdAt: now }, now);
+    expect((await tee()).lastWornAt).toBe(midday('2026-12-05'));
+
+    await addWear({ ...entry('today', '2026-12-28'), createdAt: now }, now);
+    await addWear({ ...entry('older', '2026-12-01'), createdAt: now }, now);
+    expect(await tee()).toMatchObject({ wearCount: 3, lastWornAt: now });
+
+    await removeWear('today');
+    expect((await tee()).lastWornAt).toBe(midday('2026-12-05'));
+  });
 });

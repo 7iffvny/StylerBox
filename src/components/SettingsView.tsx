@@ -318,9 +318,9 @@ export function SettingsView({
             onClick={async () => {
               if (
                 window.confirm(
-                  cloud.user
-                    ? 'Delete ALL wardrobe items and saved outfits? Cloud sync is on, so they will also be deleted from the cloud and your other devices.'
-                    : 'Delete ALL wardrobe items and saved outfits from this device?'
+                  `Delete everything? This clears ${itemCount === 1 ? 'your 1 piece' : `all ${itemCount} pieces`}, your saved outfits, diary, style photos, trips, your rules and what the app learned about your style${
+                    cloud.user ? ', here, in the cloud and on your other devices' : ' from this device'
+                  }. It can't be undone, so export a backup first if you might want any of it. Your settings stay.`
                 )
               ) {
                 await onClearAll();
