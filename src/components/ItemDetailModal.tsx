@@ -39,6 +39,8 @@ interface ItemDetailModalProps {
   onDelete: (id: string) => void;
   onToggleFavorite: (item: WardrobeItem) => void;
   onLogWear: (item: WardrobeItem) => void;
+  /** Already in today's diary, so another tap won't count again. */
+  wornToday?: boolean;
   onBuildOutfit: (item: WardrobeItem) => void;
   /** Saves the piece with a cleaned or restored photo, keeping the modal open. */
   onUpdateItem: (item: WardrobeItem) => Promise<void>;
@@ -64,6 +66,7 @@ export function ItemDetailModal({
   onDelete,
   onToggleFavorite,
   onLogWear,
+  wornToday,
   onBuildOutfit,
   onUpdateItem,
 }: ItemDetailModalProps) {
@@ -256,7 +259,7 @@ export function ItemDetailModal({
                   className="btn btn-primary btn-sm"
                   onClick={() => onLogWear(item)}
                 >
-                  <CalendarCheck size={15} /> Wore Today
+                  <CalendarCheck size={15} /> {wornToday ? 'Worn Today' : 'Wore Today'}
                 </button>
                 <button
                   className="btn btn-accent btn-sm"

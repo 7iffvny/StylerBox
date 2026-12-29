@@ -22,7 +22,7 @@ interface TodayViewProps {
   /** The weather strip, shared with Ideas. */
   weather: ReactNode;
   onStyleFeedback: (entry: StyleFeedback) => Promise<void>;
-  onLogWear: (entry: DiaryEntry, bumpWearCounts: boolean) => Promise<void>;
+  onLogWear: (entry: DiaryEntry) => Promise<void>;
   pieceDetails: PieceDetailsState;
   onStylistPhotos: (allowed: boolean) => void;
   onSelectItem: (item: WardrobeItem) => void;
@@ -82,7 +82,7 @@ export function TodayView({ context, settings, weatherKnown, place, weather, onS
   const wear = async (p: OutfitPick) => {
     setLogging(true);
     try {
-      await onLogWear({ id: generateId('diary'), date, itemIds: p.itemIds, outfitName: p.title, occasion: plan, ...(passed.length && { passedOver: passed.slice(-8) }), createdAt: new Date().toISOString() }, true);
+      await onLogWear({ id: generateId('diary'), date, itemIds: p.itemIds, outfitName: p.title, occasion: plan, ...(passed.length && { passedOver: passed.slice(-8) }), createdAt: new Date().toISOString() });
     } finally {
       setLogging(false);
     }

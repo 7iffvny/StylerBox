@@ -71,7 +71,7 @@ interface OutfitsViewProps {
   onSaveOutfit: (outfit: Outfit) => void;
   onDeleteOutfit: (id: string) => void;
   onWearOutfit: (outfit: Outfit) => void;
-  onLogWear: (entry: DiaryEntry, bumpWearCounts: boolean) => Promise<void>;
+  onLogWear: (entry: DiaryEntry) => Promise<void>;
   /** How far the stylist is with looking at the closet's photos. */
   pieceDetails: PieceDetailsState;
   /** This person's answer to whether it may. */
@@ -918,6 +918,8 @@ export function OutfitsView({
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+                // Without this, a big closet squeezes every row to fit the height below.
+                gridAutoRows: 'max-content',
                 gap: 10,
                 maxHeight: 540,
                 overflowY: 'auto',

@@ -143,9 +143,13 @@ function storeDetails(row: Row, brand: string) {
  * device, each piece gets its own editable card, and nothing is saved until "Add".
  */
 export function ImportOrderModal({ existingItems, settings, onSave, onClose }: ImportOrderModalProps) {
-  useModalBehavior(onClose);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>('pick');
+  // A stray tap outside or Escape shouldn't throw away an order being read or reviewed.
+  const closeIfEmpty = () => {
+    if (stage === 'pick') onClose();
+  };
+  useModalBehavior(closeIfEmpty);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<{ label: string; fraction: number }>({ label: '', fraction: 0 });
   const [error, setError] = useState<string | null>(null);
@@ -545,7 +549,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={closeIfEmpty}>
       <div className="modal-panel modal-panel-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Import from an order</h2>

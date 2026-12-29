@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { getAllItems, getAllOutfits, saveItem, saveOutfit } from './lib/db';
+import { clearAllDiaryEntries, getAllDiaryEntries, getAllItems, getAllOutfits, saveItem, saveOutfit } from './lib/db';
 import { makeItem } from './test/factories';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -69,5 +69,29 @@ describe('App', () => {
     await settle();
     expect((await getAllItems()).map((i) => i.id)).not.toContain(open);
     expect((await getAllOutfits())[0].itemIds).toEqual(['tee', 'jeans'].filter((id) => id !== open));
+  });
+
+  it('counts one wear for two taps on Wore Today, and Undo brings back a deleted entry', async () => {
+    await clearAllDiaryEntries();
+    const wears = async () => (await getAllItems()).reduce((n, i) => n + i.wearCount, 0);
+    const before = await wears();
+    await act(async () => host.querySelector<HTMLElement>('article')!.click());
+    await settle();
+    await act(async () => {
+      button('Wore Today').click();
+      button('Wore Today').click();
+    });
+    await settle();
+    await click('Worn Today');
+    expect(await wears()).toBe(before + 1);
+    expect(await getAllDiaryEntries()).toHaveLength(1);
+
+    await act(async () => host.querySelector<HTMLElement>('.modal-panel [aria-label="Close"]')!.click());
+    await click('Diary');
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Delete diary entry"]')!.click());
+    await settle();
+    expect([await wears(), (await getAllDiaryEntries()).length]).toEqual([before, 0]);
+    await click('Undo');
+    expect([await wears(), (await getAllDiaryEntries()).length]).toEqual([before + 1, 1]);
   });
 });

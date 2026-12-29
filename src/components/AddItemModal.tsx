@@ -73,7 +73,6 @@ export function AddItemModal({
 }: AddItemModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mobileCameraRef = useRef<HTMLInputElement>(null);
-  useModalBehavior(onClose);
 
   const [showCamera, setShowCamera] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -160,6 +159,18 @@ export function AddItemModal({
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupMessage, setLookupMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // A stray tap outside or Escape shouldn't throw away a piece being added or edited.
+  const filledIn = JSON.stringify([
+    imageDataUrl.length, name, category, subcategory, brand, size, price, colors, primaryHex, pattern,
+    seasons, occasions, notes, purchaseUrl, productCode, colorCode, sku, purchasedAt,
+  ]);
+  const [openedWith] = useState(filledIn);
+  const closeIfUnchanged = () => {
+    const fromStore = Boolean(initialProduct) && !editItem;
+    if (filledIn === openedWith && !fromStore && !processingImg && !cleaning) onClose();
+  };
+  useModalBehavior(closeIfUnchanged);
 
   const aiReady = isAIConfigured(settings);
 
@@ -509,7 +520,7 @@ export function AddItemModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={closeIfUnchanged}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">

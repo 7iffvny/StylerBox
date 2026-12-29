@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePasteListener } from '../hooks/usePasteListener';
 import {
   ArrowLeftRight,
@@ -58,6 +58,19 @@ export function CheckOwnedView({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // On a phone the answer lands below the form, so bring it into view after each check.
+  const verdictRef = useRef<HTMLDivElement>(null);
+  const showAnswer = useRef(false);
+  useEffect(() => {
+    const card = verdictRef.current;
+    if (!result || !card || !showAnswer.current) return;
+    showAnswer.current = false;
+    if (window.matchMedia?.('(min-width: 860px)').matches) return;
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  }, [result]);
+
   const aiReady = isAIConfigured(settings);
 
   // Paste a photo anywhere on the Check tab, even with a text box focused.
@@ -93,6 +106,7 @@ export function CheckOwnedView({
       catHint,
       settings.duplicateThreshold
     );
+    showAnswer.current = true;
     setResult(visual);
 
     if ((forceAI || (aiReady && imgUrl)) && items.length > 0 && aiReady) {
@@ -398,7 +412,7 @@ export function CheckOwnedView({
             </div>
           ) : (
             <>
-              <div className={`verdict-card ${result.verdict}`}>
+              <div ref={verdictRef} className={`verdict-card ${result.verdict}`}>
                 <div className="row-between">
                   <span className="verdict-badge">
                     {verdictMeta && <verdictMeta.Icon size={14} />}

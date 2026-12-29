@@ -28,7 +28,6 @@ import {
   clearAllOutfits,
   clearAllStyleFeedback,
   deleteInspiration as dbDeleteInspiration,
-  deleteDiaryEntry as dbDeleteDiaryEntry,
   deleteItem as dbDeleteItem,
   deleteOutfit as dbDeleteOutfit,
   generateId,
@@ -38,7 +37,6 @@ import {
   getAllOutfits,
   getAllStyleFeedback,
   loadSettings,
-  saveDiaryEntry as dbSaveDiaryEntry,
   saveInspiration as dbSaveInspiration,
   saveStyleFeedback as dbSaveStyleFeedback,
   saveItem as dbSaveItem,
@@ -72,6 +70,7 @@ import { useCloudSync } from './hooks/useCloudSync';
 import { usePieceDetails } from './hooks/usePieceDetails';
 import { ReportBugModal } from './components/ReportBugModal';
 import { closetArrival } from './lib/closetArrival';
+import { addWear, removeWear } from './lib/wears';
 import { requestPersistentStorage } from './lib/dataSafety';
 
 const NO_ITEMS: WardrobeItem[] = [];
@@ -96,13 +95,15 @@ export default function App() {
   const [prefillProduct, setPrefillProduct] = useState<OnlineProductResult | null>(null);
   const [selectedItem, setSelectedItem] = useState<WardrobeItem | null>(null);
   const [outfitAnchorId, setOutfitAnchorId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
 
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
+  /** A short message at the bottom; with `undo`, it stays longer and has an Undo button. */
+  const notify = useCallback((msg: string, undo?: () => void) => {
+    const next = { msg, undo };
+    setToast(next);
     window.setTimeout(() => {
-      setToast((curr) => (curr === msg ? null : curr));
-    }, 2600);
+      setToast((curr) => (curr === next ? null : curr));
+    }, undo ? 8000 : 2600);
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -297,27 +298,39 @@ export default function App() {
     setSelectedItem((curr) => (curr?.id === next.id ? next : curr));
   };
 
+  // One wear is logged at a time, so a double tap can't count twice.
+  const loggingWear = useRef(false);
+  /** Logs a wear, unless `already` finds it in the diary for that day. */
+  const logWear = async (entry: DiaryEntry, saved: string, already?: (e: DiaryEntry) => boolean) => {
+    if (loggingWear.current) return;
+    loggingWear.current = true;
+    try {
+      if (already && (await getAllDiaryEntries()).some((e) => e.date === entry.date && already(e))) {
+        notify("Already in today's diary");
+        return;
+      }
+      await addWear(entry);
+      await refreshAll();
+      notify(saved);
+    } finally {
+      loggingWear.current = false;
+    }
+  };
+
   const handleLogWear = async (item: WardrobeItem) => {
-    const now = new Date().toISOString();
-    const next: WardrobeItem = {
-      ...item,
-      wearCount: item.wearCount + 1,
-      lastWornAt: now,
-      updatedAt: now,
-    };
-    await dbSaveItem(next);
-    // Also record in today's Outfit Diary
-    const todayEntry: DiaryEntry = {
-      id: generateId('diary'),
-      date: toLocalDateKey(),
-      itemIds: [item.id],
-      occasion: item.occasions[0] || 'casual',
-      createdAt: now,
-    };
-    await dbSaveDiaryEntry(todayEntry);
-    await refreshAll();
-    setSelectedItem((curr) => (curr?.id === next.id ? next : curr));
-    notify(`Logged "${item.name}" in today's diary`);
+    await logWear(
+      {
+        id: generateId('diary'),
+        date: toLocalDateKey(),
+        itemIds: [item.id],
+        occasion: item.occasions[0] || 'casual',
+        createdAt: new Date().toISOString(),
+      },
+      `Logged "${item.name}" in today's diary`,
+      (e) => e.itemIds.includes(item.id)
+    );
+    const next = (await getAllItems()).find((x) => x.id === item.id);
+    if (next) setSelectedItem((curr) => (curr?.id === next.id ? next : curr));
   };
 
   const handleSaveOutfit = async (outfit: Outfit) => {
@@ -332,71 +345,32 @@ export default function App() {
     notify('Outfit deleted');
   };
 
-  const handleWearOutfit = async (outfit: Outfit) => {
-    const now = new Date().toISOString();
-    const updatedOutfit: Outfit = {
-      ...outfit,
-      wearCount: outfit.wearCount + 1,
-      lastWornAt: now,
-    };
-    await dbSaveOutfit(updatedOutfit);
-    for (const id of outfit.itemIds) {
-      const it = items.find((x) => x.id === id);
-      if (it) {
-        await dbSaveItem({
-          ...it,
-          wearCount: it.wearCount + 1,
-          lastWornAt: now,
-          updatedAt: now,
-        });
-      }
-    }
-    await dbSaveDiaryEntry({
-      id: generateId('diary'),
-      date: toLocalDateKey(),
-      itemIds: [...outfit.itemIds],
-      outfitId: outfit.id,
-      outfitName: outfit.name,
-      occasion: outfit.occasion,
-      createdAt: now,
-    });
-    await refreshAll();
-    notify(`Logged "${outfit.name}" in today's diary`);
-  };
+  const handleWearOutfit = (outfit: Outfit) =>
+    logWear(
+      {
+        id: generateId('diary'),
+        date: toLocalDateKey(),
+        itemIds: [...outfit.itemIds],
+        outfitId: outfit.id,
+        outfitName: outfit.name,
+        occasion: outfit.occasion,
+        createdAt: new Date().toISOString(),
+      },
+      `Logged "${outfit.name}" in today's diary`,
+      (e) => e.outfitId === outfit.id
+    );
 
-  const handleLogDiaryEntry = async (
-    entry: DiaryEntry,
-    bumpWearCounts: boolean
-  ) => {
-    await dbSaveDiaryEntry(entry);
-    if (bumpWearCounts) {
-      const now = new Date().toISOString();
-      if (entry.outfitId) {
-        const o = outfits.find((x) => x.id === entry.outfitId);
-        if (o) {
-          await dbSaveOutfit({ ...o, wearCount: o.wearCount + 1, lastWornAt: now });
-        }
-      }
-      for (const id of entry.itemIds) {
-        const it = items.find((x) => x.id === id);
-        if (it) {
-          await dbSaveItem({
-            ...it,
-            wearCount: it.wearCount + 1,
-            lastWornAt: now,
-            updatedAt: now,
-          });
-        }
-      }
-    }
-    await refreshAll();
-    notify('Saved to Outfit Diary');
-  };
+  const handleLogDiaryEntry = (entry: DiaryEntry) => logWear(entry, 'Saved to Outfit Diary');
 
   const handleDeleteDiaryEntry = async (id: string) => {
-    await dbDeleteDiaryEntry(id);
+    const putBack = await removeWear(id);
     await refreshAll();
-    notify('Diary entry removed');
+    if (!putBack) return;
+    notify('Diary entry removed', async () => {
+      await putBack();
+      await refreshAll();
+      notify('Diary entry is back');
+    });
   };
 
   const handleSaveInspiration = async (photo: InspirationPhoto) => {
@@ -664,6 +638,7 @@ export default function App() {
           onDelete={handleDeleteItem}
           onToggleFavorite={handleToggleFavorite}
           onLogWear={handleLogWear}
+          wornToday={diaryEntries.some((e) => e.date === toLocalDateKey() && e.itemIds.includes(selectedItem.id))}
           onBuildOutfit={openStylePiece}
           onUpdateItem={handleUpdateItem}
         />
@@ -672,7 +647,19 @@ export default function App() {
       {toast && (
         <div className="toast" role="status">
           <Check size={15} />
-          {toast}
+          {toast.msg}
+          {toast.undo && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                setToast(null);
+                toast.undo?.();
+              }}
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </div>

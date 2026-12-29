@@ -1,0 +1,46 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { clearAllDiaryEntries, clearAllItems, clearAllOutfits, getAllDiaryEntries, getAllItems, getAllOutfits, saveItem, saveOutfit } from './db';
+import { addWear, removeWear } from './wears';
+import { makeItem } from '../test/factories';
+
+const entry = (id: string, day: string, outfitId?: string) => ({
+  id, date: day, itemIds: ['tee'], outfitId, createdAt: `${day}T12:00:00.000Z`,
+});
+const tee = async () => (await getAllItems()).find((i) => i.id === 'tee')!;
+
+beforeEach(async () => {
+  await Promise.all([clearAllItems(), clearAllOutfits(), clearAllDiaryEntries()]);
+  await saveItem(makeItem({ id: 'tee', wearCount: 0, lastWornAt: undefined }));
+  await saveItem(makeItem({ id: 'other', wearCount: 4 }));
+  await saveOutfit({ id: 'look', name: 'Look', itemIds: ['tee'], occasion: 'casual', seasons: [], wearCount: 0, createdAt: '2026-01-01T00:00:00.000Z' });
+});
+
+describe('wears', () => {
+  it('takes the wear back when its diary entry is deleted, and undo restores both', async () => {
+    await addWear(entry('a', '2026-12-01'), '2026-12-01T12:00:00.000Z');
+    await addWear(entry('b', '2026-12-05', 'look'), '2026-12-05T12:00:00.000Z');
+    expect(await tee()).toMatchObject({ wearCount: 2, lastWornAt: '2026-12-05T12:00:00.000Z' });
+
+    const undo = await removeWear('b');
+    expect(await tee()).toMatchObject({ wearCount: 1, lastWornAt: '2026-12-01T12:00:00.000Z' });
+    expect((await getAllOutfits())[0]).toMatchObject({ wearCount: 0, lastWornAt: undefined });
+    expect((await getAllDiaryEntries()).map((e) => e.id)).toEqual(['a']);
+    expect((await getAllItems()).find((i) => i.id === 'other')!.wearCount).toBe(4);
+
+    await undo!();
+    expect(await tee()).toMatchObject({ wearCount: 2, lastWornAt: '2026-12-05T12:00:00.000Z' });
+    expect((await getAllOutfits())[0]).toMatchObject({ wearCount: 1, lastWornAt: '2026-12-05T12:00:00.000Z' });
+    expect((await getAllDiaryEntries()).map((e) => e.id)).toEqual(['b', 'a']);
+  });
+
+  it('never goes below zero, and does nothing for an entry already gone', async () => {
+    await addWear(entry('a', '2026-12-01'));
+    await saveItem({ ...(await tee()), wearCount: 0 });
+    const undo = await removeWear('a');
+    expect((await tee()).wearCount).toBe(0);
+    await undo!();
+    expect((await tee()).wearCount).toBe(0);
+    await removeWear('a');
+    expect(await removeWear('a')).toBeNull();
+  });
+});

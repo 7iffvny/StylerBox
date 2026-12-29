@@ -17,7 +17,7 @@ interface DiaryViewProps {
   items: WardrobeItem[];
   outfits: Outfit[];
   entries: DiaryEntry[];
-  onLogEntry: (entry: DiaryEntry, bumpWearCounts: boolean) => Promise<void>;
+  onLogEntry: (entry: DiaryEntry) => Promise<void>;
   onDeleteEntry: (id: string) => Promise<void>;
   onSelectItem: (item: WardrobeItem) => void;
 }
@@ -48,12 +48,16 @@ function LogWearModal({
   onSave: (entry: DiaryEntry) => void;
   onClose: () => void;
 }) {
-  useModalBehavior(onClose);
   const [date, setDate] = useState(initialDate);
   const [selectedOutfitId, setSelectedOutfitId] = useState('');
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [occasion, setOccasion] = useState<Occasion>('casual');
   const [notes, setNotes] = useState('');
+  // A stray tap outside or Escape shouldn't throw away what's been picked.
+  const closeIfEmpty = () => {
+    if (selectedItemIds.length === 0 && !notes.trim()) onClose();
+  };
+  useModalBehavior(closeIfEmpty);
 
   const pickOutfit = (outfitId: string) => {
     setSelectedOutfitId(outfitId);
@@ -88,7 +92,7 @@ function LogWearModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={closeIfEmpty}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Log Outfit</h2>
@@ -157,6 +161,7 @@ function LogWearModal({
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
+                  gridAutoRows: 'max-content',
                   gap: 8,
                   maxHeight: 280,
                   overflowY: 'auto',
@@ -621,7 +626,7 @@ export function DiaryView({
           items={items}
           outfits={outfits}
           onSave={async (entry) => {
-            await onLogEntry(entry, true);
+            await onLogEntry(entry);
             setSelectedDate(entry.date);
             setShowLogModal(false);
           }}

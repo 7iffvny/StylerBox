@@ -248,6 +248,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Create on a phone: the pieces to pick from are full size again. A big closet squeezed them into thin strips.
+- A tap outside, or Escape, no longer closes Add Piece, an order being reviewed or Log Outfit once there's
+  something in it. The X still does. Typing the first letter in a pop-up can't knock the cursor out either.
+- Check on a phone fits the screen, and scrolls to the answer after each check.
+- Tapping Wore Today twice counts one wear. Deleting a diary entry takes its wears back, and has an Undo.
 - "In your closet" on My Style finds the right pieces far more often: it compares real colors, not just
   shape, so light blue jeans no longer match beige cargos and an olive shirt in a dim photo is still olive.
   Closet photos are cut out the same way as outfit photos. Everything is read once more on the device.

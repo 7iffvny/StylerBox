@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 // Shared modal polish hook (inspired by TV Box's useBodyScrollLock + useEscapeAndFocusReturn):
 // - Locks background page scrolling while a modal is open
@@ -8,6 +8,13 @@ let openModalCount = 0;
 let previousOverflow = '';
 
 export function useModalBehavior(onClose: () => void) {
+  // Kept in a ref so a new onClose doesn't re-run the effect, which would pull focus out of the
+  // box being typed in.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+
   useEffect(() => {
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -21,7 +28,7 @@ export function useModalBehavior(onClose: () => void) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        close.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -34,5 +41,5 @@ export function useModalBehavior(onClose: () => void) {
       }
       previouslyFocused?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 }
