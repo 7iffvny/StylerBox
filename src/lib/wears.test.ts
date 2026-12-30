@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAllDiaryEntries, clearAllItems, clearAllOutfits, getAllDiaryEntries, getAllItems, getAllOutfits, saveItem, saveOutfit } from './db';
 import { addWear, removeWear } from './wears';
 import { makeItem } from '../test/factories';
@@ -56,5 +56,14 @@ describe('wears', () => {
 
     await removeWear('today');
     expect((await tee()).lastWornAt).toBe(midday('2026-12-05'));
+  });
+
+  it('logs a wear without reading the whole closet, and hands back the pieces it changed', async () => {
+    const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    const saved = await addWear({ ...entry('a', '2026-12-01'), itemIds: ['tee', 'gone'] }, '2026-12-01T12:00:00.000Z');
+    expect(getAll).not.toHaveBeenCalled();
+    getAll.mockRestore();
+    expect(saved).toEqual([await tee()]);
+    expect(saved[0].wearCount).toBe(1);
   });
 });

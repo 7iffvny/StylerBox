@@ -77,6 +77,7 @@ import { saveTrips } from './lib/trips';
 import { removeStyleRules } from './lib/styleRules';
 import { clearImportFixes } from './lib/importFixes';
 import { clearLooks } from './lib/lookCache';
+import { clearTiles, prepareTiles } from './lib/tiles';
 import { clearTodayPick } from './hooks/useTodayPick';
 import { addWear, removeWear } from './lib/wears';
 import { requestPersistentStorage } from './lib/dataSafety';
@@ -205,6 +206,14 @@ export default function App() {
   const smallPhotosFound = useRef(false);
   const syncing = cloud.status === 'syncing';
   const arrival = closetArrival(cloud, items.length);
+
+  // Get the small photos for Log Outfit and the Diary ready before they're opened.
+  useEffect(() => {
+    if (loading || syncing) return;
+    const timer = window.setTimeout(() => prepareTiles(items), 1500);
+    return () => window.clearTimeout(timer);
+  }, [loading, syncing, items]);
+
   useEffect(() => {
     // Not while pieces are still coming down: it would check half a closet.
     if (loading || syncing || photoCheckRunning.current || items.length === 0) return;
@@ -354,8 +363,12 @@ export default function App() {
           notify("Already in today's diary");
           return;
         }
-        await addWear(entry);
-        await refreshAll();
+        const worn = new Map((await addWear(entry)).map((i) => [i.id, i]));
+        // Only what changed: reading the whole closet's photos again takes a phone a while.
+        const [nowOutfits, nowDiary] = await Promise.all([getAllOutfits(), getAllDiaryEntries()]);
+        setItems((prev) => prev.map((i) => worn.get(i.id) ?? i));
+        setOutfits(nowOutfits);
+        setDiaryEntries(nowDiary);
         notify(saved);
       });
     } finally {
@@ -468,6 +481,7 @@ export default function App() {
       clearAllStyleFeedback(),
       // What photo matching read is only a cache; a problem there doesn't stop the rest.
       clearLooks().catch(() => undefined),
+      clearTiles().catch(() => undefined),
     ]);
     saveTrips([]);
     removeStyleRules();

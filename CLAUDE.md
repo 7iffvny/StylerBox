@@ -59,6 +59,7 @@ so a new model needs a new file name.
 | `tasteModel.ts` / `trainer.ts` | The taste model learned from saves, skips, hearts, worn days and the outfits passed over before one was worn (`passedOver` on the diary entry), and which outfit the Trainer asks about next |
 | `lookAlike.ts` / `lookMatch.ts` / `lookCache.ts` / `onnxModels.ts` | Photo matching with on-device models, what it's used for, and its own database (`stylerbox_looks`, left out of backups and sync) |
 | `photoPanels.ts` | Takes a busy outfit photo apart before matching: a collage or screenshot is cut along its straight seams, separate garments are told apart, and an open shirt is split from the tee under it (`layer: 'over'` / `'under'`). When what's read changes, bump `PIECES_VERSION` (outfit photos) or `ITEMS_VERSION` (closet pieces) in `lookCache.ts`. |
+| `tiles.ts` | Small square copies of piece photos (`PieceTile.tsx`) for screens that show many at once: Log Outfit, Create's picker and the Diary. Full thumbnails there froze iPhones for seconds. Kept in their own database (`stylerbox_tiles`, left out of backups and sync). `PiecePicker` hides pieces that don't fit the search instead of taking them out, for the same reason. |
 | `seasons.ts` / `catalogSearch.ts` / `money.ts` | Season guesses, brand list and text helpers, dollar amounts |
 | `closetArrival.ts` / `staleBuild.ts` | "Getting your closet" on a new device; reloading a tab left open across a deploy |
 | `offlineFiles.ts` | Hands the first visit's files to `sw.js`, so the app opens offline after one visit |

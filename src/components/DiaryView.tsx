@@ -12,6 +12,7 @@ import type { DiaryEntry, Occasion, Outfit, WardrobeItem } from '../types';
 import { OCCASION_LABEL, OCCASIONS } from '../lib/constants';
 import { generateId, toLocalDateKey } from '../lib/db';
 import { PiecePicker } from './PiecePicker';
+import { PieceTile } from './PieceTile';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 
 interface DiaryViewProps {
@@ -375,10 +376,10 @@ export function DiaryView({
                 return <div key={cell.key} />;
               }
               const dayEntries = entriesByDate.get(cell.dateKey) || [];
-              const firstThumb = dayEntries
+              const firstPiece = dayEntries
                 .flatMap((e) => e.itemIds)
-                .map((id) => itemById.get(id)?.thumbnailDataUrl || itemById.get(id)?.imageDataUrl)
-                .find(Boolean);
+                .map((id) => itemById.get(id))
+                .find((it) => it?.thumbnailDataUrl || it?.imageDataUrl);
               const isToday = cell.dateKey === todayKey;
               const isSelected = cell.dateKey === selectedDate;
               return (
@@ -387,20 +388,14 @@ export function DiaryView({
                   type="button"
                   className={`diary-day ${isSelected ? 'selected' : ''} ${
                     isToday ? 'today' : ''
-                  } ${firstThumb ? 'has-photo' : ''}`}
+                  } ${firstPiece ? 'has-photo' : ''}`}
                   aria-pressed={isSelected}
                   aria-label={`${formatNiceDate(cell.dateKey)}${dayEntries.length > 0 ? ', outfit logged' : ''}`}
                   onClick={() => setSelectedDate(cell.dateKey!)}
                 >
-                  {firstThumb && (
-                    <img
-                      src={firstThumb}
-                      alt=""
-                      className="diary-day-thumb"
-                    />
-                  )}
+                  {firstPiece && <PieceTile item={firstPiece} className="diary-day-thumb" />}
                   <span className="diary-day-num">{cell.day}</span>
-                  {dayEntries.length > 0 && !firstThumb && <span className="diary-dot" />}
+                  {dayEntries.length > 0 && !firstPiece && <span className="diary-dot" />}
                 </button>
               );
             })}
@@ -502,8 +497,8 @@ export function DiaryView({
                           }}
                           title={it.name}
                         >
-                          <img
-                            src={it.thumbnailDataUrl || it.imageDataUrl}
+                          <PieceTile
+                            item={it}
                             alt={it.name}
                             style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }}
                           />
@@ -540,9 +535,9 @@ export function DiaryView({
                 >
                   <div className="row" style={{ gap: 4, flexShrink: 0 }}>
                     {eItems.slice(0, 3).map((it) => (
-                      <img
+                      <PieceTile
                         key={it.id}
-                        src={it.thumbnailDataUrl || it.imageDataUrl}
+                        item={it}
                         alt={it.name}
                         style={{
                           width: 44,

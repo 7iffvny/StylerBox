@@ -168,6 +168,29 @@ export async function changeItem(next: WardrobeItem, was: WardrobeItem, photoWin
   return saved;
 }
 
+/**
+ * Changes a few pieces in one go, reading only those: the whole closet with its photos is tens of
+ * megabytes. Returns them as saved; one that's gone is left out.
+ */
+export async function changeItems(ids: string[], change: (now: WardrobeItem) => WardrobeItem): Promise<WardrobeItem[]> {
+  const saved: WardrobeItem[] = [];
+  const wanted = [...new Set(ids)];
+  if (!wanted.length) return saved;
+  await txPromise(STORE_ITEMS, 'readwrite', (store) =>
+    wanted.map((id) => {
+      const req = store.get(id) as IDBRequest<WardrobeItem | undefined>;
+      req.onsuccess = () => {
+        if (!req.result) return;
+        const next = change(req.result);
+        saved.push(next);
+        store.put(next);
+      };
+      return req;
+    })[0]
+  );
+  return saved;
+}
+
 export async function deleteItem(id: string): Promise<void> {
   await txPromise(STORE_ITEMS, 'readwrite', (s) => s.delete(id));
 }

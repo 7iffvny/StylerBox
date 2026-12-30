@@ -132,7 +132,7 @@ describe('App', () => {
   it('finds pieces in Log Outfit by typing, and keeps what was picked in view', async () => {
     await click('Diary');
     await click('Log Outfit');
-    const pieces = () => [...host.querySelectorAll('.picker-piece')].map((b) => b.textContent);
+    const pieces = () => [...host.querySelectorAll('.picker-piece:not([hidden])')].map((b) => b.textContent);
     const type = async (text: string) => {
       const box = host.querySelector<HTMLInputElement>('.modal-panel .search-input')!;
       await act(async () => {
@@ -142,7 +142,7 @@ describe('App', () => {
     };
     await type('tee white');
     expect(pieces()).toEqual(['White tee']);
-    await act(async () => host.querySelector<HTMLElement>('.picker-piece')!.click());
+    await act(async () => host.querySelector<HTMLElement>('.picker-piece:not([hidden])')!.click());
     await type('jeans');
     expect(pieces()).toEqual(['Blue jeans']);
     expect(host.querySelector('[aria-label="Take out White tee"]')).toBeTruthy();

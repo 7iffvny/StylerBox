@@ -1,5 +1,6 @@
-import type { DiaryEntry } from '../types';
+import type { DiaryEntry, WardrobeItem } from '../types';
 import {
+  changeItems,
   deleteDiaryEntry,
   getAllDiaryEntries,
   getAllItems,
@@ -20,18 +21,19 @@ function wornAt(entry: DiaryEntry, logged = entry.createdAt): string {
 /** The later of two times. A day logged late never makes a piece's last wear older. */
 const later = (a: string | undefined, b: string) => (a && a > b ? a : b);
 
-/** Saves a diary entry and counts one wear for each piece in it, and for its saved outfit. */
-export async function addWear(entry: DiaryEntry, now = new Date().toISOString()): Promise<void> {
+/** Saves a diary entry and counts one wear for each piece in it, and for its saved outfit. Returns the pieces as saved. */
+export async function addWear(entry: DiaryEntry, now = new Date().toISOString()): Promise<WardrobeItem[]> {
   await saveDiaryEntry(entry);
   const worn = wornAt(entry, now);
-  const [items, outfits] = await Promise.all([getAllItems(), getAllOutfits()]);
-  for (const it of items) {
-    if (entry.itemIds.includes(it.id)) {
-      await saveItem({ ...it, wearCount: it.wearCount + 1, lastWornAt: later(it.lastWornAt, worn), updatedAt: now });
-    }
-  }
-  const outfit = outfits.find((o) => o.id === entry.outfitId);
+  const items = await changeItems(entry.itemIds, (it) => ({
+    ...it,
+    wearCount: it.wearCount + 1,
+    lastWornAt: later(it.lastWornAt, worn),
+    updatedAt: now,
+  }));
+  const outfit = entry.outfitId && (await getAllOutfits()).find((o) => o.id === entry.outfitId);
   if (outfit) await saveOutfit({ ...outfit, wearCount: outfit.wearCount + 1, lastWornAt: later(outfit.lastWornAt, worn) });
+  return items;
 }
 
 /**

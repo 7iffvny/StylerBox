@@ -558,6 +558,7 @@ img {
   overflow-y: auto;
   padding-right: 4px;
 }
+.picker-grid[hidden], .picker-piece[hidden] { display: none; }
 .picker-piece {
   position: relative;
   text-align: left;
@@ -567,7 +568,7 @@ img {
   background: var(--surface);
 }
 .picker-piece.picked { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.picker-piece img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; }
+.picker-piece img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: var(--surface-muted); }
 .picker-check {
   position: absolute;
   top: 6px;
@@ -771,7 +772,6 @@ img {
   inset: 0;
   z-index: 100;
   background: rgba(28, 25, 23, 0.45);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -781,6 +781,8 @@ img {
 
 @media (min-width: 680px) {
   .modal-backdrop {
+    /* Not on phones: there it's blurred again for every letter typed, behind a panel that covers it. */
+    backdrop-filter: blur(4px);
     align-items: center;
     padding: 20px;
   }
@@ -878,6 +880,17 @@ img {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+/* An iPhone gives a date box its own width, wider than the screen, unless its own look is off. */
+.input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+}
+.input[type='date']::-webkit-date-and-time-value { text-align: left; }
+
 .input:focus, .select:focus, .textarea:focus {
   border-color: var(--ink);
   box-shadow: 0 0 0 3px rgba(28, 25, 23, 0.06);
@@ -890,7 +903,7 @@ img {
 
 .form-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -901,7 +914,7 @@ img {
 
 @media (min-width: 560px) {
   .form-grid-2 {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

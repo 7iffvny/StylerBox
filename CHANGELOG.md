@@ -256,6 +256,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Log Outfit no longer freezes on phones with a big closet: opening it, typing in its search, picking a piece and
+  saving are all quicker. It and the Diary now show small copies of the photos, made once and kept on the device,
+  and saving reads only the pieces worn. The Date box also stays inside the screen on iPhones.
 - Check goes by brand, type, color and fit: "black boxy Uniqlo tee" finds that tee, and another brand's is a no
   that names the closest piece. Short names work too (A&F, AE). Gemini is asked to compare in the same order.
 - Create and Log Outfit have a search box and a category filter over the pieces to pick from.
