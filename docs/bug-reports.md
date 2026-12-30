@@ -41,3 +41,10 @@ Supabase keeps its own copy, so do this again whenever that file changes.
 - **Limit:** 10 reports a day for each account.
 - **The email:** GitHub doesn't tell you about issues made with your own token, so
   `.github/workflows/bug-report-notice.yml` adds a comment that does.
+
+## Speed log
+
+**Settings → Speed Log** times how long each tap and letter takes on that device. It's off until
+turned on, stays on the device, and **Send speed log** files it here as an issue titled "Speed log".
+It holds timings, the number of pieces and device details, never typed text, photos or piece names.
+It starts over after each app update. The function needs no change for it.

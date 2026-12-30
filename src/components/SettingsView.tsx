@@ -16,6 +16,7 @@ import type { CloudSync } from '../hooks/useCloudSync';
 import { DataSafetyCard } from './DataSafetyCard';
 import { CloudSyncCard } from './CloudSyncCard';
 import { MembersCard } from './MembersCard';
+import { SpeedLogCard } from './SpeedLogCard';
 import { StorageCard } from './StorageCard';
 import { GEMINI_FREE_MODELS } from '../lib/constants';
 
@@ -349,6 +350,7 @@ export function SettingsView({
       <CloudSyncCard cloud={cloud} onNotify={onNotify} />
       <MembersCard cloud={cloud} />
       <StorageCard cloud={cloud} itemCount={itemCount} />
+      <SpeedLogCard itemCount={itemCount} onNotify={onNotify} />
 
       <p className="muted" style={{ textAlign: 'center', fontSize: 12 }}>
         StylerBox v{__APP_VERSION__}

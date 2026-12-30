@@ -81,6 +81,7 @@ import { clearTiles, prepareTiles } from './lib/tiles';
 import { clearTodayPick } from './hooks/useTodayPick';
 import { addWear, editWear, removeWear } from './lib/wears';
 import { requestPersistentStorage } from './lib/dataSafety';
+import { timed } from './lib/speedLog';
 
 const NO_ITEMS: WardrobeItem[] = [];
 
@@ -133,7 +134,7 @@ export default function App() {
   const attempt = useCallback(
     async (change: () => Promise<unknown>): Promise<boolean> => {
       try {
-        await change();
+        await timed('save a change', change);
         return true;
       } catch (err) {
         console.error(err);
@@ -167,11 +168,9 @@ export default function App() {
     let active = true;
     async function boot() {
       try {
-        const [loadedItems, loadedOutfits, loadedDiary] = await Promise.all([
-          getAllItems(),
-          getAllOutfits(),
-          getAllDiaryEntries(),
-        ]);
+        const [loadedItems, loadedOutfits, loadedDiary] = await timed('read the closet', () =>
+          Promise.all([getAllItems(), getAllOutfits(), getAllDiaryEntries()])
+        );
         if (active) {
           setItems(loadedItems);
           setOutfits(loadedOutfits);

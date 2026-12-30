@@ -2339,6 +2339,16 @@ img {
 .more-details > summary span { margin-left: 8px; font-weight: 400; }
 .more-details[open] { padding-bottom: 14px; }
 
+.speed-log-text {
+  max-height: 260px;
+  margin: 0;
+  overflow-y: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .idea-anchor { max-width: 240px; }
 .idea-shuffle { height: 42px; margin-left: auto; }
 
