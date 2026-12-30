@@ -7,6 +7,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Diary entries can be edited: the pencil beside an entry changes its day, occasion, pieces and notes, and the
+  wear counts follow.
+- The Evening occasion is now called Date, everywhere it's used.
 - Each account's photos in the cloud stop at 100 MB (the owner has no limit), so one person can't fill the
   shared free space. Everything else keeps syncing, and Settings says what didn't fit. Existing cloud
   projects need `supabase/schema.sql` run again.

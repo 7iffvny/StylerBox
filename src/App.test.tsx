@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { clearAllDiaryEntries, getAllDiaryEntries, getAllItems, getAllOutfits, saveItem, saveOutfit, toLocalDateKey } from './lib/db';
+import { clearAllDiaryEntries, getAllDiaryEntries, getAllItems, getAllOutfits, saveDiaryEntry, saveItem, saveOutfit, toLocalDateKey } from './lib/db';
 import { loadStyleRules, saveStyleRules } from './lib/styleRules';
 import { saveTrips } from './lib/trips';
 import type { Trip } from './types';
@@ -146,6 +146,36 @@ describe('App', () => {
     await type('jeans');
     expect(pieces()).toEqual(['Blue jeans']);
     expect(host.querySelector('[aria-label="Take out White tee"]')).toBeTruthy();
+  });
+
+  it('edits a diary entry, and keeps its outfit name and deleted pieces when only the occasion changes', async () => {
+    await clearAllDiaryEntries();
+    const logged = { id: 'd', date: toLocalDateKey(), itemIds: ['tee', 'gone'], outfitName: 'Easy white', occasion: 'casual' as const, createdAt: new Date().toISOString() };
+    await saveDiaryEntry(logged);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(createElement(App)));
+    await settle();
+    await click('Diary');
+    const edit = () => act(async () => host.querySelector<HTMLElement>('[aria-label="Edit diary entry"]')!.click());
+    await edit();
+    const occasion = host.querySelector<HTMLSelectElement>('.modal-panel select')!;
+    expect([...occasion.options].map((o) => o.text)).toContain('Date');
+    await act(async () => {
+      occasion.value = 'evening';
+      occasion.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click('Save Changes');
+    expect(await getAllDiaryEntries()).toMatchObject([{ ...logged, occasion: 'evening' }]);
+    expect(host.querySelector('.modal-panel')).toBeNull();
+
+    await edit();
+    await act(async () => [...host.querySelectorAll<HTMLElement>('.picker-piece')].find((p) => p.textContent === 'Blue jeans')!.click());
+    await click('Save Changes');
+    const [entry] = await getAllDiaryEntries();
+    expect(entry.itemIds).toEqual(['tee', 'jeans', 'gone']);
+    expect(entry.outfitName).toBeUndefined();
+    expect((await getAllItems()).map((i) => [i.id, i.wearCount]).sort()).toEqual([['jeans', 1], ['tee', 0]]);
   });
 
   it("doesn't log a day that hasn't happened", async () => {

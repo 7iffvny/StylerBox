@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAllDiaryEntries, clearAllItems, clearAllOutfits, getAllDiaryEntries, getAllItems, getAllOutfits, saveItem, saveOutfit } from './db';
-import { addWear, removeWear } from './wears';
+import { addWear, editWear, removeWear } from './wears';
 import { makeItem } from '../test/factories';
 
 const entry = (id: string, day: string, outfitId?: string) => ({
@@ -65,5 +65,31 @@ describe('wears', () => {
     getAll.mockRestore();
     expect(saved).toEqual([await tee()]);
     expect(saved[0].wearCount).toBe(1);
+  });
+
+  it('moves the wears along when an entry is edited', async () => {
+    const item = async (id: string) => (await getAllItems()).find((i) => i.id === id)!;
+    const midday = (day: string) => new Date(`${day}T12:00:00`).toISOString();
+    await addWear(entry('first', '2026-12-01'), '2026-12-01T12:00:00.000Z');
+    const logged = entry('a', '2026-12-05', 'look');
+    await addWear(logged, logged.createdAt);
+
+    // Only the notes: nothing is counted again.
+    expect(await editWear({ ...logged, notes: 'Rainy' })).toEqual([]);
+    expect(await tee()).toMatchObject({ wearCount: 2, lastWornAt: logged.createdAt });
+
+    // Another day: the same count, last worn on the new day.
+    await editWear({ ...logged, date: '2026-12-03' });
+    expect(await tee()).toMatchObject({ wearCount: 2, lastWornAt: midday('2026-12-03') });
+    expect((await getAllOutfits())[0]).toMatchObject({ wearCount: 1, lastWornAt: midday('2026-12-03') });
+
+    // Another piece instead, and no longer the saved outfit.
+    await editWear({ ...logged, date: '2026-12-03', itemIds: ['other'], outfitId: undefined });
+    expect(await tee()).toMatchObject({ wearCount: 1, lastWornAt: '2026-12-01T12:00:00.000Z' });
+    expect(await item('other')).toMatchObject({ wearCount: 5, lastWornAt: midday('2026-12-03') });
+    expect((await getAllOutfits())[0]).toMatchObject({ wearCount: 0, lastWornAt: undefined });
+    expect((await getAllDiaryEntries()).map((e) => [e.id, e.date])).toEqual([['a', '2026-12-03'], ['first', '2026-12-01']]);
+
+    await expect(editWear(entry('missing', '2026-12-01'))).rejects.toThrow('deleted');
   });
 });

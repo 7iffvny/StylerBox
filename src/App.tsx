@@ -79,7 +79,7 @@ import { clearImportFixes } from './lib/importFixes';
 import { clearLooks } from './lib/lookCache';
 import { clearTiles, prepareTiles } from './lib/tiles';
 import { clearTodayPick } from './hooks/useTodayPick';
-import { addWear, removeWear } from './lib/wears';
+import { addWear, editWear, removeWear } from './lib/wears';
 import { requestPersistentStorage } from './lib/dataSafety';
 
 const NO_ITEMS: WardrobeItem[] = [];
@@ -354,7 +354,12 @@ export default function App() {
   // One wear is logged at a time, so a double tap can't count twice.
   const loggingWear = useRef(false);
   /** Logs a wear, unless `already` finds it in the diary for that day. */
-  const logWear = async (entry: DiaryEntry, saved: string, already?: (e: DiaryEntry) => boolean): Promise<boolean> => {
+  const logWear = async (
+    entry: DiaryEntry,
+    saved: string,
+    already?: (e: DiaryEntry) => boolean,
+    save: (entry: DiaryEntry) => Promise<WardrobeItem[]> = addWear
+  ): Promise<boolean> => {
     if (loggingWear.current) return false;
     loggingWear.current = true;
     try {
@@ -363,7 +368,7 @@ export default function App() {
           notify("Already in today's diary");
           return;
         }
-        const worn = new Map((await addWear(entry)).map((i) => [i.id, i]));
+        const worn = new Map((await save(entry)).map((i) => [i.id, i]));
         // Only what changed: reading the whole closet's photos again takes a phone a while.
         const [nowOutfits, nowDiary] = await Promise.all([getAllOutfits(), getAllDiaryEntries()]);
         setItems((prev) => prev.map((i) => worn.get(i.id) ?? i));
@@ -421,6 +426,8 @@ export default function App() {
     );
 
   const handleLogDiaryEntry = (entry: DiaryEntry) => logWear(entry, 'Saved to Outfit Diary');
+
+  const handleEditDiaryEntry = (entry: DiaryEntry) => logWear(entry, 'Diary entry updated', undefined, editWear);
 
   const handleDeleteDiaryEntry = async (id: string) => {
     const putBack = await removeWear(id);
@@ -633,6 +640,7 @@ export default function App() {
             outfits={outfits}
             entries={diaryEntries}
             onLogEntry={handleLogDiaryEntry}
+            onEditEntry={handleEditDiaryEntry}
             onDeleteEntry={async (id) => void (await attempt(() => handleDeleteDiaryEntry(id)))}
             onSelectItem={setSelectedItem}
           />

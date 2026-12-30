@@ -66,7 +66,7 @@ function wordsOf(item: WardrobeItem): Set<string> {
 }
 
 const SEASON_MONTHS: Record<string, number[]> = { winter: [12, 1, 2], spring: [3, 4, 5], summer: [6, 7, 8], fall: [9, 10, 11], autumn: [9, 10, 11] };
-const PLAN_WORDS: Record<string, Occasion[]> = { work: ['work'], office: ['work'], gym: ['athletic'], workout: ['athletic'], evening: ['evening'], 'going out': ['evening'], weekend: ['weekend'] };
+const PLAN_WORDS: Record<string, Occasion[]> = { work: ['work'], office: ['work'], gym: ['athletic'], workout: ['athletic'], evening: ['evening'], 'date night': ['evening'], date: ['evening'], 'going out': ['evening'], weekend: ['weekend'] };
 
 /** Takes "in winter", "when it rains" or "for work" off a rule. Null when it isn't about today. */
 function whenApplies(text: string, day: RuleDay): { rest: string; today: boolean } {

@@ -36,6 +36,43 @@ export async function addWear(entry: DiaryEntry, now = new Date().toISOString())
   return items;
 }
 
+/** The newest of the days these entries were worn. */
+const newest = (entries: DiaryEntry[]) => entries.map((e) => wornAt(e)).sort().pop();
+
+/**
+ * Saves an edited diary entry and moves its wears along: a piece added gets one, a piece taken
+ * out gives its back, and a new day changes when the rest were last worn. The same goes for its
+ * saved outfit. Returns the pieces it changed.
+ */
+export async function editWear(edited: DiaryEntry, now = new Date().toISOString()): Promise<WardrobeItem[]> {
+  const entries = await getAllDiaryEntries();
+  const was = entries.find((e) => e.id === edited.id);
+  if (!was) throw new Error('That diary entry was deleted, so it can\'t be changed.');
+  const next = { ...edited, updatedAt: now };
+  const after = entries.map((e) => (e.id === next.id ? next : e));
+  const moved = was.date !== next.date;
+
+  const recount = <T extends { wearCount: number; lastWornAt?: string }>(worn: T, before: boolean, still: boolean, withIt: DiaryEntry[]): T => {
+    if (!before) return { ...worn, wearCount: worn.wearCount + 1, lastWornAt: later(worn.lastWornAt, wornAt(next)) };
+    const wearCount = still ? worn.wearCount : Math.max(0, worn.wearCount - 1);
+    return { ...worn, wearCount, lastWornAt: newest(withIt) ?? (wearCount ? worn.lastWornAt : undefined) };
+  };
+
+  await saveDiaryEntry(next);
+  const touched = [...was.itemIds, ...next.itemIds].filter((id) => moved || was.itemIds.includes(id) !== next.itemIds.includes(id));
+  const items = await changeItems(touched, (it) => ({
+    ...recount(it, was.itemIds.includes(it.id), next.itemIds.includes(it.id), after.filter((e) => e.itemIds.includes(it.id))),
+    updatedAt: now,
+  }));
+  if (moved || was.outfitId !== next.outfitId) {
+    for (const o of await getAllOutfits()) {
+      if (o.id !== was.outfitId && o.id !== next.outfitId) continue;
+      await saveOutfit(recount(o, o.id === was.outfitId, o.id === next.outfitId, after.filter((e) => e.outfitId === o.id)));
+    }
+  }
+  return items;
+}
+
 /**
  * Deletes a diary entry and takes back the wears it counted. "Last worn" goes back to the newest
  * entry left; with none left but wears still counted (from before the diary), it stays.
@@ -46,7 +83,6 @@ export async function removeWear(id: string): Promise<(() => Promise<void>) | nu
   const entry = entries.find((e) => e.id === id);
   if (!entry) return null;
   const rest = entries.filter((e) => e.id !== id);
-  const newest = (left: DiaryEntry[]) => left.map((e) => wornAt(e)).sort().pop();
   const takeBack = <T extends { wearCount: number; lastWornAt?: string }>(worn: T, left: DiaryEntry[]): T => {
     const wearCount = Math.max(0, worn.wearCount - 1);
     return { ...worn, wearCount, lastWornAt: newest(left) ?? (wearCount ? worn.lastWornAt : undefined) };

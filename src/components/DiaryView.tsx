@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Pencil,
   Plus,
   Trash2,
   X,
@@ -21,6 +22,8 @@ interface DiaryViewProps {
   entries: DiaryEntry[];
   /** False when it couldn't be saved. */
   onLogEntry: (entry: DiaryEntry) => Promise<boolean>;
+  /** The same, for an entry already in the diary. */
+  onEditEntry: (entry: DiaryEntry) => Promise<boolean>;
   onDeleteEntry: (id: string) => Promise<void>;
   onSelectItem: (item: WardrobeItem) => void;
 }
@@ -38,13 +41,18 @@ function formatNiceDate(dateKey: string): string {
   });
 }
 
+const samePieces = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+/** The form for a new diary entry, or for changing `entry`. */
 function LogWearModal({
+  entry,
   initialDate,
   items,
   outfits,
   onSave,
   onClose,
 }: {
+  entry?: DiaryEntry;
   initialDate: string;
   items: WardrobeItem[];
   outfits: Outfit[];
@@ -52,13 +60,20 @@ function LogWearModal({
   onClose: () => void;
 }) {
   const [date, setDate] = useState(initialDate);
-  const [selectedOutfitId, setSelectedOutfitId] = useState('');
-  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
-  const [occasion, setOccasion] = useState<Occasion>('casual');
-  const [notes, setNotes] = useState('');
+  const [selectedOutfitId, setSelectedOutfitId] = useState(entry?.outfitId ?? '');
+  // Pieces deleted from the closet since can't be shown here, but stay on the entry.
+  const [gone] = useState(() => (entry?.itemIds ?? []).filter((id) => !items.some((i) => i.id === id)));
+  const [firstPicked] = useState(() => (entry?.itemIds ?? []).filter((id) => !gone.includes(id)));
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>(firstPicked);
+  const [occasion, setOccasion] = useState<Occasion>(entry?.occasion ?? 'casual');
+  const [notes, setNotes] = useState(entry?.notes ?? '');
   // A stray tap outside or Escape shouldn't throw away what's been picked.
   const closeIfEmpty = () => {
-    if (selectedItemIds.length === 0 && !notes.trim()) onClose();
+    const untouched =
+      samePieces(selectedItemIds, firstPicked) &&
+      notes.trim() === (entry?.notes ?? '') &&
+      (!entry || (date === entry.date && occasion === (entry.occasion ?? 'casual')));
+    if (untouched) onClose();
   };
   const panel = useModalBehavior(closeIfEmpty);
 
@@ -78,29 +93,33 @@ function LogWearModal({
     );
   };
 
+  const nothingPicked = selectedItemIds.length === 0 && gone.length === 0;
   // The date box's own limit doesn't stop a typed date.
   const badDate = !date ? 'Pick the day you wore it.' : date > toLocalDateKey() ? "That day hasn't happened yet. Pick today or an earlier day." : null;
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedItemIds.length === 0 || badDate) return;
+    if (nothingPicked || badDate) return;
     const matchedOutfit = outfits.find((o) => o.id === selectedOutfitId);
+    // The same pieces keep the outfit's name, even one from Today or one deleted since.
+    const sameOutfit = entry && samePieces(selectedItemIds, firstPicked) && (!matchedOutfit || matchedOutfit.id === entry.outfitId);
     onSave({
-      id: generateId('diary'),
+      ...entry,
+      id: entry?.id ?? generateId('diary'),
       date,
-      itemIds: selectedItemIds,
-      outfitId: matchedOutfit?.id,
-      outfitName: matchedOutfit?.name,
+      itemIds: [...selectedItemIds, ...gone],
+      outfitId: sameOutfit ? entry.outfitId : matchedOutfit?.id,
+      outfitName: sameOutfit ? entry.outfitName : matchedOutfit?.name,
       occasion,
       notes: notes.trim() || undefined,
-      createdAt: new Date().toISOString(),
+      createdAt: entry?.createdAt ?? new Date().toISOString(),
     });
   };
 
   return (
     <div className="modal-backdrop" onClick={closeIfEmpty}>
-      <div ref={panel} className="modal-panel" role="dialog" aria-modal="true" aria-label="Log outfit" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="modal-panel" role="dialog" aria-modal="true" aria-label={entry ? 'Edit diary entry' : 'Log outfit'} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 className="modal-title">Log Outfit</h2>
+          <h2 className="modal-title">{entry ? 'Edit Entry' : 'Log Outfit'}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={20} />
           </button>
@@ -190,10 +209,10 @@ function LogWearModal({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={selectedItemIds.length === 0 || Boolean(badDate)}
+            disabled={nothingPicked || Boolean(badDate)}
             onClick={handleSubmit}
           >
-            <Check size={15} /> Save Entry
+            <Check size={15} /> {entry ? 'Save Changes' : 'Save Entry'}
           </button>
         </div>
       </div>
@@ -206,6 +225,7 @@ export function DiaryView({
   outfits,
   entries,
   onLogEntry,
+  onEditEntry,
   onDeleteEntry,
   onSelectItem,
 }: DiaryViewProps) {
@@ -216,6 +236,7 @@ export function DiaryView({
   });
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [showLogModal, setShowLogModal] = useState(false);
+  const [editing, setEditing] = useState<DiaryEntry | null>(null);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
@@ -468,13 +489,18 @@ export function DiaryView({
                           </span>
                         )}
                       </div>
-                      <button
-                        className="icon-btn"
-                        aria-label="Delete diary entry"
-                        onClick={() => onDeleteEntry(entry.id)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+                        <button className="icon-btn" aria-label="Edit diary entry" onClick={() => setEditing(entry)}>
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          className="icon-btn"
+                          aria-label="Delete diary entry"
+                          onClick={() => onDeleteEntry(entry.id)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </div>
 
                     <div
@@ -578,6 +604,21 @@ export function DiaryView({
             setShowLogModal(false);
           }}
           onClose={() => setShowLogModal(false)}
+        />
+      )}
+
+      {editing && (
+        <LogWearModal
+          entry={editing}
+          initialDate={editing.date}
+          items={items}
+          outfits={outfits}
+          onSave={async (entry) => {
+            if (!(await onEditEntry(entry))) return;
+            setSelectedDate(entry.date);
+            setEditing(null);
+          }}
+          onClose={() => setEditing(null)}
         />
       )}
     </div>

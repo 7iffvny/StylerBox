@@ -56,7 +56,8 @@ export const SEASONS: Array<{ id: Season; label: string }> = [
 export const OCCASIONS: Array<{ id: Occasion; label: string }> = [
   { id: 'casual', label: 'Casual' },
   { id: 'work', label: 'Work' },
-  { id: 'evening', label: 'Evening' },
+  // Saved as 'evening' since before it was called Date, so older outfits and entries still match.
+  { id: 'evening', label: 'Date' },
   { id: 'weekend', label: 'Weekend' },
   { id: 'athletic', label: 'Athletic' },
 ];
