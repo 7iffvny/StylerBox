@@ -259,6 +259,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- The camera opens at its full size on an iPhone, instead of small with black around it at first.
 - Log Outfit no longer freezes on phones with a big closet: opening it, typing in its search, picking a piece and
   saving are all quicker. It and the Diary now show small copies of the photos, made once and kept on the device,
   and saving reads only the pieces worn. The Date box also stays inside the screen on iPhones.

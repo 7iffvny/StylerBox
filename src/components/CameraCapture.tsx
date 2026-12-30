@@ -6,6 +6,9 @@ interface CameraCaptureProps {
   onCancel: () => void;
 }
 
+/** The long side of the live preview, in pixels. */
+const PREVIEW_MAX = 1280;
+
 export function CameraCapture({ onCapture, onCancel }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -19,6 +22,29 @@ export function CameraCapture({ onCapture, onCancel }: CameraCaptureProps) {
     const video = videoRef.current;
     if (video?.videoWidth && video.videoHeight) setRatio(video.videoWidth / video.videoHeight);
   };
+  // The picture is drawn here instead of showing the video itself. An iPhone's camera is sideways
+  // inside, and for the first moments Safari lays the video out sideways and then turns it, so an
+  // upright picture showed small, with black all around, before it filled the frame.
+  const previewRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let next = 0;
+    const draw = () => {
+      next = requestAnimationFrame(draw);
+      const video = videoRef.current;
+      const canvas = previewRef.current;
+      if (!video?.videoWidth || !video.videoHeight || video.readyState < 2 || !canvas) return;
+      // Sharp enough for the frame on a phone, and light enough to draw every time.
+      const scale = Math.min(1, PREVIEW_MAX / Math.max(video.videoWidth, video.videoHeight));
+      const w = Math.round(video.videoWidth * scale);
+      const h = Math.round(video.videoHeight * scale);
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      canvas.getContext('2d')?.drawImage(video, 0, 0, w, h);
+    };
+    next = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(next);
+  }, []);
+
   // An upright picture is tall: bring the shutter button onto the screen.
   useEffect(() => {
     if (ready) frameRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -114,6 +140,7 @@ export function CameraCapture({ onCapture, onCancel }: CameraCaptureProps) {
     <div ref={frameRef} className="camera-frame" style={ratio ? { aspectRatio: String(ratio) } : undefined}>
       {/* A phone turned on its side changes the picture's shape: that's the resize. */}
       <video ref={videoRef} playsInline muted autoPlay onLoadedMetadata={readShape} onResize={readShape} />
+      <canvas ref={previewRef} role="img" aria-label="Live camera" />
       <div className="camera-controls">
         <button
           type="button"

@@ -1049,13 +1049,20 @@ img {
   .camera-frame { aspect-ratio: 3 / 4; }
 }
 
-.camera-frame video {
+.camera-frame video,
+.camera-frame canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
+
+/* On the Check page, scroll the shutter button clear of the bar at the bottom. */
+.checker-layout .camera-frame { scroll-margin-bottom: calc(var(--nav-h) + 12px); }
+
+/* Playing but not seen: the canvas over it shows the picture (see CameraCapture). */
+.camera-frame video { opacity: 0; }
 
 .camera-controls {
   position: absolute;
