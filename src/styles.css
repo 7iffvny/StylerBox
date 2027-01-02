@@ -647,10 +647,13 @@ img {
   flex-direction: column;
 }
 
-.item-card:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-md);
-  border-color: var(--border-strong);
+/* Mouse only: on a phone, hover sticks to whatever a scrolling finger touched. */
+@media (hover: hover) {
+  .item-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--border-strong);
+  }
 }
 
 .item-image-wrap {
@@ -674,8 +677,10 @@ img {
   object-fit: contain;
 }
 
-.item-card:hover .item-image-wrap img {
-  transform: scale(1.03);
+@media (hover: hover) {
+  .item-card:hover .item-image-wrap img {
+    transform: scale(1.03);
+  }
 }
 
 .item-fav-btn {
@@ -694,8 +699,10 @@ img {
   transition: transform 0.15s ease, color 0.15s ease;
 }
 
-.item-fav-btn:hover {
-  transform: scale(1.08);
+@media (hover: hover) {
+  .item-fav-btn:hover {
+    transform: scale(1.08);
+  }
 }
 
 .item-fav-btn.active {
@@ -1303,9 +1310,11 @@ img {
   transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.outfit-card:hover {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .outfit-card:hover {
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+  }
 }
 
 .outfit-collage {
@@ -1515,9 +1524,11 @@ img {
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.diary-day:hover {
-  border-color: var(--border-strong);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .diary-day:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
 }
 
 .diary-day.today {
@@ -2083,7 +2094,9 @@ img {
   width: 100%;
   cursor: pointer;
 }
-.trip-card:hover { box-shadow: var(--shadow-md); }
+@media (hover: hover) {
+  .trip-card:hover { box-shadow: var(--shadow-md); }
+}
 .trip-card.past { opacity: 0.7; }
 .trip-card svg { color: var(--accent); }
 

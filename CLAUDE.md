@@ -40,7 +40,7 @@ so a new model needs a new file name.
 | `vision.ts` | Photo processing (1400 px photo, 720 px thumb), `findTrimBox` edge trim, fingerprints |
 | `ownedCheck.ts` / `photoAlike.ts` / `searchWords.ts` | The Check tab's answer without AI: photos compared as small grids of colour (knows the same photo again, not another angle), and typed words read as brand, kind and colour (all must match), then fit (missing means maybe) and the rest. `matchesSearch` in `searchWords.ts` is every closet search box, `PiecePicker.tsx` (Create, Log Outfit) included. |
 | `stores.ts` | The store list (plain data: brand names, code patterns, link patterns, photo address templates) and the one engine that finds a piece's store photo. A new store is one entry here. Also `productLinkNear`, which picks the product link beside a piece on an order page. |
-| `photoRepair.ts` | Re-trims photos once per piece, the "Get sharp photos" swap (through `stores.ts`), store-photo misses |
+| `photoRepair.ts` | Re-trims photos once per piece, the automatic store-photo swap (`swapInStorePhotos`, run by App for new and changed pieces, exact colour only), the "Get sharp photos" button for the rest, store-photo misses |
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
 | `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js), plus each page's links and, when its photos hold more detail than the page shows, a sharper copy that photos are cut from |
 | `orderRead.ts` | The text side of order import, with no pictures: printed PDF headers and footers dropped, a PDF's own text used when it has some (AE), the text column read on its own, then parsing |
@@ -140,6 +140,10 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
 - **Foot Locker / New Balance photos:** `images.footlocker.com/is/image/EBFL2/{style code}?wid=1400`, through weserv
   (no CORS). See-through PNGs right up to the shoe's edges, so `productOnWhite` frames them. An unknown code answers 200
   with a square shoebox drawing. Order emails don't show the code.
+- **Nike / Jordan photos:** the same Foot Locker server, under Nike's style code without its first letter or dash
+  (DD1391-100 is `D1391100`), clothes included; `{code}_a1` is the garment with nobody in it. Some codes aren't
+  there. The shoebox drawing is square like the clothes photos, so it's told apart by comparing with the answer for a
+  made-up code (`noPhoto` in `stores.ts`). nike.com itself has no CORS and random photo addresses.
 - **Product links:** import saves the product link beside every piece, whatever the store, so a
   store added to `stores.ts` later can find photos for pieces already in the closet.
 - **Open-Meteo:** free and needs no key. **Tesseract.js** and the on-device models are self-hosted

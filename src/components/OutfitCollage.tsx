@@ -1,6 +1,6 @@
 import { useState, type SyntheticEvent } from 'react';
 import type { Category, WardrobeItem } from '../types';
-import { edgeColor } from '../lib/photoFit';
+import { gapFill } from '../lib/photoFit';
 
 interface OutfitCollageProps {
   pieces: WardrobeItem[];
@@ -12,8 +12,8 @@ const MOST = 6;
 const ORDER: Partial<Record<Category, number>> = { tops: 0, dresses: 0, bottoms: 1 };
 const place = (it: WardrobeItem) => ORDER[it.category] ?? 2;
 
-/** The color of the photo's own backdrop, for the gap beside or above it. */
-function gapColor(img: HTMLImageElement): string | undefined {
+/** The photo's own backdrop carried on into the gap beside or above it. */
+async function gapBackground(img: HTMLImageElement): Promise<string | undefined> {
   try {
     const tile = img.getBoundingClientRect();
     const w = 48;
@@ -23,17 +23,29 @@ function gapColor(img: HTMLImageElement): string | undefined {
     canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return undefined;
-    ctx.drawImage(img, 0, 0, w, h);
     const gapAbove = tile.width / tile.height < w / h;
-    return edgeColor(ctx.getImageData(0, 0, w, h).data, w, h, gapAbove) ?? undefined;
+    // "Loaded" isn't always "ready to draw" on an iPhone: a blank copy is tried again.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await (attempt === 0 ? img.decode?.().catch(() => undefined) : new Promise((r) => setTimeout(r, 150 * attempt)));
+      ctx.drawImage(img, 0, 0, w, h);
+      const fill = gapFill(ctx.getImageData(0, 0, w, h).data, w, h, gapAbove);
+      if (fill) return fill;
+    }
   } catch {
-    return undefined;
+    // The tile keeps its plain colour.
   }
+  return undefined;
 }
 
 function Tile({ item, more, onOpen }: { item: WardrobeItem; more: number; onOpen: () => void }) {
   const [gap, setGap] = useState<string | undefined>();
-  const onLoad = (e: SyntheticEvent<HTMLImageElement>) => setGap(gapColor(e.currentTarget));
+  const onLoad = (e: SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget;
+    const { src } = img;
+    void gapBackground(img).then((fill) => {
+      if (img.src === src) setGap(fill);
+    });
+  };
   return (
     <button type="button" title={item.name} style={{ background: gap }} onClick={onOpen}>
       <img src={item.thumbnailDataUrl || item.imageDataUrl} alt={item.name} onLoad={onLoad} />

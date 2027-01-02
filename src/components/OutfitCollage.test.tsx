@@ -26,3 +26,28 @@ it('shows every piece up to six, top and bottoms first, then says how many more'
   expect(open).toHaveBeenCalledWith(pieces[3]);
   act(() => root.unmount());
 });
+
+it('tries again when the phone draws a blank picture at first, so the gap is never black', async () => {
+  let draws = 0;
+  const ctx = {
+    drawImage: () => void draws++,
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(draws > 1 ? 200 : 0).map((v, i) => (i % 4 === 3 && draws > 1 ? 255 : v)) }),
+  };
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const piece = makeItem({ imageDataUrl: 'data:image/jpeg;base64,x' });
+  act(() => root.render(createElement(OutfitCollage, { pieces: [piece], onSelectItem: () => {} })));
+  const img = host.querySelector('img')!;
+  Object.defineProperties(img, { naturalWidth: { value: 300 }, naturalHeight: { value: 400 } });
+  await act(async () => {
+    img.dispatchEvent(new Event('load'));
+    await new Promise((r) => setTimeout(r, 250));
+  });
+  expect(draws).toBe(2);
+  const style = host.querySelector('button')!.getAttribute('style') ?? '';
+  expect(style).toContain('rgb(200, 200, 200)');
+  expect(style).not.toContain('rgb(0, 0, 0)');
+  act(() => root.unmount());
+  getContext.mockRestore();
+});

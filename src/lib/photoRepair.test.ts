@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeItem } from '../test/factories';
 import type { WardrobeItem } from '../types';
 
@@ -8,6 +8,7 @@ const photo = { width: 0, height: 0, trimBox: null as null | { x: number; y: num
 vi.mock('./vision', () => ({
   loadImageElement: async () => ({ naturalWidth: photo.width, naturalHeight: photo.height }),
   photoTrimBox: () => photo.trimBox,
+  blobToDataUrl: async () => 'data:image/jpeg;base64,store',
   dataUrlToProcessedImages: async () => ({
     imageDataUrl: 'data:image/jpeg;base64,trimmed',
     thumbnailDataUrl: 'data:image/jpeg;base64,trimmed-thumb',
@@ -15,7 +16,7 @@ vi.mock('./vision', () => ({
   }),
 }));
 
-const { canFetchStorePhoto, findSmallStorePhotos, isStorePhoto, isStoreShaped, trimItemPhoto } = await import('./photoRepair');
+const { canFetchStorePhoto, findSmallStorePhotos, isStorePhoto, isStoreShaped, swapInStorePhotos, trimItemPhoto } = await import('./photoRepair');
 
 const uniqlo = (overrides = {}) =>
   makeItem({
@@ -174,5 +175,46 @@ describe('isStorePhoto', () => {
   });
   it('treats a 3:4 photo with no mark as not the store photo', () => {
     expect(isStorePhoto(anf, { naturalWidth: 300, naturalHeight: 400 })).toBe(false);
+  });
+});
+
+describe('swapInStorePhotos', () => {
+  const page = 'https://images.weserv.nl/';
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('swaps a small photo by itself, asks only for the exact colour, and looks once', async () => {
+    photo.width = 300;
+    photo.height = 400;
+    photo.trimBox = null;
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(String(url));
+      // Not a real Response: it can't read jsdom's Blob.
+      return { ok: true, status: 200, blob: async () => new Blob(['x'], { type: 'image/jpeg' }) };
+    });
+    const saved: Array<{ photoSource?: string }> = [];
+    const tried = new Set<string>();
+    const piece = uniqlo();
+    const save = async (next: { photoSource?: string }) => void saved.push(next);
+    expect(await swapInStorePhotos([piece], save as never, tried)).toBe(1);
+    expect(saved[0].photoSource).toBe('store');
+    expect(asked.every((u) => u.includes('image.uniqlo.com') || u.startsWith(page))).toBe(true);
+    const before = asked.length;
+    expect(await swapInStorePhotos([piece], save as never, tried)).toBe(0);
+    expect(asked).toHaveLength(before);
+  });
+
+  it('never puts in a photo that may be another colour', async () => {
+    photo.width = 300;
+    photo.height = 400;
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(String(url));
+      return new Response('', { status: 404 });
+    });
+    const save = vi.fn();
+    expect(await swapInStorePhotos([uniqlo()], save, new Set())).toBe(0);
+    expect(save).not.toHaveBeenCalled();
+    expect(asked.some((u) => u.includes('microlink'))).toBe(false);
   });
 });

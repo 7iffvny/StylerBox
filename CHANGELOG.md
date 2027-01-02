@@ -259,6 +259,11 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Small, blurry photos swap to the store's own sharp one by themselves when a piece is added or given its code,
+  whenever the store has a photo of that exact color.
+- Nike and Jordan pieces get sharp photos too, from the style code on the order (like AR5193-100) or the nike.com link.
+- Outfit ideas no longer show black or white bars around photos: the photo's own backdrop carries on into the gap.
+- Cards stay put while you scroll on a phone. The lift and zoom meant for a mouse was sticking under your finger.
 - Store photo works for New Balance and Foot Locker shoes: put the style code from the box or the tongue label
   (like W9060EEI) in Product ID, or save the Foot Locker link, and the sharp photo replaces the blurry one.
 - On Today, the last piece's name stays under its photo when a layer is left out, instead of jumping beside it.

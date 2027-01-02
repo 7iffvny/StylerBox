@@ -53,6 +53,7 @@ import {
   dropSwappedOriginal,
   fetchStorePhotos,
   findSmallStorePhotos,
+  swapInStorePhotos,
   markStoreOriginalsDropped,
   storeOriginalsDropped,
   tidyNewPhotos,
@@ -206,6 +207,7 @@ export default function App() {
   const [smallStorePhotos, setSmallStorePhotos] = useState<WardrobeItem[]>([]);
   const photoCheckRunning = useRef(false);
   const smallPhotosFound = useRef(false);
+  const storePhotosTried = useRef(new Set<string>());
   const syncing = cloud.status === 'syncing';
   const arrival = closetArrival(cloud, items.length);
 
@@ -255,6 +257,13 @@ export default function App() {
           current = await getAllItems();
           setItems(current);
         }
+      }
+      // Blurry photos cut from an order: the store's own sharp one goes in by itself.
+      const sharpened = await swapInStorePhotos(current, changeItem, storePhotosTried.current).catch(() => 0);
+      if (sharpened) {
+        current = await getAllItems();
+        setItems(current);
+        notify(`Got sharp store photos for ${sharpened} ${sharpened === 1 ? 'piece' : 'pieces'}`);
       }
       if (!smallPhotosFound.current) {
         smallPhotosFound.current = true;

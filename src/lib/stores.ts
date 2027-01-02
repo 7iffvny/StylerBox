@@ -24,10 +24,19 @@ export interface StoreSpec {
   /** Codes are all capitals ("w9060eei" is W9060EEI). */
   capitals?: boolean;
   /**
-   * Its photos are cut-outs right up to their edges, so they're set on a white 3:4 with some
-   * room. One narrower than this (width / height) is its "no photo" drawing, not the piece.
+   * Its photos at least this wide (width / height) are cut-outs right up to their edges, like a
+   * shoe, so they're set on a white 3:4 with some room. Others are kept as they are.
    */
   cutoutMinRatio?: number;
+  /** Photos whose address matches this are cut-outs whatever their shape. */
+  cutoutPhotos?: string;
+  /**
+   * An address that never has a photo, for a server that answers an unknown code with a drawing
+   * instead of an error. A photo that's the same as this one is the drawing, not the piece.
+   */
+  noPhoto?: string;
+  /** How its photos write the product code, when that isn't how the maker does. */
+  rewriteProductCode?: { from: string; to: string };
   /** What each code must look like to be used (after colorDigits is applied). */
   codes: Partial<Record<CodeKey, string>>;
   /** Colour codes are the last this many digits, padded with zeros ("Color: 057" → "57"). */
@@ -102,6 +111,30 @@ export const STORES: StoreSpec[] = [
     codes: { productCode: '^[A-Z]{1,3}\\d{3,4}[A-Z0-9]{1,4}$' },
     links: ['^https?://(?:www\\.)?footlocker\\.com/(?:[^/?#]+/)*product/[^/?#]+/(?<productCode>[A-Z0-9]+)\\.html'],
     photos: ['https://images.footlocker.com/is/image/EBFL2/{productCode}?wid=1400'],
+    noPhoto: 'https://images.footlocker.com/is/image/EBFL2/NOPHOTO?wid=1400',
+  },
+  {
+    // nike.com's own photos have random addresses, but Foot Locker has most Nike and Jordan
+    // pieces, clothes too, under Nike's style code without its first letter (DD1391-100 is
+    // D1391100). "_a1" is the garment with nobody in it, when there is one.
+    name: 'Nike',
+    brands: '\\bnike\\b|\\bjordan\\b',
+    ratio: 3 / 4,
+    proxy: true,
+    capitals: true,
+    cutoutMinRatio: 1.2,
+    cutoutPhotos: '_a1\\?',
+    rewriteProductCode: { from: '^[A-Z0-9]([A-Z0-9]\\d{4})-?(\\d{3})$', to: '$1$2' },
+    codes: { productCode: '^[A-Z0-9]\\d{7}$' },
+    links: [
+      '^https?://(?:www\\.)?nike\\.com/(?:[^?#]*/)?t/[^/?#]+/(?<productCode>[A-Z0-9]{6}-\\d{3})',
+      '^https?://(?:www\\.)?footlocker\\.com/(?:[^/?#]+/)*product/[^/?#]+/(?<productCode>[A-Z0-9]+)\\.html',
+    ],
+    photos: [
+      'https://images.footlocker.com/is/image/EBFL2/{productCode}_a1?wid=1400',
+      'https://images.footlocker.com/is/image/EBFL2/{productCode}?wid=1400',
+    ],
+    noPhoto: 'https://images.footlocker.com/is/image/EBFL2/NOPHOTO?wid=1400',
   },
 ];
 
@@ -154,6 +187,9 @@ export function storeCodes(store: StoreSpec, piece: PieceRef): PhotoCodes {
       value = digits ? digits.slice(-store.colorDigits).padStart(store.colorDigits, '0') : '';
     }
     if (store.capitals) value = value.toUpperCase();
+    if (key === 'productCode' && store.rewriteProductCode) {
+      value = value.replace(new RegExp(store.rewriteProductCode.from), store.rewriteProductCode.to);
+    }
     const pattern = store.codes[key];
     if (value && pattern && new RegExp(pattern).test(value)) out[key] = value;
   }
@@ -218,14 +254,33 @@ export interface FindOptions {
   thorough?: boolean;
 }
 
+const drawings = new Map<string, string>();
+
+/** A server's "no photo" drawing, downloaded once and kept while the app is open. */
+async function noPhotoDrawing(address: string, get: (a: string) => Promise<string | null>): Promise<string | null> {
+  const known = drawings.get(address);
+  if (known) return known;
+  const drawing = await get(address);
+  if (drawing) drawings.set(address, drawing);
+  return drawing;
+}
+
 /** Downloads the piece's store photo, trying each place in turn. Null when none has it. */
 export async function findStorePhoto(piece: PieceRef, { thorough = true }: FindOptions = {}): Promise<string | null> {
   const plan = storePhotoPlan(piece);
   if (!plan) return null;
   const download = async (url: string) => {
-    const photo = await fetchImageAsDataUrl(plan.store.proxy ? proxiedImageUrl(url) : url);
-    const { cutoutMinRatio } = plan.store;
-    return photo && cutoutMinRatio ? productOnWhite(photo, cutoutMinRatio) : photo;
+    const { proxy, noPhoto, cutoutMinRatio, cutoutPhotos } = plan.store;
+    const get = (address: string) => fetchImageAsDataUrl(proxy ? proxiedImageUrl(address) : address);
+    const photo = await get(url);
+    if (!photo) return null;
+    if (noPhoto) {
+      const drawing = await noPhotoDrawing(noPhoto, get);
+      // Without the drawing to compare with, a photo can't be trusted to be the piece.
+      if (!drawing || drawing === photo) return null;
+    }
+    if (cutoutPhotos && new RegExp(cutoutPhotos).test(url)) return productOnWhite(photo, 0);
+    return cutoutMinRatio ? productOnWhite(photo, cutoutMinRatio) : photo;
   };
   for (const url of plan.photos) {
     const photo = await download(url);

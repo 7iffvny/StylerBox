@@ -267,12 +267,33 @@ export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<Wardr
 }
 
 /**
+ * Swaps small photos for the store's own without being asked, as pieces are added or given a
+ * code. Only a photo of the exact piece and colour counts here; one that may be another colour
+ * waits for the "Get sharp photos" button. `tried` holds what was looked at since the app
+ * opened, so each piece is judged once until it changes. Returns how many were swapped.
+ */
+export async function swapInStorePhotos(items: WardrobeItem[], save: SaveChange, tried: Set<string>): Promise<number> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+  const key = (i: WardrobeItem) => `${i.id}@${i.updatedAt}`;
+  const fresh = items.filter((i) => !tried.has(key(i)));
+  for (const i of fresh) tried.add(key(i));
+  let swapped = 0;
+  for (const item of await findSmallStorePhotos(fresh)) {
+    const next = await fetchStorePhoto(item, { thorough: false }).catch(() => null);
+    if (!next) continue;
+    await save(next, item);
+    swapped++;
+  }
+  return swapped;
+}
+
+/**
  * The piece with the store's own photo, replacing the old one outright (nothing is kept, to
  * save space on the device and in cloud sync). Null when the store photo can't be found.
  */
-export async function fetchStorePhoto(item: WardrobeItem): Promise<WardrobeItem | null> {
+export async function fetchStorePhoto(item: WardrobeItem, { thorough = true } = {}): Promise<WardrobeItem | null> {
   if (!canFetchStorePhoto(item)) return null;
-  const photo = await findStorePhoto(item);
+  const photo = await findStorePhoto(item, { thorough });
   if (!photo) return null;
   // A store photo is whole: trimming cut into its light backdrop and shaved the garment.
   const next = await dataUrlToProcessedImages(photo, { trim: false });

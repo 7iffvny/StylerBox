@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choosePhotoFit, frameFor, edgeColor, needsWholeView, growIntoBackdrop, padBandsToRepaint } from './photoFit';
+import { choosePhotoFit, gapFill, frameFor, edgeColor, needsWholeView, growIntoBackdrop, padBandsToRepaint } from './photoFit';
 
 describe('needsWholeView', () => {
   it('fills the frame with 3:4 store photos and shows other shapes whole', () => {
@@ -42,6 +42,31 @@ describe('edgeColor', () => {
     expect(edgeColor(data, 40, 40, true)).toBeNull();
     // The sides are still plain, which is what a tall photo would use.
     expect(edgeColor(data, 40, 40, false)).toBe('rgb(242, 242, 234)');
+  });
+});
+
+describe('gapFill', () => {
+  const colors = (css: string) => [...css.matchAll(/rgb\((\d+), (\d+), (\d+)\)/g)].map((m) => m.slice(1).map(Number));
+
+  it('says so when the phone drew nothing yet, instead of reading black (black bars)', () => {
+    expect(gapFill(new Uint8ClampedArray(48 * 64 * 4), 48, 64, false)).toBeNull();
+  });
+
+  it("stays on the backdrop's colour where the piece runs off the edge (white bars)", () => {
+    // A black shoe cut off at both sides of a light grey photo.
+    const shoe = picture(48, 64, [238, 238, 236], [20, 20, 20], { x0: 0, y0: 28, x1: 47, y1: 44 });
+    expect(colors(gapFill(shoe, 48, 64, false)!).every((c) => c[0] > 230)).toBe(true);
+    // A bra on a model: arms and leggings reach the bottom edge, one of them in the corner.
+    const bra = picture(48, 64, [232, 232, 232], [30, 25, 20], { x0: 0, y0: 20, x1: 40, y1: 63 });
+    expect(colors(gapFill(bra, 48, 64, true)!).every((c) => c[0] > 220)).toBe(true);
+  });
+
+  it('follows a backdrop that shades from dark to light down the side', () => {
+    const data = new Uint8ClampedArray(48 * 64 * 4);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 48; x++) data.set([170 + y / 2, 170 + y / 2, 170 + y / 2, 255], (y * 48 + x) * 4);
+    const left = colors(gapFill(data, 48, 64, false)!).slice(0, 16);
+    expect(left[0][0]).toBeLessThan(173);
+    expect(left[15][0]).toBeGreaterThan(198);
   });
 });
 

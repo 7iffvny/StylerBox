@@ -98,13 +98,14 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * A cut-out product picture on a white 3:4 with a little room each side. Null when it's narrower
- * than `minRatio` (width / height): a store's "no photo" drawing, not the product.
+ * A cut-out product picture on a white 3:4 with a little room each side. One narrower than
+ * `minRatio` (width / height) isn't a cut-out (a model on a backdrop) and comes back as it was.
  */
 export async function productOnWhite(dataUrl: string, minRatio: number): Promise<string | null> {
   const img = await loadImageElement(dataUrl);
   const { naturalWidth: w, naturalHeight: h } = img;
-  if (!w || !h || w / h < minRatio) return null;
+  if (!w || !h) return null;
+  if (w / h < minRatio) return dataUrl;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * 1.14);
   canvas.height = Math.round((canvas.width * 4) / 3);

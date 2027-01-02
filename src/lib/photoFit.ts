@@ -52,6 +52,72 @@ export type PhotoFit = { whole: false } | { whole: true; backdrop: string };
 const apart = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
 
 /**
+ * Css for the gaps beside (or above and below, `wide`) a photo shown whole: each gap carries on
+ * the shading of the edge it touches, so a studio backdrop that runs from dark to light has no
+ * seam. Where the piece itself reaches the edge (an arm, a hem, a shoe's toe), the backdrop on
+ * either side of it is blended across. Null when nothing was drawn: an iPhone can hand over a
+ * picture it hasn't decoded yet, which reads as black.
+ */
+export function gapFill(data: ArrayLike<number>, w: number, h: number, wide: boolean): string | null {
+  const px = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return [data[i], data[i + 1], data[i + 2], data[i + 3]];
+  };
+  const border: number[][] = [];
+  for (let x = 0; x < w; x++) border.push(px(x, 0), px(x, h - 1));
+  for (let y = 0; y < h; y++) border.push(px(0, y), px(w - 1, y));
+  if (border.every((c) => c[3] === 0)) return null;
+  const common = commonest(border);
+  const n = wide ? w : h;
+  const STOPS = 16;
+  const gradient = (first: boolean) => {
+    const bins = Array.from({ length: STOPS }, (_, s) => {
+      const from = Math.floor((s * n) / STOPS);
+      const to = Math.max(from + 1, Math.floor(((s + 1) * n) / STOPS));
+      const sum = [0, 0, 0];
+      for (let k = from; k < to; k++) {
+        const c = wide ? px(k, first ? 0 : h - 1) : px(first ? 0 : w - 1, k);
+        for (let j = 0; j < 3; j++) sum[j] += c[j];
+      }
+      return sum.map((v) => v / (to - from));
+    });
+    // Walk in from each end while the colour changes only gently: that's backdrop.
+    const backdrop = new Set<number>();
+    for (const step of [1, -1]) {
+      let k = step === 1 ? 0 : STOPS - 1;
+      if (apart(bins[k], common) > 90) continue;
+      for (let last = bins[k]; k >= 0 && k < STOPS && apart(bins[k], last) <= 24; k += step) {
+        backdrop.add(k);
+        last = bins[k];
+      }
+    }
+    const known = [...backdrop].sort((a, b) => a - b);
+    const color = (k: number) => {
+      if (known.length === 0) return common;
+      const before = known.filter((i) => i <= k).pop() ?? known[0];
+      const after = known.find((i) => i >= k) ?? known[known.length - 1];
+      const t = after === before ? 0 : (k - before) / (after - before);
+      return [0, 1, 2].map((j) => bins[before][j] * (1 - t) + bins[after][j] * t);
+    };
+    const stops = bins.map((_, k) => `rgb(${color(k).slice(0, 3).map(Math.round).join(', ')}) ${(((k + 0.5) / STOPS) * 100).toFixed(1)}%`);
+    return `linear-gradient(to ${wide ? 'right' : 'bottom'}, ${stops.join(', ')})`;
+  };
+  const size = wide ? '100% 51%' : '51% 100%';
+  return `${gradient(true)} ${wide ? 'top' : 'left'} / ${size} no-repeat, ${gradient(false)} ${wide ? 'bottom' : 'right'} / ${size} no-repeat`;
+}
+
+/** The colour most others are close to: a plain backdrop, even with legs or a brim off one edge. */
+function commonest(colors: number[][]): number[] {
+  return colors.reduce(
+    (best, c) => {
+      const near = colors.filter((d) => apart(c, d) < 30).length;
+      return near > best.near ? { c, near } : best;
+    },
+    { c: colors[0], near: -1 }
+  ).c;
+}
+
+/**
  * How much of the photo's piece (anything not backdrop) filling the frame would cut off: the
  * share of the strips trimmed away (the sides of a wide photo, the top and bottom of a tall
  * one) that differ from the backdrop. The backdrop is the photo's most common border colour.
@@ -64,15 +130,7 @@ function trimmedSubject(data: ArrayLike<number>, w: number, h: number, frame = F
   const border: number[][] = [];
   for (let x = 0; x < w; x++) border.push(px(x, 0), px(x, h - 1));
   for (let y = 0; y < h; y++) border.push(px(0, y), px(w - 1, y));
-  // The border colour most others are close to: a plain backdrop, even with a model's legs
-  // or a cap's brim running off one edge.
-  const backdrop = border.reduce(
-    (best, c) => {
-      const near = border.filter((d) => apart(c, d) < 30).length;
-      return near > best.near ? { c, near } : best;
-    },
-    { c: border[0], near: -1 }
-  ).c;
+  const backdrop = commonest(border);
   const wide = w / h > frame;
   const cut = wide ? Math.floor((w - h * frame) / 2) : Math.floor((h - w / frame) / 2);
   if (cut <= 0) return 0;

@@ -188,23 +188,56 @@ describe('Foot Locker', () => {
   const url = 'https://www.footlocker.com/product/new-balance-9060-womens/W9060EEI.html';
 
   it("finds a New Balance shoe by its style code, however it's typed, or by its link", async () => {
-    fetchImageAsDataUrl.mockResolvedValue('data:shoe');
+    fetchImageAsDataUrl.mockImplementation(async (u) => (u.includes('NOPHOTO') ? 'data:box' : 'data:shoe'));
     productOnWhite.mockResolvedValue('data:framed');
     for (const piece of [{ brand: 'New Balance', productCode: 'w9060eei' }, { brand: 'Foot Locker', purchaseUrl: url }, { purchaseUrl: url }]) {
       expect(await findStorePhoto(piece)).toBe('data:framed');
-      expect(fetchImageAsDataUrl).toHaveBeenLastCalledWith('proxy:https://images.footlocker.com/is/image/EBFL2/W9060EEI?wid=1400');
+      expect(fetchImageAsDataUrl).toHaveBeenCalledWith('proxy:https://images.footlocker.com/is/image/EBFL2/W9060EEI?wid=1400');
     }
   });
 
   it('takes its shoebox drawing for an unknown code as no photo', async () => {
     fetchImageAsDataUrl.mockResolvedValue('data:box');
-    productOnWhite.mockResolvedValue(null);
+    productOnWhite.mockResolvedValue('data:framed');
     expect(await findStorePhoto({ brand: 'New Balance', productCode: 'W9060QQQ' })).toBeNull();
   });
 
   it('has nothing to go on without a code', () => {
     expect(canFindStorePhoto({ brand: 'New Balance' })).toBe(false);
     expect(canFindStorePhoto({ brand: 'New Balance', productCode: '482942' })).toBe(false);
+  });
+});
+
+describe('Nike', () => {
+  const at = (name: string) => `proxy:https://images.footlocker.com/is/image/EBFL2/${name}?wid=1400`;
+  const serve = (photos: Record<string, string>) =>
+    fetchImageAsDataUrl.mockImplementation(async (u) => photos[u] ?? 'data:box');
+
+  it("writes Nike's style code the way the photo server does, from the code or either link", () => {
+    for (const piece of [
+      { brand: 'Nike', productCode: 'AR5193-100' },
+      { brand: 'Nike', productCode: ' ar5193-100 ' },
+      { brand: 'Nike', productCode: 'R5193100' },
+      { brand: 'Nike', purchaseUrl: 'https://www.nike.com/t/sportswear-club-mens-long-sleeve-t-shirt-LJ1QzG/AR5193-100' },
+      { purchaseUrl: 'https://www.nike.com/gb/t/sportswear-club-LJ1QzG/AR5193-100?x=1' },
+      { brand: 'Jordan', purchaseUrl: 'https://www.footlocker.com/product/nike-club/R5193100.html' },
+    ]) {
+      expect(storePhotoPlan(piece)?.photos.map((p) => `proxy:${p}`)).toEqual([at('R5193100_a1'), at('R5193100')]);
+    }
+    expect(storePhotoPlan({ brand: 'Nike', productCode: '553558-063' })?.photos[1]).toContain('/53558063?');
+    expect(canFindStorePhoto({ brand: 'Nike' })).toBe(false);
+    expect(canFindStorePhoto({ brand: 'Nike', productCode: '482942' })).toBe(false);
+  });
+
+  it('takes the garment on its own first, then the worn photo, and never the shoebox drawing', async () => {
+    productOnWhite.mockImplementation(async (photo, min) => (min === 0 ? `${photo}:framed` : photo));
+    const piece = { brand: 'Nike', productCode: 'AR4997-657' };
+    serve({ [at('R4997657_a1')]: 'data:flat', [at('R4997657')]: 'data:worn' });
+    expect(await findStorePhoto(piece)).toBe('data:flat:framed');
+    serve({ [at('R4997657')]: 'data:worn' });
+    expect(await findStorePhoto(piece)).toBe('data:worn');
+    serve({});
+    expect(await findStorePhoto(piece)).toBeNull();
   });
 });
 
