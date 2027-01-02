@@ -219,9 +219,9 @@ img {
   color: var(--ink-muted);
   font-size: 11px;
   font-weight: 500;
-  transition: color 0.16s ease;
 }
 
+/* No fade: on a busy phone it stuck, and the bar showed the tab just left. */
 .bottom-nav-btn.active {
   color: var(--accent);
 }

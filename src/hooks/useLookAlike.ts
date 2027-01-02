@@ -59,6 +59,16 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
   const running = useRef(false);
   const generation = useRef(0);
 
+  // Leaving Outfits stops the pass: it carried on behind other screens, and each visit added
+  // another beside it. What it read is kept, so the next visit goes on from there.
+  useEffect(
+    () => () => {
+      generation.current++;
+      running.current = false;
+    },
+    []
+  );
+
   useEffect(() => {
     if (!on || running.current) return;
     running.current = true;
@@ -150,7 +160,8 @@ export function useLookAlike(items: WardrobeItem[], photos: InspirationPhoto[]):
         setStatus('error');
         setError(err instanceof Error ? err.message : 'Photo matching could not start.');
       } finally {
-        running.current = false;
+        // One that was stopped doesn't speak for the pass that came after it.
+        if (!stale()) running.current = false;
       }
     })();
   }, [on, items, photos, kick]);

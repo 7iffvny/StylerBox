@@ -5,7 +5,7 @@
 //    photos of pieces that look alike get looks that point the same way.
 // Nothing leaves the device.
 import type { Category, WardrobeItem } from '../types';
-import { loadModel } from './onnxModels';
+import { loadModel, runModel } from './onnxModels';
 import { findPanels, joinedParts, splitLayers, type Part, type Panel } from './photoPanels';
 import { findNearestColorName, loadImageElement } from './vision';
 
@@ -337,7 +337,6 @@ async function photoCanvas(dataUrl: string): Promise<HTMLCanvasElement> {
 
 /** The look of a picture: fitted whole onto a white square, as store photos are. */
 async function lookOf(src: HTMLCanvasElement): Promise<Float32Array> {
-  const { ort, session } = await loadModel(CLIP_FILE);
   const [, ctx] = canvas(CLIP_SIZE, CLIP_SIZE);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, CLIP_SIZE, CLIP_SIZE);
@@ -347,22 +346,17 @@ async function lookOf(src: HTMLCanvasElement): Promise<Float32Array> {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(src, (CLIP_SIZE - w) / 2, (CLIP_SIZE - h) / 2, w, h);
   const rgba = ctx.getImageData(0, 0, CLIP_SIZE, CLIP_SIZE).data;
-  const input = new ort.Tensor('float32', toModelInput(rgba, CLIP_SIZE, CLIP_MEAN, CLIP_STD), [1, 3, CLIP_SIZE, CLIP_SIZE]);
-  const out = await session.run({ [session.inputNames[0]]: input });
-  return normalizeVec(out[session.outputNames[0]].data as Float32Array);
+  const out = await runModel(CLIP_FILE, toModelInput(rgba, CLIP_SIZE, CLIP_MEAN, CLIP_STD), [1, 3, CLIP_SIZE, CLIP_SIZE]);
+  return normalizeVec(out.data);
 }
 
 /** Which piece each part of the photo is, on the model's 128 × 128 grid. */
 async function labelGrid(src: HTMLCanvasElement, size = SEG_SIZE): Promise<{ labels: Uint8Array; size: number }> {
-  const { ort, session } = await loadModel(SEG_FILE);
   const [, ctx] = canvas(size, size);
   ctx.drawImage(src, 0, 0, size, size);
   const rgba = ctx.getImageData(0, 0, size, size).data;
-  const input = new ort.Tensor('float32', toModelInput(rgba, size, SEG_MEAN, SEG_STD), [1, 3, size, size]);
-  const out = await session.run({ [session.inputNames[0]]: input });
-  const logits = out[session.outputNames[0]];
-  const [, n, gh, gw] = logits.dims;
-  const scores = logits.data as Float32Array;
+  const { data: scores, dims } = await runModel(SEG_FILE, toModelInput(rgba, size, SEG_MEAN, SEG_STD), [1, 3, size, size]);
+  const [, n, gh, gw] = dims;
   return { labels: dropDoubtfulHat(argmaxLabels(scores, n, gh * gw), scores), size: gw };
 }
 

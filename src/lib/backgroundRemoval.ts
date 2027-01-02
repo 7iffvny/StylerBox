@@ -3,7 +3,7 @@
 // onnxruntime-web (MIT). The app serves both itself: the runtime as a hashed build asset and
 // the model from ./bg/ (put there by scripts/copy-bg-assets.mjs), so no photo ever leaves the
 // device, and it works offline once the service worker has kept the files.
-import { loadModel } from './onnxModels';
+import { runModel } from './onnxModels';
 import type { VisualFingerprint } from '../types';
 import { PHOTO_MAX, dataUrlToProcessedImages, loadImageElement } from './vision';
 
@@ -99,7 +99,6 @@ async function removeBackground(
   img: HTMLImageElement,
   options: { background?: string } = {}
 ): Promise<string> {
-  const { ort, session } = await loadModel(MODEL_FILE);
   const srcW = img.naturalWidth || img.width;
   const srcH = img.naturalHeight || img.height;
   if (!srcW || !srcH) throw new Error('That photo is empty.');
@@ -117,10 +116,8 @@ async function removeBackground(
   const smallCtx = ctx2d(small);
   smallCtx.drawImage(work, 0, 0, MODEL_SIZE, MODEL_SIZE);
   const input = toModelInput(smallCtx.getImageData(0, 0, MODEL_SIZE, MODEL_SIZE).data);
-  const tensor = new ort.Tensor('float32', input, [1, 3, MODEL_SIZE, MODEL_SIZE]);
-  const results = await session.run({ [session.inputNames[0]]: tensor });
-  const output = results[session.outputNames[0]];
-  const alpha = maskToAlpha(output.data as Float32Array);
+  const output = await runModel(MODEL_FILE, input, [1, 3, MODEL_SIZE, MODEL_SIZE]);
+  const alpha = maskToAlpha(output.data);
 
   // Scale the mask up to the photo and use it as the photo's transparency.
   const maskSmall = canvas(MODEL_SIZE, MODEL_SIZE);

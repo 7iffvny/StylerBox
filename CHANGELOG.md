@@ -259,6 +259,10 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Outfits and the Diary no longer freeze for seconds while photo matching reads new photos: the on-device
+  models run in the background, one pass at a time, and only while Outfits is open. Removing a photo's
+  background doesn't freeze the screen either.
+- The bar at the bottom changes the moment you switch screens.
 - Small, blurry photos swap to the store's own sharp one by themselves when a piece is added or given its code,
   whenever the store has a photo of that exact color.
 - Blurry photos cut from wide phone screenshots count as blurry too, whatever their size in pixels, so they get swapped.
