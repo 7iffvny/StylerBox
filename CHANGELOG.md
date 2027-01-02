@@ -259,6 +259,9 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Fixed
 
+- Store photo works for New Balance and Foot Locker shoes: put the style code from the box or the tongue label
+  (like W9060EEI) in Product ID, or save the Foot Locker link, and the sharp photo replaces the blurry one.
+- On Today, the last piece's name stays under its photo when a layer is left out, instead of jumping beside it.
 - An order screenshot uploaded with Add no longer becomes the piece's photo. It's read like Import Order, so each
   piece gets its own photo, name, size and price, and the screenshot isn't sent to AI as a photo first.
 - Foot Locker orders import properly: the shoe's own photo instead of the "Processing" icon, a clean name, Shoes as

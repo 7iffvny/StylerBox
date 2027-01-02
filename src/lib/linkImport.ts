@@ -204,8 +204,9 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreview | null>
   }
 }
 
+/** Through the free image proxy, on white where the picture is see-through (black otherwise). */
 export function proxiedImageUrl(imageUrl: string, width = 1000): string {
-  return `${IMAGE_PROXY}?url=${encodeURIComponent(imageUrl)}&w=${width}&output=jpg`;
+  return `${IMAGE_PROXY}?url=${encodeURIComponent(imageUrl)}&w=${width}&output=jpg&bg=white`;
 }
 
 async function fetchImage(url: string): Promise<string | null> {

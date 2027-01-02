@@ -8,6 +8,9 @@ vi.mock('./linkImport', () => ({
   proxiedImageUrl: (url: string) => `proxy:${url}`,
 }));
 
+const productOnWhite = vi.fn<(photo: string, minRatio: number) => Promise<string | null>>();
+vi.mock('./vision', () => ({ productOnWhite: (photo: string, r: number) => productOnWhite(photo, r) }));
+
 const {
   STORES,
   canFindStorePhoto,
@@ -178,6 +181,30 @@ describe('American Eagle', () => {
 
   it('knows the store from the link when the brand is blank', () => {
     expect(canFindStorePhoto({ purchaseUrl: 'https://www.ae.com/us/en/p/0123_5477_342' })).toBe(true);
+  });
+});
+
+describe('Foot Locker', () => {
+  const url = 'https://www.footlocker.com/product/new-balance-9060-womens/W9060EEI.html';
+
+  it("finds a New Balance shoe by its style code, however it's typed, or by its link", async () => {
+    fetchImageAsDataUrl.mockResolvedValue('data:shoe');
+    productOnWhite.mockResolvedValue('data:framed');
+    for (const piece of [{ brand: 'New Balance', productCode: 'w9060eei' }, { brand: 'Foot Locker', purchaseUrl: url }, { purchaseUrl: url }]) {
+      expect(await findStorePhoto(piece)).toBe('data:framed');
+      expect(fetchImageAsDataUrl).toHaveBeenLastCalledWith('proxy:https://images.footlocker.com/is/image/EBFL2/W9060EEI?wid=1400');
+    }
+  });
+
+  it('takes its shoebox drawing for an unknown code as no photo', async () => {
+    fetchImageAsDataUrl.mockResolvedValue('data:box');
+    productOnWhite.mockResolvedValue(null);
+    expect(await findStorePhoto({ brand: 'New Balance', productCode: 'W9060QQQ' })).toBeNull();
+  });
+
+  it('has nothing to go on without a code', () => {
+    expect(canFindStorePhoto({ brand: 'New Balance' })).toBe(false);
+    expect(canFindStorePhoto({ brand: 'New Balance', productCode: '482942' })).toBe(false);
   });
 });
 

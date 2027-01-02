@@ -97,6 +97,25 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * A cut-out product picture on a white 3:4 with a little room each side. Null when it's narrower
+ * than `minRatio` (width / height): a store's "no photo" drawing, not the product.
+ */
+export async function productOnWhite(dataUrl: string, minRatio: number): Promise<string | null> {
+  const img = await loadImageElement(dataUrl);
+  const { naturalWidth: w, naturalHeight: h } = img;
+  if (!w || !h || w / h < minRatio) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * 1.14);
+  canvas.height = Math.round((canvas.width * 4) / 3);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, Math.round((canvas.width - w) / 2), Math.round((canvas.height - h) / 2));
+  return canvas.toDataURL('image/jpeg', 0.92);
+}
+
 export function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

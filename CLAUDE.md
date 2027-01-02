@@ -137,6 +137,9 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
   is open and sends `Access-Control-Allow-Origin: *`, so no proxy. The id (`0123_5477_342`,
   style and colour) is the end of the product link the order PDF puts on each piece's photo and
   name; import saves that link as `purchaseUrl` and the id as `storeImageId`.
+- **Foot Locker / New Balance photos:** `images.footlocker.com/is/image/EBFL2/{style code}?wid=1400`, through weserv
+  (no CORS). See-through PNGs right up to the shoe's edges, so `productOnWhite` frames them. An unknown code answers 200
+  with a square shoebox drawing. Order emails don't show the code.
 - **Product links:** import saves the product link beside every piece, whatever the store, so a
   store added to `stores.ts` later can find photos for pieces already in the closet.
 - **Open-Meteo:** free and needs no key. **Tesseract.js** and the on-device models are self-hosted

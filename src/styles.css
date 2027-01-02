@@ -2276,13 +2276,6 @@ img {
 .today-leave::after { content: ''; position: absolute; inset: -7px; }
 .today-leave:hover { color: var(--ink); }
 .today-left { margin: 0; padding: 14px 18px 0; }
-/* An odd last piece sits beside its note instead of leaving a hole in the grid. */
-@media (max-width: 679px) {
-  .today-piece:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .today-piece:last-child:nth-child(odd) .today-piece-open { flex-direction: row; align-items: center; gap: 12px; }
-  .today-piece:last-child:nth-child(odd) .today-leave:not(.today-swap) { right: calc(50% + 12px); }
-  .today-piece:last-child:nth-child(odd) img { width: calc(50% - 6px); margin: 0; }
-}
 .today-actions { display: flex; align-items: center; gap: 8px; padding: 18px 18px 0; }
 .today-actions .btn, .today-worn { flex: 1; justify-content: center; white-space: nowrap; padding-inline: 10px; }
 .today-actions .icon-btn { flex-shrink: 0; }

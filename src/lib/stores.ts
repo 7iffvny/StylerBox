@@ -7,6 +7,7 @@
 // A template is used only when every code it names is known and looks right.
 import type { Box } from './orderParse';
 import type { PageLink } from './orderPdf';
+import { productOnWhite } from './vision';
 import { fetchImageAsDataUrl, fetchLinkPreview, proxiedImageUrl } from './linkImport';
 
 type CodeKey = 'productCode' | 'colorCode' | 'storeImageId';
@@ -20,6 +21,13 @@ export interface StoreSpec {
   ratio: number;
   /** Its image server doesn't let other sites download, so go through the free image proxy. */
   proxy?: boolean;
+  /** Codes are all capitals ("w9060eei" is W9060EEI). */
+  capitals?: boolean;
+  /**
+   * Its photos are cut-outs right up to their edges, so they're set on a white 3:4 with some
+   * room. One narrower than this (width / height) is its "no photo" drawing, not the piece.
+   */
+  cutoutMinRatio?: number;
   /** What each code must look like to be used (after colorDigits is applied). */
   codes: Partial<Record<CodeKey, string>>;
   /** Colour codes are the last this many digits, padded with zeros ("Color: 057" → "57"). */
@@ -81,6 +89,20 @@ export const STORES: StoreSpec[] = [
     photos: ['https://s7d2.scene7.com/is/image/aeo/{storeImageId}_f?wid=1400&fmt=jpeg&qlt=88'],
     pages: ['https://www.ae.com/us/en/p/{storeImageId}'],
   },
+  {
+    // Named by the maker's style code (W9060EEI), which its order emails leave out: it's on the
+    // shoe box, the tongue label and the end of the product link. New Balance's own colours are
+    // here under the same code, and a shoe bought at Foot Locker has its maker as the brand.
+    name: 'Foot Locker',
+    brands: 'foot\\s*locker|new\\s*balance',
+    ratio: 3 / 4,
+    proxy: true,
+    capitals: true,
+    cutoutMinRatio: 1.2,
+    codes: { productCode: '^[A-Z]{1,3}\\d{3,4}[A-Z0-9]{1,4}$' },
+    links: ['^https?://(?:www\\.)?footlocker\\.com/(?:[^/?#]+/)*product/[^/?#]+/(?<productCode>[A-Z0-9]+)\\.html'],
+    photos: ['https://images.footlocker.com/is/image/EBFL2/{productCode}?wid=1400'],
+  },
 ];
 
 /** Photos that aren't a store's own are judged against this shape. */
@@ -131,6 +153,7 @@ export function storeCodes(store: StoreSpec, piece: PieceRef): PhotoCodes {
       const digits = value.match(/\d+/)?.[0] ?? '';
       value = digits ? digits.slice(-store.colorDigits).padStart(store.colorDigits, '0') : '';
     }
+    if (store.capitals) value = value.toUpperCase();
     const pattern = store.codes[key];
     if (value && pattern && new RegExp(pattern).test(value)) out[key] = value;
   }
@@ -199,7 +222,11 @@ export interface FindOptions {
 export async function findStorePhoto(piece: PieceRef, { thorough = true }: FindOptions = {}): Promise<string | null> {
   const plan = storePhotoPlan(piece);
   if (!plan) return null;
-  const download = (url: string) => fetchImageAsDataUrl(plan.store.proxy ? proxiedImageUrl(url) : url);
+  const download = async (url: string) => {
+    const photo = await fetchImageAsDataUrl(plan.store.proxy ? proxiedImageUrl(url) : url);
+    const { cutoutMinRatio } = plan.store;
+    return photo && cutoutMinRatio ? productOnWhite(photo, cutoutMinRatio) : photo;
+  };
   for (const url of plan.photos) {
     const photo = await download(url);
     if (photo) return photo;

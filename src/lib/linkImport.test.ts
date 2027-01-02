@@ -200,7 +200,7 @@ describe('images', () => {
 
   it('passes data URLs through and builds proxy addresses', async () => {
     expect(await fetchImageAsDataUrl('data:image/png;base64,AAA')).toBe('data:image/png;base64,AAA');
-    expect(proxiedImageUrl('https://a.com/x.jpg', 500)).toBe('https://images.weserv.nl/?url=https%3A%2F%2Fa.com%2Fx.jpg&w=500&output=jpg');
+    expect(proxiedImageUrl('https://a.com/x.jpg', 500)).toBe('https://images.weserv.nl/?url=https%3A%2F%2Fa.com%2Fx.jpg&w=500&output=jpg&bg=white');
   });
 
   it('gives up quietly when neither the store nor the proxy answers', async () => {
