@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OcrLine } from './orderParse';
-import { hasOwnText, pieceText, readPageText, withoutOverlays, withoutPhotoScraps, withoutPrintedMargins } from './orderRead';
+import { isCutLine, hasOwnText, pieceText, readPageText, withoutOverlays, withoutPhotoScraps, withoutPrintedMargins } from './orderRead';
 import { textLines, type TextPiece } from './orderPdf';
 
 const line = (text: string, y: number, x = 100, h = 20): OcrLine => ({
@@ -108,5 +108,27 @@ describe('readPageText: a text column read on its own', () => {
     const page = readPageText({ width: 1780, height: 2176, lines: [], text: '', column: { left: 981, lines: column }, pictures: [] });
     expect(page.lines.map((l) => l.text)).not.toContain('s each item ships.');
     expect(page.items[0]).toMatchObject({ name: 'Nike Sportswear Club Tank', size: 'XS', price: 22.97, colorName: 'Oil Green' });
+  });
+});
+
+describe('a wide line cut in two where the text column starts', () => {
+  const at = (text: string, x0: number, y0: number, x1: number, y1 = y0 + 61) => ({ text, bbox: { x0, y0, x1, y1 }, confidence: 95 });
+  const whole = [
+    at("You'll get a tracking number as each package ships.", 120, 3558, 1580),
+    at("New Balance 9060 - Women's", 744, 3898, 1690),
+    at('= By Size 08.5', 560, 4027, 960),
+    at('$150.00', 744, 4247, 968),
+  ];
+  const own = [at("New Balance 9060 - Women's", 744, 3898, 1690), at('Size 08.5', 741, 4027, 960), at('$150.00', 744, 4247, 968)];
+
+  it("keeps Foot Locker's tracking notice out of the name", () => {
+    const column = { left: 518, lines: [at('cking number as each package ships.', 522, 3558, 1580), ...own] };
+    const { items } = readPageText({ width: 2508, height: 5450, lines: whole, text: '', column });
+    expect(items.map((i) => [i.name, i.size, i.price])).toEqual([['New Balance 9060', '8.5', 150]]);
+  });
+
+  it("keeps a piece's own line when only photo scraps were cut off it", () => {
+    expect(isCutLine(own[1], whole, 518)).toBe(false);
+    expect(isCutLine(own[0], whole, 518)).toBe(false);
   });
 });

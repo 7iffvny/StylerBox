@@ -74,7 +74,7 @@ export function readPageText(read: PageRead): PageText {
     // The column is read from 10 px left of where its text starts, so a line starting right at
     // that edge is a wider line cut in two (Nike's "Tracking updates as each item ships." read as
     // "s each item ships."), not the column's own.
-    const own = read.column.lines.filter((l) => l.bbox.x0 > read.column!.left + 3);
+    const own = read.column.lines.filter((l) => l.bbox.x0 > read.column!.left + 3 && !isCutLine(l, read.lines, read.column!.left));
     lines = [...withoutPhotoScraps(own), ...statuses];
   }
   lines = withoutPrintedMargins(lines, [...read.lines, ...(read.pdfText ?? [])], read.height);
@@ -104,6 +104,30 @@ export function withoutPrintedMargins(lines: OcrLine[], marks: OcrLine[], height
   const foot = printed.filter((l) => l.bbox.y0 > height * 0.92).reduce((y, l) => Math.min(y, l.bbox.y0), Infinity);
   if (head < 0 && foot === Infinity) return lines;
   return lines.filter((l) => l.bbox.y0 > head + 2 && l.bbox.y1 < foot - 2);
+}
+
+/**
+ * True when a line of the text column is the end of a wider line on the page, cut in two where
+ * the column starts: Foot Locker's "You'll get a tracking number as each package ships." read
+ * as "cking number as each package ships." Scraps of a photo before a piece's own line
+ * ("= By Size 08.5") aren't a wider line: what was cut off has to read as words.
+ */
+export function isCutLine(line: OcrLine, whole: OcrLine[], left: number): boolean {
+  const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
+  const cut = words(line.text);
+  // The first word may be half a word, or misread where it was cut, so the rest must match.
+  const rest = cut.slice(1).join(' ');
+  if (rest.length < 4) return false;
+  const h = line.bbox.y1 - line.bbox.y0 || 1;
+  return whole.some((w) => {
+    if (w.bbox.x0 >= left - h * 0.5 || Math.min(w.bbox.y1, line.bbox.y1) - Math.max(w.bbox.y0, line.bbox.y0) < h * 0.5) return false;
+    const all = words(w.text);
+    if (all.length < cut.length || all.slice(all.length - cut.length + 1).join(' ') !== rest) return false;
+    const before = all.slice(0, all.length - cut.length);
+    const joint = all[all.length - cut.length];
+    const halved = joint.length > cut[0].length && joint.endsWith(cut[0].slice(1));
+    return before.filter((b) => /^[a-z][a-z'’]{2,}[.,:]?$/.test(b)).length >= (halved ? 1 : 2);
+  });
 }
 
 /** The text of one piece: its own lines, for asking AI about that piece alone. */

@@ -263,6 +263,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
   piece gets its own photo, name, size and price, and the screenshot isn't sent to AI as a photo first.
 - Foot Locker orders import properly: the shoe's own photo instead of the "Processing" icon, a clean name, Shoes as
   the category, and the maker (New Balance) as the brand.
+- A notice above a piece that's wider than the text column ("You'll get a tracking number…") no longer joins its name.
 - The camera opens at its full size on an iPhone, instead of small with black around it at first.
 - Log Outfit no longer freezes on phones with a big closet: opening it, typing in its search, picking a piece and
   saving are all quicker. It and the Diary now show small copies of the photos, made once and kept on the device,
