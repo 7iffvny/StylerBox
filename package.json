@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "icons": "node design/generate-icons.mjs"
+    "icons": "node design/generate-icons.mjs",
+    "phone-check": "node scripts/phone-check.mjs"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^6.0.1",
@@ -39,6 +40,7 @@
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "oxlint": "^1.98.0",
+    "playwright-core": "^1.63.0",
     "typescript": "^5.6.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

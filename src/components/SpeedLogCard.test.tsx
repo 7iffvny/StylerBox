@@ -32,3 +32,19 @@ it('sends exactly the text it shows, keeps it when that fails, and starts over o
   await act(async () => root.unmount());
   host.remove();
 });
+
+it('says what Automatic posts, and where, before it is turned on', async () => {
+  localStorage.clear();
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(SpeedLogCard, { itemCount: 134, onNotify: vi.fn() })));
+  const chip = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  expect(chip('Off').getAttribute('aria-pressed')).toBe('true');
+  expect(host.textContent).toMatch(/publicly on StylerBox's GitHub page/);
+  await act(async () => chip('Automatic').click());
+  expect(speedLog()).not.toBeNull();
+  await act(async () => chip('Off').click());
+  expect(localStorage.length).toBe(0);
+  await act(async () => root.unmount());
+  host.remove();
+});

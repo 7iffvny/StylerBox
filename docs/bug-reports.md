@@ -48,3 +48,7 @@ Supabase keeps its own copy, so do this again whenever that file changes.
 turned on, stays on the device, and **Send speed log** files it here as an issue titled "Speed log".
 It holds timings, the number of pieces and device details, never typed text, photos or piece names.
 It starts over after each app update. The function needs no change for it.
+
+**Automatic**, in the same place, sends freezes and crashes without being asked: a speed log once a day at most, and up
+to three crashes. They're public too, so each person turns it on for themselves. Their titles end in "(automatic)", and
+GitHub doesn't email you about those.

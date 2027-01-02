@@ -16,13 +16,13 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FramedNotice } from './components/FramedNotice';
 import { isFramed } from './lib/framed';
 import { keepForOffline } from './lib/offlineFiles';
-import { resumeSpeedLog } from './lib/speedLog';
+import { resumeReports } from './lib/selfReport';
 import { reloadOnStaleBuild } from './lib/staleBuild';
 
 // A deploy replaces the files an open tab loads later; reload instead of breaking.
 reloadOnStaleBuild();
 // Only when it was turned on in Settings.
-resumeSpeedLog();
+resumeReports();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

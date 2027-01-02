@@ -7,6 +7,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 
 ### Added
 
+- Speed Log has an Automatic setting: freezes and crashes are sent on their own, for anyone who turns it on.
+- Every update is used like a phone before it goes live, and stays back if a screen freezes or crashes.
 - Diary entries can be edited: the pencil beside an entry changes its day, occasion, pieces and notes, and the
   wear counts follow.
 - The Evening occasion is now called Date, everywhere it's used.

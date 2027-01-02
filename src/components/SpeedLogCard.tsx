@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Check, Gauge, Loader2 } from 'lucide-react';
 import { canReportBugs, sendBugReport } from '../lib/bugReport';
+import { reportsItself, setReportsItself } from '../lib/selfReport';
 import { SLOW_MS, speedLog, speedLogText, startSpeedLog, stopSpeedLog } from '../lib/speedLog';
+
+type Mode = 'auto' | 'on' | 'off';
 
 /** Settings card: turns the speed log on, shows exactly what's in it, and sends it. */
 export function SpeedLogCard({ itemCount, onNotify }: { itemCount: number; onNotify: (msg: string) => void }) {
-  const [on, setOn] = useState(() => Boolean(speedLog()));
+  const [mode, setMode] = useState<Mode>(() => (reportsItself() ? 'auto' : speedLog() ? 'on' : 'off'));
+  const on = mode !== 'off';
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
@@ -23,13 +27,14 @@ export function SpeedLogCard({ itemCount, onNotify }: { itemCount: number; onNot
   const count = kinds.reduce((n, k) => n + k.n, 0);
   const slow = kinds.reduce((n, k) => n + k.slow, 0);
 
-  const turn = (next: boolean) => {
-    if (next === on) return;
-    if (next) startSpeedLog();
-    else stopSpeedLog();
+  const turn = (next: Mode) => {
+    if (next === mode) return;
+    setReportsItself(next === 'auto');
+    if (next === 'off') stopSpeedLog();
+    else if (!speedLog()) startSpeedLog();
     setSent(null);
     setError(null);
-    setOn(next);
+    setMode(next);
   };
 
   const send = async () => {
@@ -63,16 +68,24 @@ export function SpeedLogCard({ itemCount, onNotify }: { itemCount: number; onNot
         <h2 className="section-title">Speed Log</h2>
       </div>
       <p className="text-sm secondary" style={{ margin: 0 }}>
-        If StylerBox feels slow, turn this on and use it as usual. It times how long each tap and letter takes on this
-        device. It stays here until you send it.
+        Times how long each tap and letter takes on this device, to find what&apos;s slow.{' '}
+        {mode === 'auto'
+          ? "Freezes and crashes are sent on their own, so there's nothing for you to do."
+          : 'It stays here until you send it.'}
       </p>
       <div className="chip-group" role="group" aria-label="Speed log">
-        {([[true, 'On'], [false, 'Off']] as Array<[boolean, string]>).map(([value, label]) => (
-          <button key={label} type="button" className={`chip ${on === value ? 'selected' : ''}`} aria-pressed={on === value} onClick={() => turn(value)}>
+        {([...(canReportBugs() ? [['auto', 'Automatic']] : []), ['on', 'On'], ['off', 'Off']] as Array<[Mode, string]>).map(([value, label]) => (
+          <button key={label} type="button" className={`chip ${mode === value ? 'selected' : ''}`} aria-pressed={mode === value} onClick={() => turn(value)}>
             {label}
           </button>
         ))}
       </div>
+      {canReportBugs() && (
+        <p className="text-xs muted" style={{ margin: 0 }}>
+          Automatic sends by itself: it posts freezes and crashes publicly on StylerBox&apos;s GitHub page, a few a day at most. They have
+          timings, error types and device details, never what you type, your photos or the names of your pieces.
+        </p>
+      )}
 
       {sent && (
         <div className="row-wrap text-sm" role="status">
@@ -84,7 +97,7 @@ export function SpeedLogCard({ itemCount, onNotify }: { itemCount: number; onNot
         </div>
       )}
 
-      {on && count === 0 && !sent && (
+      {mode === 'on' && count === 0 && !sent && (
         <p className="text-sm muted" style={{ margin: 0 }}>
           It&apos;s on. Go use the part that feels slow, then come back here.
         </p>

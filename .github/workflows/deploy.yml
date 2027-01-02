@@ -1,6 +1,6 @@
 name: Deploy StylerBox to GitHub Pages
 
-# Every push to main is checked (lint, tests, build) and then published.
+# Every push to main is checked (lint, tests, build, and a run through the app at phone speed) and then published.
 # If any check fails, nothing is deployed and the live site stays as it was.
 on:
   push:
@@ -39,6 +39,9 @@ jobs:
           # Accounts for everyone (docs/accounts.md). Off unless repository variables are set.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - name: Use it like a phone
+        # A freeze or crash on any main screen stops here, so it never reaches anyone.
+        run: npm run phone-check
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:

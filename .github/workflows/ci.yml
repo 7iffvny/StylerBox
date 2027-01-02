@@ -31,3 +31,6 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Use it like a phone
+        # A freeze or crash on any main screen stops here, so it never reaches anyone.
+        run: npm run phone-check

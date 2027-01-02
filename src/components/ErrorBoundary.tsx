@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Bug, RefreshCw } from 'lucide-react';
 import { canReportBugs } from '../lib/bugReport';
+import { reportCrash } from '../lib/selfReport';
 import { ReportBugModal } from './ReportBugModal';
 
 interface Props {
@@ -25,6 +26,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('StylerBox ErrorBoundary caught:', error, info);
+    void reportCrash(error, 'Crash screen');
   }
 
   override render() {

@@ -84,6 +84,7 @@ import { clearTiles, prepareTiles } from './lib/tiles';
 import { clearTodayPick } from './hooks/useTodayPick';
 import { addWear, editWear, removeWear } from './lib/wears';
 import { requestPersistentStorage } from './lib/dataSafety';
+import { reportCrash, setPieceCount } from './lib/selfReport';
 import { timed } from './lib/speedLog';
 
 const NO_ITEMS: WardrobeItem[] = [];
@@ -143,6 +144,7 @@ export default function App() {
         return true;
       } catch (err) {
         console.error(err);
+        void reportCrash(err, 'Saving a change');
         notify(err instanceof Error && err.message ? err.message : 'Saving failed. Please try again.', undefined, true);
         return false;
       }
@@ -165,6 +167,8 @@ export default function App() {
     setInspiration(loadedInspiration);
     setStyleFeedback(loadedFeedback);
   }, []);
+
+  useEffect(() => setPieceCount(items.length), [items.length]);
 
   // Optional cloud sync. Does nothing until it's set up and signed in.
   const cloud = useCloudSync(refreshAll);
