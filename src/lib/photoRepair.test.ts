@@ -8,6 +8,7 @@ const photo = { width: 0, height: 0, trimBox: null as null | { x: number; y: num
 vi.mock('./vision', () => ({
   loadImageElement: async () => ({ naturalWidth: photo.width, naturalHeight: photo.height }),
   photoTrimBox: () => photo.trimBox,
+  productOnWhite: async (p: string) => p,
   blobToDataUrl: async () => 'data:image/jpeg;base64,store',
   dataUrlToProcessedImages: async () => ({
     imageDataUrl: 'data:image/jpeg;base64,trimmed',
@@ -16,7 +17,7 @@ vi.mock('./vision', () => ({
   }),
 }));
 
-const { canFetchStorePhoto, findSmallStorePhotos, isStorePhoto, isStoreShaped, swapInStorePhotos, trimItemPhoto } = await import('./photoRepair');
+const { canFetchStorePhoto, findSmallStorePhotos, isStorePhoto, isStoreShaped, refitCutouts, swapInStorePhotos, trimItemPhoto } = await import('./photoRepair');
 
 const uniqlo = (overrides = {}) =>
   makeItem({
@@ -225,5 +226,25 @@ describe('swapInStorePhotos', () => {
     expect(await swapInStorePhotos([uniqlo()], save, new Set())).toBe(0);
     expect(save).not.toHaveBeenCalled();
     expect(asked.some((u) => u.includes('microlink'))).toBe(false);
+  });
+});
+
+describe('refitCutouts', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('gets cut-off Nike store photos again, once, and tries again when offline that time', async () => {
+    const nike = uniqlo({ brand: 'Nike', productCode: 'BQ1260-410', colorCode: undefined, photoSource: 'store' });
+    const save = vi.fn();
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 500 }));
+    expect(await refitCutouts([nike], save)).toBe(0);
+    let n = 0;
+    const answer = async () => ({ ok: true, status: 200, blob: async () => new Blob([String(n++)], { type: 'image/jpeg' }) });
+    vi.stubGlobal('fetch', vi.fn(answer));
+    // The mock reads every picture alike, so each passes for the "no photo" drawing: still unfixed.
+    expect(await refitCutouts([nike], save)).toBe(0);
+    expect(localStorage.getItem('stylerbox_cutouts_refit_v1')).toBeNull();
+    // Nothing of that kind in the closet: done for good.
+    expect(await refitCutouts([uniqlo({ photoSource: 'store' })], save)).toBe(0);
+    expect(localStorage.getItem('stylerbox_cutouts_refit_v1')).toBe('1');
   });
 });

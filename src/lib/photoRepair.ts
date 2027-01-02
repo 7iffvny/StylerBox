@@ -294,6 +294,34 @@ export async function swapInStorePhotos(items: WardrobeItem[], save: SaveChange,
   return swapped;
 }
 
+const REFIT_KEY = 'stylerbox_cutouts_refit_v1';
+
+/**
+ * Once: gets the store photo again for cut-outs swapped in while tall ones (a tank) were cut off
+ * at the top and bottom. Tried again next time if any couldn't be downloaded.
+ */
+export async function refitCutouts(items: WardrobeItem[], save: SaveChange): Promise<number> {
+  try {
+    if (localStorage.getItem(REFIT_KEY) === '1' || navigator.onLine === false) return 0;
+  } catch {
+    return 0;
+  }
+  let fixed = 0;
+  let failed = false;
+  for (const item of items) {
+    if (item.photoSource !== 'store' || !storeFor(item.brand)?.cutoutPhotos) continue;
+    const next = await fetchStorePhoto(item, { thorough: false }).catch(() => null);
+    if (!next) {
+      failed = true;
+      continue;
+    }
+    await save(next, item);
+    fixed++;
+  }
+  if (!failed) localStorage.setItem(REFIT_KEY, '1');
+  return fixed;
+}
+
 /**
  * The piece with the store's own photo, replacing the old one outright (nothing is kept, to
  * save space on the device and in cloud sync). Null when the store photo can't be found.

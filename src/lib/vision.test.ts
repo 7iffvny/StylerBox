@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  whiteFrame,
   rowBackdrops,
   findTrimBox,
   findNearestColorName,
@@ -146,5 +147,16 @@ describe('rowBackdrops', () => {
     // A row where the piece runs to one edge has no backdrop of its own.
     for (let x = 0; x < 6; x++) data.set([180, 20, 30, 255], (3 * size + x) * 4);
     expect(rowBackdrops(data, size)[3]).toBeNull();
+  });
+});
+
+describe('whiteFrame', () => {
+  it('holds the whole cut-out, wide or tall, with room on every side', () => {
+    for (const [w, h] of [[1000, 441], [1000, 1000], [1000, 1555], [600, 1400]]) {
+      const frame = whiteFrame(w, h);
+      expect(frame.width).toBeGreaterThan(w);
+      expect(frame.height).toBeGreaterThan(h); // the navy Nike tank lost its straps and hem
+      expect(frame.width / frame.height).toBeCloseTo(3 / 4, 2);
+    }
   });
 });

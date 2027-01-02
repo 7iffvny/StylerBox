@@ -97,6 +97,12 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** The 3:4 that holds a cut-out this size with some room, whether it's wide (a shoe) or tall (a tank). */
+export function whiteFrame(w: number, h: number): { width: number; height: number } {
+  const width = Math.round(Math.max(w * 1.14, (h * 1.08 * 3) / 4));
+  return { width, height: Math.round((width * 4) / 3) };
+}
+
 /**
  * A cut-out product picture on a white 3:4 with a little room each side. One narrower than
  * `minRatio` (width / height) isn't a cut-out (a model on a backdrop) and comes back as it was.
@@ -107,8 +113,9 @@ export async function productOnWhite(dataUrl: string, minRatio: number): Promise
   if (!w || !h) return null;
   if (w / h < minRatio) return dataUrl;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(w * 1.14);
-  canvas.height = Math.round((canvas.width * 4) / 3);
+  const size = whiteFrame(w, h);
+  canvas.width = size.width;
+  canvas.height = size.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.fillStyle = '#FFFFFF';

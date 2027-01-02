@@ -107,6 +107,7 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
 - `stylerbox_store_photo_originals_dropped_v1`: dropped the originals kept from store-photo
   swaps. Swaps now replace the photo outright to save space. Background removal still keeps
   the original.
+- `stylerbox_cutouts_refit_v1`: gets Nike store photos again that were cut off at the top and bottom (`refitCutouts`).
 - `stylerbox_names_cleaned_v1`: cleaned names that were already saved with store notices.
 
 ## Free-service notes

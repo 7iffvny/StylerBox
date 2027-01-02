@@ -53,6 +53,7 @@ import {
   dropSwappedOriginal,
   fetchStorePhotos,
   findSmallStorePhotos,
+  refitCutouts,
   swapInStorePhotos,
   markStoreOriginalsDropped,
   storeOriginalsDropped,
@@ -257,6 +258,10 @@ export default function App() {
           current = await getAllItems();
           setItems(current);
         }
+      }
+      if (await refitCutouts(current, changeItem).catch(() => 0)) {
+        current = await getAllItems();
+        setItems(current);
       }
       // Blurry photos cut from an order: the store's own sharp one goes in by itself.
       const sharpened = await swapInStorePhotos(current, changeItem, storePhotosTried.current).catch(() => 0);
