@@ -44,6 +44,7 @@ so a new model needs a new file name.
 | `backgroundRemoval.ts` | On-device U²-Net small (onnxruntime-web), output on a white square |
 | `orderOcr.ts` / `orderParse.ts` / `orderMatch.ts` / `orderPdf.ts` | Order import: Tesseract.js OCR, photo crops, parsing, owned-piece check; PDFs become one picture per page (pdf.js), plus each page's links and, when its photos hold more detail than the page shows, a sharper copy that photos are cut from |
 | `orderRead.ts` | The text side of order import, with no pictures: printed PDF headers and footers dropped, a PDF's own text used when it has some (AE), the text column read on its own, then parsing |
+| `orderSpot.ts` | Spots an order screenshot uploaded on Add to wardrobe (PNG, or taller than a camera photo, then read) and hands it to Import Order already read. Runs before AI Auto-Tag, so an address on the page is never sent as a photo |
 | `orderCheck.ts` | The import's own check of every piece (name junk, category vs name, colour vs photo, missing size or price), and which of AI's re-read fixes to take |
 | `closetCheck.ts` | The same checks on saved pieces: safe name repairs run on their own (App, with the photo tidy-up), the rest show as "Needs a look"; `lookedRight` on a piece keeps what she dismissed |
 | `importFixes.ts` | Her corrections on the import screen, remembered per store and reapplied; synced as kind `importFixes` |

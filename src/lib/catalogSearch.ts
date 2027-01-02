@@ -64,7 +64,7 @@ export function guessCategoryAndSub(text: string): {
   // Shoe names ("Jordan", "Dunk") are brands too: "Jordan Air T-Shirt" is a tee.
   const garment = /(t-?shirt|\btee\b|shirt|hoodie|sweatshirt|jacket|pant|short|jogger|sock|\bhat\b|\bcap\b|bag|top\b|crew|\bbras?\b)/.test(s);
   const shoeWord = /(sneaker|trainer|loafer|boot(?![- ]?cut)|heel|sandal|\bflats?\b|mule|clog|slide|shoe)/.test(s);
-  if (shoeWord || (!garment && /(samba|dunk|air force|jordan)/.test(s))) {
+  if (shoeWord || (!garment && /(samba|dunk|air force|jordan|new balance\s+[a-z]{0,2}\d{3,4})/.test(s))) {
     if (/loafer/.test(s)) return { category: 'shoes', subcategory: 'Loafers' };
     if (/boot/.test(s)) return { category: 'shoes', subcategory: 'Boots' };
     if (/heel|pump/.test(s)) return { category: 'shoes', subcategory: 'Heels' };

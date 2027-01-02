@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, FileText, Loader2, Upload, X } from 'lucide-react';
 import type { AppSettings, Category, WardrobeItem } from '../types';
 import { CATEGORIES, NAMED_COLORS, SUBCATEGORIES } from '../lib/constants';
@@ -25,7 +25,8 @@ import {
 } from '../lib/stores';
 import { readOrderScreenshot, type ReadOrderResult } from '../lib/orderOcr';
 import { isOrderFile, isPdfFile, MAX_PDF_PAGES, PdfLockedError, pdfToPageImages, type PageLink } from '../lib/orderPdf';
-import { normalizeSize, piecesFromAI, type Box, type OcrLine } from '../lib/orderParse';
+import type { SpottedOrder } from '../lib/orderSpot';
+import { brandFor, normalizeSize, piecesFromAI, type Box, type OcrLine } from '../lib/orderParse';
 import { extractOrderPiecesWithAI, isAIConfigured, recheckOrderPieceWithAI } from '../lib/ai';
 import { checkPiece, takeFixes, type CheckField, type Problem } from '../lib/orderCheck';
 import { pieceText } from '../lib/orderRead';
@@ -40,6 +41,10 @@ interface ImportOrderModalProps {
   /** New pieces to add, and owned pieces with their missing details filled in. */
   onSave: (items: WardrobeItem[], updated: WardrobeItem[]) => Promise<void> | void;
   onClose: () => void;
+  /** An order found in a picture uploaded on Add to wardrobe, already read. */
+  start?: SpottedOrder | null;
+  /** That picture wasn't an order after all: use it as the piece's photo. */
+  onUseAsPhoto?: (dataUrl: string) => void;
 }
 
 interface Row {
@@ -142,9 +147,9 @@ function storeDetails(row: Row, brand: string) {
  * Add several pieces at once from a screenshot of an online order. The text is read on the
  * device, each piece gets its own editable card, and nothing is saved until "Add".
  */
-export function ImportOrderModal({ existingItems, settings, onSave, onClose }: ImportOrderModalProps) {
+export function ImportOrderModal({ existingItems, settings, onSave, onClose, start, onUseAsPhoto }: ImportOrderModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [stage, setStage] = useState<Stage>('pick');
+  const [stage, setStage] = useState<Stage>(start ? 'reading' : 'pick');
   // A stray tap outside or Escape shouldn't throw away an order being read or reviewed.
   const closeIfEmpty = () => {
     if (stage === 'pick') onClose();
@@ -280,7 +285,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
    * into one list. Each PDF page is read like a screenshot. With `append`, adds to the pieces
    * already on the review screen.
    */
-  const handleScreenshots = async (picked: Blob[], append = false) => {
+  const handleScreenshots = async (picked: Blob[], append = false, alreadyRead?: ReadOrderResult) => {
     const files = picked.filter(isOrderFile);
     if (!files.length) {
       setError("That file isn't a screenshot or PDF. Use a PNG, JPG or PDF of your order.");
@@ -344,7 +349,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
       const prefix = pages.length > 1 ? `Page ${i + 1} of ${pages.length}: ` : '';
       try {
         const dataUrl = pages[i];
-        const result = await readOrderScreenshot(
+        const result = alreadyRead ?? await readOrderScreenshot(
           dataUrl,
           (label, fraction) => setProgress({ label: prefix + label, fraction: (i + fraction) / pages.length }),
           pagePhotos[i] ? { sharp: sharpPages[i], pictures: pagePhotos[i], text: pageText[i] } : undefined
@@ -429,6 +434,14 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     void checkRows(newRows);
   };
 
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (!start || startedRef.current) return;
+    startedRef.current = true;
+    void handleScreenshots([start.file], false, start.read);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
+
   const startOver = () => {
     setRows([]);
     setStore('');
@@ -460,9 +473,9 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const primaryHex = row.colors[0] ? getColorHexByName(row.colors[0]) : fromPhoto?.primaryHex ?? '#8F9299';
     const image = processed?.imageDataUrl ?? swatchImage(store || row.subcategory, primaryHex);
     const price = Number(row.price);
-    const brand = store.trim();
+    const brand = brandFor(store.trim(), row.name);
     const colorNote = row.colorName && !row.colors.some((c) => c.toLowerCase() === row.colorName.toLowerCase());
-    const details = storeDetails(row, brand);
+    const details = storeDetails(row, store.trim());
     return {
       id: generateId('item'),
       name: row.name.trim(),
@@ -510,7 +523,7 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
     const price = Number(row.price);
     const details = storeDetails(row, store);
     return missingDetails(owned, {
-      brand: store.trim() || undefined,
+      brand: brandFor(store.trim(), row.name) || undefined,
       size: normalizeSize(row.size.trim()) || undefined,
       price: row.price.trim() && Number.isFinite(price) ? price : undefined,
       purchasedAt: row.purchasedAt || undefined,
@@ -573,6 +586,21 @@ export function ImportOrderModal({ existingItems, settings, onSave, onClose }: I
 
         <div className="modal-body stack-md">
           {error && <div className="alert-banner error">{error}</div>}
+
+          {start && onUseAsPhoto && stage === 'review' && (
+            <div className="text-xs muted">
+              Your picture looked like an order, so its pieces were read out of it.{' '}
+              <button
+                type="button"
+                className="text-xs muted"
+                style={{ textDecoration: 'underline' }}
+                disabled={saving}
+                onClick={async () => onUseAsPhoto(await blobToDataUrl(start.file))}
+              >
+                Use the whole picture as a photo instead
+              </button>
+            </div>
+          )}
 
           {stage === 'pick' && (
             <div

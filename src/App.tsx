@@ -66,6 +66,7 @@ import { SettingsView } from './components/SettingsView';
 import { AddItemModal } from './components/AddItemModal';
 import { withGuessedSeasons } from './lib/seasons';
 import { ImportOrderModal } from './components/ImportOrderModal';
+import type { SpottedOrder } from './lib/orderSpot';
 import { AddFromLinkModal } from './components/AddFromLinkModal';
 import { ItemDetailModal } from './components/ItemDetailModal';
 import { BackupReminderBanner } from './components/BackupReminderBanner';
@@ -113,6 +114,8 @@ export default function App() {
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [showReportBug, setShowReportBug] = useState(false);
   const [showImportOrder, setShowImportOrder] = useState(false);
+  /** An order screenshot uploaded on Add to wardrobe, handed to Import Order already read. */
+  const [spottedOrder, setSpottedOrder] = useState<SpottedOrder | null>(null);
   const [editItem, setEditItem] = useState<WardrobeItem | null>(null);
   const [prefillImage, setPrefillImage] = useState<string | null>(null);
   const [prefillName, setPrefillName] = useState('');
@@ -307,10 +310,15 @@ export default function App() {
     if (saved) setSelectedItem((curr) => (curr?.id === saved.id ? saved : curr));
   };
 
+  const closeImportOrder = () => {
+    setShowImportOrder(false);
+    setSpottedOrder(null);
+  };
+
   const handleImportOrder = async (newItems: WardrobeItem[], updated: WardrobeItem[] = []) => {
     await dbSaveItems([...newItems, ...updated]);
     await refreshAll();
-    setShowImportOrder(false);
+    closeImportOrder();
     const added = newItems.length === 1 ? `Added "${newItems[0].name}"` : `Added ${newItems.length} pieces from your order`;
     const filled = updated.length === 1 ? `filled in details on "${updated[0].name}"` : `filled in details on ${updated.length} pieces`;
     notify(
@@ -690,7 +698,12 @@ export default function App() {
           existingItems={items}
           settings={settings}
           onSave={handleImportOrder}
-          onClose={() => setShowImportOrder(false)}
+          onClose={closeImportOrder}
+          start={spottedOrder}
+          onUseAsPhoto={(img) => {
+            closeImportOrder();
+            openAddNew(img);
+          }}
         />
       )}
 
@@ -703,6 +716,11 @@ export default function App() {
           initialProduct={prefillProduct}
           settings={settings}
           onSave={handleSaveItem}
+          onOrderFound={(order) => {
+            setShowAddModal(false);
+            setSpottedOrder(order);
+            setShowImportOrder(true);
+          }}
           onClose={() => {
             setShowAddModal(false);
             setEditItem(null);

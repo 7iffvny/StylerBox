@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  brandFor,
   cleanName,
   colorsFromStoreName,
   detectStore,
@@ -1083,5 +1084,41 @@ describe('columnFromAnchors', () => {
   });
   it('is null without two piece words lining up', () => {
     expect(columnFromAnchors([w('$24.81', 130), w('Size', 900)], 1780)).toBeNull();
+  });
+});
+
+describe('a Foot Locker order email', () => {
+  // The layout of a real one, with made-up details.
+  const lines = [
+    L('Foot Locker', 1041, 879, 1605, 957),
+    L('Order: P0000000000000000000', 843, 1099, 1795, 1152),
+    L("We're working on your order now", 614, 1386, 2023, 1482),
+    L('Delivery', 1155, 2373, 1485, 2460),
+    L('Processing Shipped Delivered', 556, 2550, 2045, 2611),
+    L("New Balance 9060 - Women's", 783, 4103, 1779, 4164),
+    L('Size 08.5', 780, 4239, 1011, 4284),
+    L('Qty 1', 781, 4355, 901, 4411),
+    L('$150.00', 783, 4471, 1019, 4527),
+  ];
+
+  it('keeps the delivery tracker out of the piece, so its icon is not taken as the photo', () => {
+    const items = parseOrderLines(lines);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ name: 'New Balance 9060', size: '8.5', price: 150, category: 'shoes', subcategory: 'Sneakers' });
+    expect(items[0].box.y0).toBe(4103);
+    expect(items[0].returned).toBeUndefined();
+  });
+
+  it('leaves out any heading far above the name', () => {
+    const odd = lines.map((l) => (l.text.startsWith('Processing') ? { ...l, text: 'Getting it ready for you' } : l));
+    expect(parseOrderLines(odd)[0].name).toBe('New Balance 9060');
+  });
+
+  it('names the store, and the maker as the brand', () => {
+    expect(detectStore(lines.map((l) => l.text).join('\n'), [])).toBe('Foot Locker');
+    expect(brandFor('Foot Locker', 'New Balance 9060')).toBe('New Balance');
+    expect(brandFor('Foot Locker', 'Air Jordan 1 Mid')).toBe('Jordan');
+    expect(brandFor('Foot Locker', 'Crew Socks')).toBe('Foot Locker');
+    expect(brandFor('Uniqlo', 'Coach Jacket')).toBe('Uniqlo');
   });
 });

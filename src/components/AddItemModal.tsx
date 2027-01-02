@@ -45,6 +45,7 @@ import { generateId } from '../lib/db';
 import { canReguessSeasons, guessSeasons, sortSeasons } from '../lib/seasons';
 import { CameraCapture } from './CameraCapture';
 import { normalizeSize } from '../lib/orderParse';
+import { photoFromOrder, spotOrder, type SpottedOrder } from '../lib/orderSpot';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { usePasteListener } from '../hooks/usePasteListener';
 import { findUniqloPhoto, importProductLink, isUniqlo, photoMissMessage, uniqloProductUrl } from '../lib/linkImport';
@@ -60,6 +61,8 @@ interface AddItemModalProps {
   settings: AppSettings;
   /** Rejects when the piece couldn't be saved; the form then says why and stays open. */
   onSave: (item: WardrobeItem) => Promise<void>;
+  /** An order screenshot was uploaded as a new piece's photo: read its pieces instead. */
+  onOrderFound?: (order: SpottedOrder) => void;
   onClose: () => void;
 }
 
@@ -71,6 +74,7 @@ export function AddItemModal({
   initialProduct,
   settings,
   onSave,
+  onOrderFound,
   onClose,
 }: AddItemModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -79,6 +83,12 @@ export function AddItemModal({
   const [showCamera, setShowCamera] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [processingImg, setProcessingImg] = useState(false);
+  /** Reading a screenshot, to see whether it's an order. */
+  const [checkingOrder, setCheckingOrder] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  /** Counts the photos picked, so a slow read of an earlier one (or after closing) is dropped. */
+  const pickRef = useRef(0);
+  useEffect(() => () => void pickRef.current++, []);
   const [analyzingAI, setAnalyzingAI] = useState(false);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -281,14 +291,36 @@ export function AddItemModal({
     }
   };
 
-  const handleImageFile = async (file: File | Blob) => {
+  const handleImageFile = async (picked: File | Blob, fromCamera = false) => {
+    const pick = ++pickRef.current;
     setProcessingImg(true);
+    setPhotoNote(null);
     setShowCamera(false);
     setAiError(null);
     setAiMessage(null);
     setCleanError(null);
     try {
-      let processed = await fileToCompressedImages(file);
+      // An order screenshot isn't a photo of a piece. Checked before anything else, so the
+      // page's name and address never go to AI as if they were.
+      let photo: string | null = null;
+      const order = fromCamera ? null : await spotOrder(picked, () => setCheckingOrder(true));
+      if (pick !== pickRef.current) return;
+      setCheckingOrder(false);
+      if (order) {
+        const named = knownPieceRef.current.trim();
+        if (!named && onOrderFound) {
+          onOrderFound(order);
+          return;
+        }
+        // A piece already named keeps its details and only takes its photo from the order.
+        photo = photoFromOrder(order.read, named);
+        if (!photo) {
+          setPhotoNote("That's an order, and it isn't clear which photo in it is this piece. Crop the screenshot to the piece, or use Import Order in Wardrobe.");
+          return;
+        }
+        setPhotoNote('That was an order screenshot, so only the photo of the piece was used.');
+      }
+      let processed = photo ? await dataUrlToProcessedImages(photo) : await fileToCompressedImages(picked);
       let original = '';
       if (autoClean) {
         setCleaning(true);
@@ -319,7 +351,10 @@ export function AddItemModal({
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not process image.');
     } finally {
-      setProcessingImg(false);
+      if (pick === pickRef.current) {
+        setProcessingImg(false);
+        setCheckingOrder(false);
+      }
     }
   };
 
@@ -570,13 +605,18 @@ export function AddItemModal({
             <div className="stack-sm">
               {showCamera ? (
                 <CameraCapture
-                  onCapture={(blob) => handleImageFile(blob)}
+                  onCapture={(blob) => handleImageFile(blob, true)}
                   onCancel={() => setShowCamera(false)}
                 />
               ) : imageDataUrl ? (
                 <div className="stack-sm">
                   <div className="preview-box">
                     <img src={imageDataUrl} alt="Item preview" />
+                    {checkingOrder && (
+                      <div className="preview-busy" role="status">
+                        <Loader2 size={18} className="spin" /> Reading your screenshot…
+                      </div>
+                    )}
                     {cleaning && (
                       <div className="preview-busy">
                         <Loader2 size={18} className="spin" /> Removing background…
@@ -674,9 +714,9 @@ export function AddItemModal({
                     )}
                   </div>
                   <div>
-                    <div className="fw-600">Add a photo</div>
+                    <div className="fw-600" role="status">{checkingOrder ? 'Reading your screenshot…' : 'Add a photo'}</div>
                     <div className="text-xs muted" style={{ marginTop: 3 }}>
-                      Use your camera or upload an image
+                      Use your camera, or upload a photo or an order screenshot
                       <span className="mouse-only">, drop one here, or press Ctrl/Cmd+V to paste</span>
                     </div>
                   </div>
@@ -719,6 +759,7 @@ export function AddItemModal({
                   Clean backgrounds of new photos automatically (on this device, original kept)
                 </label>
               )}
+              {photoNote && <div className="text-xs muted" role="status">{photoNote}</div>}
               {cleanError && (
                 <div className="text-xs" role="alert" style={{ color: 'var(--yes)' }}>
                   {cleanError}
@@ -744,7 +785,7 @@ export function AddItemModal({
                 hidden
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) handleImageFile(file);
+                  if (file) handleImageFile(file, true);
                   e.target.value = '';
                 }}
               />

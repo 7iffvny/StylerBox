@@ -1,5 +1,5 @@
 import type { Category } from '../types';
-import { extractColorsFromText, guessCategoryAndSub } from './catalogSearch';
+import { extractColorsFromText, guessCategoryAndSub, POPULAR_BRANDS } from './catalogSearch';
 import { SUBCATEGORIES } from './constants';
 
 /**
@@ -91,6 +91,13 @@ const STATUS =
 export function isStatusLine(text: string): boolean {
   return STATUS.test(text);
 }
+
+/**
+ * A delivery tracker's steps read as one line ("Processing Shipped Delivered"), as Foot Locker
+ * draws above the pieces: how far along the order is, not a piece's status and never a name.
+ */
+const TRACKER_STEPS =
+  /^\W*(?:(?:order(?:ed)?|placed|confirmed|processing|preparing|packed|shipped|in\s+transit|out\s+for\s+delivery|delivered)\b\W*){2,}$/i;
 
 /** Statuses that mean the piece didn't stay. */
 const NOT_KEPT = /returned|refunded|exchanged|cancel/i;
@@ -224,6 +231,9 @@ export function normalizeSize(size: string | undefined): string | undefined {
   if (!size) return undefined;
   // The reader often reads a lone "S" as "§" or "$".
   if (/^\s*[§$]\s*$/.test(size)) return 'S';
+  // Foot Locker pads shoe sizes: "08.5" is 8.5. ("00" is a size of its own.)
+  const padded = /^\s*0([1-9](?:\.\d)?)\s*$/.exec(size);
+  if (padded) return padded[1];
   return /^(?:osfa?|os|o\/s|one\s+size(?:\s+fits\s+(?:all|most))?)$/i.test(size.trim()) ? 'One Size' : size;
 }
 
@@ -494,14 +504,17 @@ export function parseOrderLines(lines: OcrLine[]): ParsedOrderItem[] {
     }
     const found = readField(line.text);
     if (!found) {
-      if (isDateOnlyLine(line.text) || isButtonOnly(line.text) || SHIPMENT.test(line.text)) {
-        // Arrival dates or a "Track Order" button: whatever came before isn't part of a name.
+      if (isDateOnlyLine(line.text) || isButtonOnly(line.text) || SHIPMENT.test(line.text) || TRACKER_STEPS.test(line.text)) {
+        // Arrival dates, a "Track Order" button, a tracker: whatever came before isn't part of a name.
         pendingName = [];
       } else if (STATUS.test(line.text) || DEPARTMENT.test(line.text)) {
         // Shown above a piece's name, so whatever came before isn't part of it.
         if (STATUS.test(line.text)) status = line.text.trim();
         pendingName = [];
       } else if (isNameLike(line.text)) {
+        // A heading far up the page isn't the first line of this name.
+        const last = pendingName[pendingName.length - 1];
+        if (last && line.bbox.y0 - last.bbox.y1 > Math.max(1, line.bbox.y1 - line.bbox.y0) * 6) pendingName = [];
         pendingName.push(line);
         // A colourway line ("White/Varsity Red/Sail/Black") doesn't count toward the two name lines kept.
         if (pendingName.length > (pendingName.some((l) => isColourwayLine(l.text)) ? 3 : 2)) pendingName.shift();
@@ -631,7 +644,9 @@ function toItem(d: Draft, context: string): ParsedOrderItem | null {
   // "Nike Swoosh" + "Men's Dri-FIT Fleece Fitness Joggers": the department adds nothing once joined.
   const name = cleanName(
     nameLines.map((l, i) => cleanName(i > 0 ? withoutDept(l.text) : l.text)).join(' ')
-  );
+  )
+    // Foot Locker puts the department after the name: "New Balance 9060 - Women's".
+    .replace(/\s+[-–—]\s+(?:wo)?men['’]?s?$/i, '');
   if (details < 2 || (!name && !f.productCode)) return null;
   const split = splitColor(f.color ?? '');
   const storeItem = splitStoreItem(f.productCode);
@@ -818,6 +833,7 @@ const KNOWN_STORES: Array<[RegExp, string]> = [
   [/\baerie\b/, 'Aerie'],
   [/abercrombie/, 'Abercrombie & Fitch'],
   [/hollister/, 'Hollister'],
+  [/foot\s*locker/, 'Foot Locker'],
   [/nike\.com/, 'Nike'],
   [/\bae\.com\b/, 'American Eagle'],
 ];
@@ -874,6 +890,19 @@ export function isPrintMark(text: string): boolean {
   if (!tail) return false;
   const store = tail.replace(/\.com$/, '').replace(/\s+(?:us|usa|uk|ca|eu|au|jp|official\s+(?:site|store)|online(?:\s+store)?)$/, '');
   return KNOWN_STORES.some(([re]) => re.test(store) && store.replace(re, '').trim() === '');
+}
+
+/** Stores that sell other makers' things, so the store isn't the piece's brand. */
+const RETAILERS = /^(?:foot\s*locker|nordstrom(?:\s+rack)?|asos|urban\s+outfitters)$/i;
+/** Shoe makers such stores sell that aren't in the brand list. */
+const MORE_MAKERS = ['Jordan', 'Asics', 'Puma', 'Reebok', 'Hoka', 'UGG', 'Crocs', 'Salomon', 'Saucony', 'Brooks', 'Timberland', 'Champion'];
+
+/** A piece's brand: the store, or at a store that sells many makers, the maker its name starts with. */
+export function brandFor(store: string, name: string): string {
+  if (!RETAILERS.test(store)) return store;
+  const n = name.toLowerCase().replace(/^air\s+(?=jordan\b)/, '');
+  const makers = [...POPULAR_BRANDS.map((b) => b.name), ...MORE_MAKERS];
+  return makers.find((m) => n.startsWith(`${m.toLowerCase()} `)) ?? store;
 }
 
 /** Store name, when the order text names one or the codes follow Uniqlo's pattern. */

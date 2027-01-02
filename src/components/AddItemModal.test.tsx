@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddItemModal } from './AddItemModal';
 import { DEFAULT_SETTINGS, NAMED_COLORS } from '../lib/constants';
 import { makeItem } from '../test/factories';
+import { spotOrder } from '../lib/orderSpot';
+import { analyzeGarmentWithAI } from '../lib/ai';
+
+vi.mock('../lib/orderSpot', async (real) => ({ ...(await real<typeof import('../lib/orderSpot')>()), spotOrder: vi.fn() }));
+vi.mock('../lib/ai', async (real) => ({ ...(await real<typeof import('../lib/ai')>()), analyzeGarmentWithAI: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -92,5 +97,29 @@ describe('AddItemModal when a piece cannot be saved', () => {
     expect(onSave).toHaveBeenCalledOnce();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('out of storage');
     expect(save.disabled).toBe(false);
+  });
+});
+
+describe('AddItemModal given an order screenshot', () => {
+  it('hands it to Import Order, and never sends the page to AI', async () => {
+    const order = { file: new Blob(['x'], { type: 'image/png' }), read: { items: [], text: '', lines: [], photosFor: () => [] } };
+    vi.mocked(spotOrder).mockResolvedValue(order);
+    const onOrderFound = vi.fn();
+    act(() =>
+      root.render(
+        createElement(AddItemModal, {
+          existingItems: [],
+          settings: { ...DEFAULT_SETTINGS, geminiApiKey: 'test' },
+          onSave: async () => {},
+          onOrderFound,
+          onClose: () => {},
+        })
+      )
+    );
+    const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'shot.png', { type: 'image/png' })] });
+    await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(onOrderFound).toHaveBeenCalledWith(order);
+    expect(analyzeGarmentWithAI).not.toHaveBeenCalled();
   });
 });
