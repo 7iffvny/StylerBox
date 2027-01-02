@@ -229,6 +229,22 @@ describe('swapInStorePhotos', () => {
   });
 });
 
+describe('a photo of the wrong colour', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is swapped for the store's own, unless she picked it or said it looks right", async () => {
+    photo.width = 1050;
+    photo.height = 1400;
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, blob: async () => new Blob(['x'], { type: 'image/jpeg' }) }));
+    // Her blue Crew Neck tee, saved with the pale pink one's photo.
+    const pink = [{ hex: '#D8BBB7', weight: 0.51 }, { hex: '#C9AAA7', weight: 0.279 }];
+    const tee = (more = {}) => uniqlo({ colors: ['Blue'], fingerprint: { ...makeItem().fingerprint, dominantColors: pink }, ...more });
+    const save = vi.fn();
+    expect(await swapInStorePhotos([tee({ photoSource: 'own' }), tee({ lookedRight: ['color:The photo looks beige'] }), tee({ colors: ['Pink'] })], save, new Set())).toBe(0);
+    expect(await swapInStorePhotos([tee()], save, new Set())).toBe(1);
+  });
+});
+
 describe('refitCutouts', () => {
   afterEach(() => vi.unstubAllGlobals());
 

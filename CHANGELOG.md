@@ -262,6 +262,8 @@ All notable changes to StylerBox are documented here. Format loosely follows
 - Small, blurry photos swap to the store's own sharp one by themselves when a piece is added or given its code,
   whenever the store has a photo of that exact color.
 - Blurry photos cut from wide phone screenshots count as blurry too, whatever their size in pixels, so they get swapped.
+- A photo that plainly shows the wrong color (a blue tee with a pink tee's photo) is swapped for the store's own by itself.
+- Once a day, cloud sync clears stored photos left behind by deleted pieces.
 - Tall pieces (a Nike tank) keep their top and hem in the store photo; ones already cut off are fixed by themselves.
 - Nike and Jordan pieces get sharp photos too, from the style code on the order (like AR5193-100) or the nike.com link.
 - Outfit ideas no longer show black or white bars around photos: the photo's own backdrop carries on into the gap.

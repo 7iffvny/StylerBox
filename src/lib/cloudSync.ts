@@ -24,6 +24,7 @@ import { loadRuleRecords, putRuleRecord, removeStyleRules } from './styleRules';
 import {
   SYNC_KINDS,
   hashPhotos,
+  PHOTO_FIELDS,
   hashRecord,
   modifiedAt,
   planSync,
@@ -59,6 +60,8 @@ export interface SyncRemote {
   /** `hash` is the photo's fingerprint, so a copy kept from before it was replaced is never used. */
   downloadPhoto(path: string, hash: string): Promise<string>;
   removePhotos(paths: string[]): Promise<void>;
+  /** The records of a kind that have photos stored, as their ids appear in photoPath. */
+  listPhotoFolders(kind: SyncKind): Promise<string[]>;
 }
 
 export function photoPath(kind: SyncKind, id: string, field: string): string {
@@ -264,6 +267,37 @@ export class MassDeleteError extends Error {
  */
 export type CloudDeletes = 'ask' | 'push' | 'restore';
 
+const SWEEP_KEY = 'stylerbox_photo_sweep_v1';
+const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Once a day: clears stored photos whose record was deleted, which a deletion that lost its
+ * connection halfway leaves behind. Only records the cloud marks as deleted, and that aren't on
+ * this device, so a photo another device is still uploading is never touched. Returns how many
+ * records' photos were cleared.
+ */
+export async function sweepPhotos(
+  remote: SyncRemote,
+  deleted: Array<{ kind: SyncKind; id: string }>,
+  now = Date.now()
+): Promise<number> {
+  const last = Number(localStorage.getItem(SWEEP_KEY)) || 0;
+  if (now - last < SWEEP_EVERY_MS && now >= last) return 0;
+  let cleared = 0;
+  for (const kind of SYNC_KINDS) {
+    const fields = PHOTO_FIELDS[kind];
+    const gone = deleted.filter((d) => d.kind === kind);
+    if (!fields.length || !gone.length) continue;
+    const stored = new Set(await remote.listPhotoFolders(kind));
+    const left = gone.filter((d) => stored.has(encodeURIComponent(d.id)));
+    if (!left.length) continue;
+    await remote.removePhotos(left.flatMap((d) => fields.map((f) => photoPath(kind, d.id, f))));
+    cleared += left.length;
+  }
+  localStorage.setItem(SWEEP_KEY, String(now));
+  return cleared;
+}
+
 /**
  * One full sync. Safe to run again at any time: if it stops halfway, the next run
  * picks up where it left off, because progress is saved after each record.
@@ -409,6 +443,9 @@ export async function runSync(
     tick();
   }
   persist();
+  // Tidying up can wait for the next sync if it fails.
+  const gone = remoteMeta.filter((m) => m.deleted && !local.has(recordKey(m.kind, m.id)));
+  await sweepPhotos(remote, gone).catch(() => undefined);
   if (refused.size) result.refusedKinds = [...refused];
   if (noPhotoSpace) result.noPhotoSpace = noPhotoSpace;
   return result;

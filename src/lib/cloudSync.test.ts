@@ -19,6 +19,7 @@ import {
   PhotoSpaceFullError,
   runSync,
   saveLedger,
+  sweepPhotos,
   type RemoteRow,
   type SyncRemote,
 } from './cloudSync';
@@ -56,6 +57,9 @@ function fakeCloud() {
     },
     async removePhotos(paths) {
       for (const p of paths) files.delete(p);
+    },
+    async listPhotoFolders(kind) {
+      return [...new Set([...files.keys()].filter((p) => p.startsWith(`${kind}/`)).map((p) => p.split('/')[1]))];
     },
   };
   return { remote, rows, files, calls };
@@ -456,3 +460,17 @@ describe('a device that lost its closet', () => {
   });
 });
 
+
+describe('sweepPhotos', () => {
+  it("clears a deleted piece's leftover photos once a day, and nothing else", async () => {
+    localStorage.clear();
+    const { remote, files } = fakeCloud();
+    for (const id of ['gone', 'kept', 'arriving']) files.set(photoPath('items', id, 'imageDataUrl'), PHOTO);
+    files.set(photoPath('items', 'gone', 'thumbnailDataUrl'), THUMB);
+    expect(await sweepPhotos(remote, [{ kind: 'items', id: 'gone' }, { kind: 'items', id: 'long-gone' }], 1e12)).toBe(1);
+    expect([...files.keys()]).toEqual(['items/kept/imageDataUrl', 'items/arriving/imageDataUrl']);
+    files.set(photoPath('items', 'gone', 'imageDataUrl'), PHOTO);
+    expect(await sweepPhotos(remote, [{ kind: 'items', id: 'gone' }], 1e12 + 3600_000)).toBe(0);
+    expect(await sweepPhotos(remote, [{ kind: 'items', id: 'gone' }], 1e12 + 25 * 3600_000)).toBe(1);
+  });
+});

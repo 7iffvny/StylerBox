@@ -371,5 +371,15 @@ export function supabaseRemote(supabase: SupabaseClient, userId: string): SyncRe
       const { error } = await supabase.storage.from(BUCKET).remove(paths.map(objectPath));
       if (error) throw error;
     },
+    async listPhotoFolders(kind) {
+      const out: string[] = [];
+      const limit = 1000;
+      for (let offset = 0; ; offset += limit) {
+        const { data, error } = await supabase.storage.from(BUCKET).list(objectPath(kind), { limit, offset });
+        if (error) throw error;
+        out.push(...(data ?? []).map((f) => f.name));
+        if ((data ?? []).length < limit) return out;
+      }
+    },
   };
 }

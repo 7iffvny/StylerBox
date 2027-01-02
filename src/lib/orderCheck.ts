@@ -115,6 +115,12 @@ export function photoClash(color: string, photo: Array<{ hex: string; weight: nu
     const apart = Math.min(Math.abs(seen.hue - piece.hue), 360 - Math.abs(seen.hue - piece.hue));
     if (piece.chroma < 0.12 || apart > 50) return name();
   }
+  // A pale photo of the opposite colour: a pale pink tee saved as Blue. Only for pieces saved as a
+  // real colour, since the palette's faint tints on neutrals mean nothing.
+  if (piece.chroma >= 0.19 && seen.chroma >= 0.1) {
+    const apart = Math.min(Math.abs(seen.hue - piece.hue), 360 - Math.abs(seen.hue - piece.hue));
+    if (apart > 110) return name();
+  }
   // A light piece can't be a photo that's mostly near-black. (Not the other way round: a thin
   // dark piece on a white store backdrop is mostly backdrop.)
   if (main.weight >= 0.5 && piece.light > 80 && seen.light < 25) return name();

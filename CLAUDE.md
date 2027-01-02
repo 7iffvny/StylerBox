@@ -80,7 +80,7 @@ so a new model needs a new file name.
 - **Accounts:** `stylerbox_account_v1` (who's signed in, whose closet is in `stylerbox_db`),
   `stylerbox_stash_<user id>` (the settings of accounts not signed in now). Every other
   `stylerbox_` key belongs to the account signed in and is swapped with it.
-- **Sync:** `stylerbox_sync_ledger_v1`
+- **Sync:** `stylerbox_sync_ledger_v1`, `stylerbox_photo_sweep_v1` (when leftover cloud photos were last cleared, `sweepPhotos`)
 - **Backup reminders:** `stylerbox_data_safety_v1`
 - **Weather:** `stylerbox_weather_v1`, `stylerbox_weather_cache_v1`, `stylerbox_weather_ideas_v1`
 - **Import fixes:** `stylerbox_import_fixes_v1` (synced as kind `importFixes`; older cloud projects need

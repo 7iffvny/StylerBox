@@ -5,6 +5,7 @@ import type { SaveChange, WardrobeItem } from '../types';
 import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './vision';
 import { linkPreviewLimitReached } from './linkImport';
 import { isFrameShaped, padBandsToRepaint } from './photoFit';
+import { closetProblems } from './closetCheck';
 import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLink } from './stores';
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
@@ -277,7 +278,9 @@ export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<Wardr
  * Swaps small photos for the store's own without being asked, as pieces are added or given a
  * code. Only a photo of the exact piece and colour counts here; one that may be another colour
  * waits for the "Get sharp photos" button. `tried` holds what was looked at since the app
- * opened, so each piece is judged once until it changes. Returns how many were swapped.
+ * opened, so each piece is judged once until it changes. A photo that plainly shows another
+ * colour than the piece's (and that she didn't pick or say looks right) is swapped the same way,
+ * whatever its size, as long as the store's own doesn't clash too. Returns how many were swapped.
  */
 export async function swapInStorePhotos(items: WardrobeItem[], save: SaveChange, tried: Set<string>): Promise<number> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
@@ -285,13 +288,22 @@ export async function swapInStorePhotos(items: WardrobeItem[], save: SaveChange,
   const fresh = items.filter((i) => !tried.has(key(i)));
   for (const i of fresh) tried.add(key(i));
   let swapped = 0;
-  for (const item of await findSmallStorePhotos(fresh)) {
+  const wrongColor = fresh.filter(hasWrongColorPhoto);
+  for (const item of new Set([...wrongColor, ...(await findSmallStorePhotos(fresh))])) {
     const next = await fetchStorePhoto(item, { thorough: false }).catch(() => null);
-    if (!next) continue;
+    if (!next || (wrongColor.includes(item) && hasColorClash(next))) continue;
     await save(next, item);
     swapped++;
   }
   return swapped;
+}
+
+const hasColorClash = (item: WardrobeItem) => closetProblems(item).some((p) => p.field === 'color');
+
+/** A photo nobody picked by hand that shows another colour than the piece's, with a store photo to ask for. */
+function hasWrongColorPhoto(item: WardrobeItem): boolean {
+  if (item.photoSource || item.originalImageDataUrl || !isStoredPhoto(item.imageDataUrl)) return false;
+  return canFetchStorePhoto(item) && hasColorClash(item);
 }
 
 const REFIT_KEY = 'stylerbox_cutouts_refit_v1';
