@@ -45,6 +45,11 @@ export interface StoreSpec {
   links?: string[];
   /** Photo addresses, best first. */
   photos: string[];
+  /**
+   * Photos for single pieces its photo server doesn't have, by product code as `photos` writes
+   * it. Whole addresses the app can download straight from the maker, tried before `photos`.
+   */
+  pieces?: Record<string, string>;
   /** Product page addresses; the first one whose codes are known is used. */
   pages?: string[];
   /** Also try the photo the product page shows (via the free link preview), if its address has this. */
@@ -134,6 +139,11 @@ export const STORES: StoreSpec[] = [
       'https://images.footlocker.com/is/image/EBFL2/{productCode}_a1?wid=1400',
       'https://images.footlocker.com/is/image/EBFL2/{productCode}?wid=1400',
     ],
+    // From Nike's own launch pages for these exact codes (DZ5485-106 and FV5029-141).
+    pieces: {
+      Z5485106: 'https://static.nike.com/a/images/w_1600,c_limit/4caf3277-8878-4559-aa37-eef8c708a39b/image.jpg',
+      V5029141: 'https://static.nike.com/a/images/w_1600,c_limit/73682086-2e6b-4ce1-b2be-ce0f97a27442/image.jpg',
+    },
     noPhoto: 'https://images.footlocker.com/is/image/EBFL2/NOPHOTO?wid=1400',
   },
 ];
@@ -213,6 +223,8 @@ function fillAll(templates: string[] | undefined, codes: PhotoCodes): string[] {
 
 export interface StorePhotoPlan {
   store: StoreSpec;
+  /** The one photo known to be this exact piece, from the store's `pieces`. */
+  known?: string;
   photos: string[];
   page?: { url: string; mustContain: string };
   lastResort: string[];
@@ -228,6 +240,7 @@ export function storePhotoPlan(piece: PieceRef): StorePhotoPlan | null {
   const mustContain = store.pagePhotoMustContain && fillTemplate(store.pagePhotoMustContain, codes);
   const plan: StorePhotoPlan = {
     store,
+    known: codes.productCode ? store.pieces?.[codes.productCode] : undefined,
     photos,
     page: pageUrl && mustContain ? { url: pageUrl, mustContain: decodeURIComponent(mustContain) } : undefined,
     lastResort: fillAll(store.lastResortPhotos, codes),
@@ -269,6 +282,9 @@ async function noPhotoDrawing(address: string, get: (a: string) => Promise<strin
 export async function findStorePhoto(piece: PieceRef, { thorough = true }: FindOptions = {}): Promise<string | null> {
   const plan = storePhotoPlan(piece);
   if (!plan) return null;
+  const known = plan.known && (await fetchImageAsDataUrl(plan.known));
+  // A square one is set on a taller white frame: cropping it to 3:4 cut off the heel.
+  if (known) return productOnWhite(known, 0.9);
   const download = async (url: string) => {
     const { proxy, noPhoto, cutoutMinRatio, cutoutPhotos } = plan.store;
     const get = (address: string) => fetchImageAsDataUrl(proxy ? proxiedImageUrl(address) : address);

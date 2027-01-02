@@ -188,6 +188,18 @@ describe('isStorePhoto', () => {
   });
 });
 
+describe('a piece whose store photo was not found before', () => {
+  it('is asked for again once its own photo is listed, and others stay left alone', async () => {
+    photo.width = 300;
+    photo.height = 400;
+    const shoe = uniqlo({ id: 's', brand: 'Jordan', productCode: 'DZ5485-106', colorCode: undefined });
+    const other = uniqlo({ id: 'o', brand: 'Jordan', productCode: 'DZ5485-100', colorCode: undefined });
+    localStorage.setItem('stylerbox_store_photo_missed_v2', JSON.stringify(['s|DZ5485-106|', 'o|DZ5485-100|']));
+    expect(await findSmallStorePhotos([shoe, other])).toEqual([shoe]);
+    localStorage.removeItem('stylerbox_store_photo_missed_v2');
+  });
+});
+
 describe('swapInStorePhotos', () => {
   const page = 'https://images.weserv.nl/';
   afterEach(() => vi.unstubAllGlobals());

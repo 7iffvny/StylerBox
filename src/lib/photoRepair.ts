@@ -6,7 +6,7 @@ import { dataUrlToProcessedImages, loadImageElement, photoTrimBox } from './visi
 import { linkPreviewLimitReached } from './linkImport';
 import { isFrameShaped, padBandsToRepaint } from './photoFit';
 import { closetProblems } from './closetCheck';
-import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLink } from './stores';
+import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLink, storePhotoPlan } from './stores';
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
 const SMALL_PHOTO_PX = 700;
@@ -258,7 +258,9 @@ export async function fetchStorePhotos(
 export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<WardrobeItem[]> {
   const out: WardrobeItem[] = [];
   for (const item of items) {
-    if (!canFetchStorePhoto(item) || !isStoredPhoto(item.imageDataUrl) || storePhotoMissed(item)) continue;
+    if (!canFetchStorePhoto(item) || !isStoredPhoto(item.imageDataUrl)) continue;
+    // A photo listed for this exact piece is worth asking for even after an earlier miss.
+    if (storePhotoMissed(item) && !storePhotoPlan(item)?.known) continue;
     try {
       const img = await loadImageElement(item.imageDataUrl);
       // Every photo is saved 3:4 now, whatever the store's own shape, so shape can't tell a

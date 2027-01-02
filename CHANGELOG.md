@@ -265,6 +265,7 @@ All notable changes to StylerBox are documented here. Format loosely follows
 - A photo that plainly shows the wrong color (a blue tee with a pink tee's photo) is swapped for the store's own by itself.
 - Once a day, cloud sync clears stored photos left behind by deleted pieces.
 - Tall pieces (a Nike tank) keep their top and hem in the store photo; ones already cut off are fixed by themselves.
+- The Air Jordan 1 "Black Toe" and Air Jordan 4 "Industrial Blue" get Nike's own sharp photos.
 - Nike and Jordan pieces get sharp photos too, from the style code on the order (like AR5193-100) or the nike.com link.
 - Outfit ideas no longer show black or white bars around photos: the photo's own backdrop carries on into the gap.
 - Cards stay put while you scroll on a phone. The lift and zoom meant for a mouse was sticking under your finger.

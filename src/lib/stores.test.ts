@@ -241,6 +241,20 @@ describe('Nike', () => {
   });
 });
 
+describe('Nike pieces with a photo of their own', () => {
+  it("uses Nike's photo of that exact colour, and the usual server when it can't be had", async () => {
+    const piece = { brand: 'Jordan', productCode: 'FV5029-141' };
+    const known = storePhotoPlan(piece)?.known ?? '';
+    expect(known).toContain('https://static.nike.com/');
+    fetchImageAsDataUrl.mockImplementation(async (u) => (u === known ? 'data:known' : 'data:box'));
+    productOnWhite.mockImplementation(async (photo, min) => (min < 1 ? `${photo}:framed` : photo));
+    expect(await findStorePhoto(piece)).toBe('data:known:framed');
+    fetchImageAsDataUrl.mockImplementation(async (u) => (u === known ? null : 'data:box'));
+    expect(await findStorePhoto(piece)).toBeNull();
+    expect(storePhotoPlan({ brand: 'Jordan', productCode: 'FV5029-100' })?.known).toBeUndefined();
+  });
+});
+
 describe('product links on an order page', () => {
   it('skips account, help, tracking and social links, but not products named like them', () => {
     expect(isProductLink('https://www.ae.com/us/en/p/0123_5477_342')).toBe(true);

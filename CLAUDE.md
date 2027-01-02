@@ -144,7 +144,9 @@ Each of these runs once, guarded by its key. To run one again, bump the key's ve
 - **Nike / Jordan photos:** the same Foot Locker server, under Nike's style code without its first letter or dash
   (DD1391-100 is `D1391100`), clothes included; `{code}_a1` is the garment with nobody in it. Some codes aren't
   there. The shoebox drawing is square like the clothes photos, so it's told apart by comparing with the answer for a
-  made-up code (`noPhoto` in `stores.ts`). nike.com itself has no CORS and random photo addresses.
+  made-up code (`noPhoto` in `stores.ts`). nike.com itself has no CORS and random photo addresses, but `static.nike.com`
+  allows direct downloads: a code the server lacks can be listed with its photo under `pieces` in `stores.ts`, once seen
+  on Nike's own page for that exact code. Nike takes those pages down when a colour sells out.
 - **Product links:** import saves the product link beside every piece, whatever the store, so a
   store added to `stores.ts` later can find photos for pieces already in the closet.
 - **Open-Meteo:** free and needs no key. **Tesseract.js** and the on-device models are self-hosted
