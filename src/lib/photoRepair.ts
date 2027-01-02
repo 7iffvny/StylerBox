@@ -9,6 +9,12 @@ import { DEFAULT_RATIO, canFindStorePhoto, findStorePhoto, storeFor, storeForLin
 
 /** Photos narrower than this look soft on a phone's sharp screen. */
 const SMALL_PHOTO_PX = 700;
+/**
+ * A camera photo is saved 1400 px tall, and store photos are 1250 or more. One under this that nobody picked by hand was cut from
+ * an order page: a phone screenshot is so wide that a blurry thumbnail comes out 1000 px tall,
+ * so its size alone doesn't make it sharp.
+ */
+const ORDER_CROP_PX = 1250;
 
 /** The shape of the store's photos for this piece (3:4 when its store isn't known). */
 function storeRatio(item: WardrobeItem): number {
@@ -257,8 +263,9 @@ export async function findSmallStorePhotos(items: WardrobeItem[]): Promise<Wardr
       // Every photo is saved 3:4 now, whatever the store's own shape, so shape can't tell a
       // store photo from a crop: a piece is offered one only while it has a small photo and
       // isn't marked as having the store's already.
-      const small = Math.max(img.naturalWidth, img.naturalHeight) < SMALL_PHOTO_PX;
-      if (small && item.photoSource !== 'store') out.push(item);
+      const size = Math.max(img.naturalWidth, img.naturalHeight);
+      const handMade = item.photoSource === 'own' || Boolean(item.originalImageDataUrl);
+      if (item.photoSource !== 'store' && size < (handMade ? SMALL_PHOTO_PX : ORDER_CROP_PX)) out.push(item);
     } catch {
       // A photo that won't load can't be judged; leave it.
     }

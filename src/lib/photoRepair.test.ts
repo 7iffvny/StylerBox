@@ -100,6 +100,15 @@ describe('findSmallStorePhotos', () => {
     photo.height = 403;
     expect(await findSmallStorePhotos([uniqlo()])).toHaveLength(1);
   });
+
+  it('offers a blurry crop from a wide phone screenshot, though it is 1200 px tall', async () => {
+    photo.width = 900;
+    photo.height = 1200;
+    const nike = (more = {}) => uniqlo({ brand: 'Nike', productCode: 'AR5193-100', colorCode: undefined, ...more });
+    expect(await findSmallStorePhotos([nike()])).toHaveLength(1);
+    // Not one she picked or cleaned herself, or the store's own.
+    expect(await findSmallStorePhotos([nike({ photoSource: 'own' }), nike({ photoSource: 'store' }), nike({ originalImageDataUrl: 'data:image/jpeg;base64,o' })])).toHaveLength(0);
+  });
 });
 
 const ae = (overrides = {}) =>

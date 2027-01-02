@@ -538,7 +538,7 @@ export function AddItemModal({
       thumbnailDataUrl: thumbnailDataUrl || finalImage,
       originalImageDataUrl: imageDataUrl && originalImage ? originalImage : undefined,
       // Still the store's own photo, unless a new one was picked.
-      photoSource: editItem && finalImage === editItem.imageDataUrl ? editItem.photoSource : undefined,
+      photoSource: editItem && finalImage === editItem.imageDataUrl ? editItem.photoSource : 'own',
       fingerprint: fingerprint || {
         dominantColors: [{ hex: primaryHex, weight: 1 }],
         colorHistogram: Array.from({ length: 48 }, () => 0),
